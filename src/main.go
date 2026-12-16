@@ -21,6 +21,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -31,15 +32,17 @@ const maxOutput = 128 * 1024
 const maxBody = 2 * 1024 * 1024
 
 type Device struct {
-	ID          string    `json:"id"`
-	Name        string    `json:"name"`
-	TokenHash   string    `json:"token_hash,omitempty"`
-	Host        string    `json:"host,omitempty"`
-	OS          string    `json:"os,omitempty"`
-	Arch        string    `json:"arch,omitempty"`
-	LastSeen    time.Time `json:"last_seen,omitempty"`
-	ExecEnabled bool      `json:"exec_enabled"`
-	FileEnabled bool      `json:"file_enabled"`
+	ID             string    `json:"id"`
+	Name           string    `json:"name"`
+	TokenHash      string    `json:"token_hash,omitempty"`
+	Host           string    `json:"host,omitempty"`
+	OS             string    `json:"os,omitempty"`
+	Arch           string    `json:"arch,omitempty"`
+	LastSeen       time.Time `json:"last_seen,omitempty"`
+	ExecEnabled    bool      `json:"exec_enabled"`
+	FileEnabled    bool      `json:"file_enabled"`
+	DesktopActions []string  `json:"desktop_actions,omitempty"`
+	DesktopApps    []string  `json:"desktop_apps,omitempty"`
 }
 type Job struct {
 	ID           string    `json:"id"`
@@ -78,21 +81,25 @@ type Gateway struct {
 	notify chan struct{}
 }
 type Config struct {
-	Server             string   `json:"server"`
-	DeviceID           string   `json:"device_id"`
-	Token              string   `json:"token"`
-	AllowExec          bool     `json:"allow_exec"`
-	AllowedExecutables []string `json:"allowed_executables,omitempty"`
-	WorkspaceRoot      string   `json:"workspace_root,omitempty"`
-	FileRoot           string   `json:"file_root,omitempty"`
-	AllowFileWrite     bool     `json:"allow_file_write"`
+	Server                 string            `json:"server"`
+	DeviceID               string            `json:"device_id"`
+	Token                  string            `json:"token"`
+	AllowExec              bool              `json:"allow_exec"`
+	AllowedExecutables     []string          `json:"allowed_executables,omitempty"`
+	WorkspaceRoot          string            `json:"workspace_root,omitempty"`
+	FileRoot               string            `json:"file_root,omitempty"`
+	AllowFileWrite         bool              `json:"allow_file_write"`
+	AllowDesktopNavigation bool              `json:"allow_desktop_navigation"`
+	DesktopApps            map[string]string `json:"desktop_apps,omitempty"`
 }
 type Heartbeat struct {
-	Host        string `json:"host"`
-	OS          string `json:"os"`
-	Arch        string `json:"arch"`
-	ExecEnabled bool   `json:"exec_enabled"`
-	FileEnabled bool   `json:"file_enabled"`
+	Host           string   `json:"host"`
+	OS             string   `json:"os"`
+	Arch           string   `json:"arch"`
+	ExecEnabled    bool     `json:"exec_enabled"`
+	FileEnabled    bool     `json:"file_enabled"`
+	DesktopActions []string `json:"desktop_actions,omitempty"`
+	DesktopApps    []string `json:"desktop_apps,omitempty"`
 }
 
 func token() string {
@@ -294,8 +301,19 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 	if in.Operation == "" {
 		in.Operation = "exec"
 	}
-	if in.Timeout < 1 || in.Timeout > 900 || (in.Operation == "exec" && (len(in.Argv) == 0 || len(in.Argv) > 100 || in.Argv[0] == "")) || (in.Operation != "exec" && in.Operation != "list" && in.Operation != "read" && in.Operation != "download" && in.Operation != "edit") {
-		fail(w, 400, "argv required; timeout 1-900 seconds")
+	if in.Timeout < 1 || in.Timeout > 900 || (in.Operation == "exec" && (len(in.Argv) == 0 || len(in.Argv) > 100 || in.Argv[0] == "")) {
+		fail(w, 400, "exec requires argv; timeout must be 1–900 seconds")
+		return
+	}
+	switch in.Operation {
+	case "exec", "list", "read", "download", "edit":
+	case "open_url", "search_web", "open_folder", "open_app":
+		if err := validateDesktopTarget(in.Operation, in.Path); err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+	default:
+		fail(w, 400, "unknown operation")
 		return
 	}
 	if e := validateTransfer(in.Operation, in.Data, in.ExpectedHash); e != nil {
@@ -304,9 +322,20 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.state.Devices[in.DeviceID] == nil {
+	d := g.state.Devices[in.DeviceID]
+	if d == nil {
 		fail(w, 404, "unknown device")
 		return
+	}
+	if isDesktopOperation(in.Operation) {
+		if time.Since(d.LastSeen) > 45*time.Second || !slices.Contains(d.DesktopActions, in.Operation) {
+			fail(w, 409, "the selected device is offline or does not allow this desktop action")
+			return
+		}
+		if in.Operation == "open_app" && !slices.Contains(d.DesktopApps, in.Path) {
+			fail(w, 409, "app is not enabled on this device")
+			return
+		}
 	}
 	if len(g.state.Jobs) >= 10000 {
 		fail(w, 429, "job history limit reached; archive state offline")
@@ -371,6 +400,8 @@ func (g *Gateway) heartbeat(w http.ResponseWriter, r *http.Request) {
 	d.Arch = in.Arch
 	d.ExecEnabled = in.ExecEnabled
 	d.FileEnabled = in.FileEnabled
+	d.DesktopActions = in.DesktopActions
+	d.DesktopApps = in.DesktopApps
 	d.LastSeen = time.Now().UTC()
 	write(w, 200, map[string]string{"status": "ok"})
 }
@@ -388,7 +419,9 @@ func (g *Gateway) poll(w http.ResponseWriter, r *http.Request) {
 		d.LastSeen = time.Now().UTC()
 		var selected *Job
 		for _, j := range g.state.Jobs {
-			if j.DeviceID == d.ID && j.Status == "queued" && time.Since(j.Created) < time.Hour && (selected == nil || j.Created.Before(selected.Created)) {
+			if j.DeviceID == d.ID && j.Status == "queued" && time.Since(j.Created) < time.Hour &&
+				(!isDesktopOperation(j.Operation) || slices.Contains(d.DesktopActions, j.Operation)) &&
+				(selected == nil || j.Created.Before(selected.Created)) {
 				selected = j
 			}
 		}
@@ -566,6 +599,9 @@ func (l *limited) Write(p []byte) (int, error) {
 	return n, nil
 }
 func execute(ctx context.Context, j *Job, cfg Config) Result {
+	if isDesktopOperation(j.Operation) {
+		return desktopJob(ctx, j, cfg)
+	}
 	if j.Operation == "download" || j.Operation == "edit" {
 		return transferJob(j, cfg)
 	}
@@ -658,6 +694,7 @@ func agent(args []string) error {
 	defer cancel()
 	host, _ := os.Hostname()
 	hb := Heartbeat{Host: host, OS: runtime.GOOS, Arch: runtime.GOARCH, ExecEnabled: cfg.AllowExec, FileEnabled: cfg.FileRoot != ""}
+	hb.DesktopActions, hb.DesktopApps = desktopCapabilities(cfg)
 	log.Printf("agent %s; server %s; remote execution enabled=%v", cfg.DeviceID, cfg.Server, cfg.AllowExec)
 	go func() {
 		for {
