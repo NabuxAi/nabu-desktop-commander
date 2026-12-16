@@ -14,6 +14,10 @@ import (
 	"time"
 )
 
+type blankShots struct{ sysDesktop }
+
+func (blankShots) Screenshot(context.Context) ([]byte, error) { return testPNG(64, 48), nil }
+
 // TestMacDesktop moves the real mouse and types on the real keyboard of the
 // Mac it runs on, into a dialog it opens itself: click the text field, type,
 // press a key, click OK, then compare what the dialog returned. It only runs
@@ -82,7 +86,13 @@ end tell`, dialog.Process.Pid)
 	nano, _ := tierByName("nano")
 	logDir := t.TempDir()
 	o := pilotOptions{Task: "fill the dialog", Tier: nano, MaxSteps: 8, Out: io.Discard, LogDir: logDir, Local: pilotEndpoint{URL: local.URL}, Settle: 500 * time.Millisecond}
-	res, e := runPilot(context.Background(), sysDesktop{}, Config{}, o)
+	var d Desktop = sysDesktop{}
+	if os.Getenv("NABU_DESKTOP_TEST_NOSHOT") == "1" {
+		// Screen Recording not granted yet: still exercise mouse and keyboard.
+		t.Log("screenshots replaced by a blank image; screencapture is NOT tested in this run")
+		d = blankShots{}
+	}
+	res, e := runPilot(context.Background(), d, Config{}, o)
 	steps, _ := os.ReadFile(logDir + "/steps.jsonl")
 	if e != nil || res != "done: typed" {
 		t.Fatalf("%q %v\n%s", res, e, steps)
