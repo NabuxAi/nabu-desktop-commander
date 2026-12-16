@@ -8,6 +8,19 @@ mkdir -p "$app/Contents/MacOS"
 cp Info.plist "$app/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist"
 xcrun swiftc -swift-version 5 -parse-as-library -O -target "$(uname -m)-apple-macos13.0" NabuCommander.swift -o "$app/Contents/MacOS/NabuCommander"
+mkdir -p "$app/Contents/Resources"
+tmp=$(mktemp -d)
+trap 'rm -r "$tmp"' EXIT
+qlmanage -t -s 1024 -o "$tmp" ../assets/commander-icon.svg >/dev/null 2>&1
+png="$tmp/commander-icon.svg.png"
+test -f "$png"
+mkdir "$tmp/Commander.iconset"
+for size in 16 32 128 256 512; do
+  sips -z "$size" "$size" "$png" --out "$tmp/Commander.iconset/icon_${size}x${size}.png" >/dev/null
+  double=$((size*2))
+  sips -z "$double" "$double" "$png" --out "$tmp/Commander.iconset/icon_${size}x${size}@2x.png" >/dev/null
+done
+iconutil -c icns "$tmp/Commander.iconset" -o "$app/Contents/Resources/Commander.icns"
 codesign --force --sign "${SIGN_IDENTITY:--}" "$app"
 codesign --verify --strict "$app"
 echo "Built: $app"
