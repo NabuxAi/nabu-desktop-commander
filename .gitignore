@@ -1,0 +1,6 @@
+/bin/
+/nabu-commander*
+/data/
+agent.json
+.env
+*.log
