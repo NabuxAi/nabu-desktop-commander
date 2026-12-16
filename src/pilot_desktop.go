@@ -194,6 +194,23 @@ function run(argv) {
   for (var i = 1; i <= a.count; i++) { post(t[0], p, t[2], i); post(t[1], p, t[2], i); }
 }`
 
+// macScrollJXA moves the pointer and turns the wheel. The fixed-argument
+// CGEventCreateScrollWheelEvent2 is bound by hand because the bridge cannot
+// call the variadic original. One dy step is three lines, like a wheel notch.
+const macScrollJXA = `ObjC.import('CoreGraphics'); ObjC.import('AppKit');
+ObjC.bindFunction('CGEventCreateScrollWheelEvent2', ['void *', ['void *', 'unsigned int', 'unsigned int', 'int', 'int', 'int']]);
+ObjC.bindFunction('CGEventPost', ['void', ['unsigned int', 'void *']]);
+function run(argv) {
+  var a = JSON.parse(argv[0]), f = $.NSScreen.screens.objectAtIndex(0).frame.size;
+  var p = {x: a.x * (f.width - 1) / 1000, y: a.y * (f.height - 1) / 1000};
+  $.CGEventPost($.kCGHIDEventTap, $.CGEventCreateMouseEvent($(), $.kCGEventMouseMoved, p, $.kCGMouseButtonLeft));
+  delay(0.08);
+  for (var i = 0; i < Math.abs(a.dy); i++) {
+    $.CGEventPost($.kCGHIDEventTap, $.CGEventCreateScrollWheelEvent2($(), 1, 1, a.dy > 0 ? -3 : 3, 0, 0));
+    delay(0.03);
+  }
+}`
+
 // macTypeJXA types text as Unicode key events, so the result does not depend
 // on the active keyboard layout (Latin text while a Persian layout is
 // selected, and the reverse) and the clipboard is left alone. Events carry at
@@ -231,6 +248,9 @@ func macCommand(a Action) (string, []string, error) {
 	case "click", "drag":
 		b, _ := json.Marshal(a)
 		return "osascript", []string{"-l", "JavaScript", "-e", macMouseJXA, string(b)}, nil
+	case "scroll":
+		b, _ := json.Marshal(a)
+		return "osascript", []string{"-l", "JavaScript", "-e", macScrollJXA, string(b)}, nil
 	case "type":
 		return "osascript", []string{"-l", "JavaScript", "-e", macTypeJXA, a.Text}, nil
 	case "key":

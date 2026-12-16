@@ -29,6 +29,7 @@ type pilotOptions struct {
 	LogDir   string
 	Settle   time.Duration
 	Out      io.Writer
+	HUD      pilotHUD
 }
 
 // runPilot is the loop: look at the screen, ask the model for one action,
@@ -38,10 +39,15 @@ type pilotOptions struct {
 func runPilot(ctx context.Context, d Desktop, cfg Config, o pilotOptions) (string, error) {
 	var history []string
 	failures, repeats, last := 0, 0, ""
+	hud := o.HUD
+	if hud == nil {
+		hud = noHUD{}
+	}
 	for step := 1; step <= o.MaxSteps; step++ {
 		if e := ctx.Err(); e != nil {
 			return "", e
 		}
+		hud.Notify(hudMsg{State: "hide"}) // keep the overlay out of the screenshot
 		shot, e := d.Screenshot(ctx)
 		if e != nil {
 			return "", fmt.Errorf("screenshot: %w", e)
@@ -61,6 +67,7 @@ func runPilot(ctx context.Context, d Desktop, cfg Config, o pilotOptions) (strin
 		if ep.Model == "" {
 			ep.Model = t.Model
 		}
+		hud.Notify(hudMsg{State: "think", Tier: t.Name, Step: step, Max: o.MaxSteps, Detail: clip(o.Task, 60)})
 		s := PilotStep{Task: o.Task, OS: runtime.GOOS, Step: step, Width: w, Height: h, Tier: t.Name, Model: ep.Model, Time: time.Now().UTC()}
 		record := func() error {
 			if o.LogDir == "" {
@@ -73,6 +80,7 @@ func runPilot(ctx context.Context, d Desktop, cfg Config, o pilotOptions) (strin
 			s.Error = e.Error()
 			history = append(history, "error: "+e.Error())
 			fmt.Fprintf(o.Out, "step %d [%s] error: %v\n", step, t.Name, e)
+			hud.Notify(hudMsg{State: "error", Tier: t.Name, Step: step, Max: o.MaxSteps, Detail: clip(e.Error(), 60)})
 		}
 		if len(history) > pilotHistory {
 			history = history[len(history)-pilotHistory:]
@@ -108,6 +116,10 @@ func runPilot(ctx context.Context, d Desktop, cfg Config, o pilotOptions) (strin
 		}
 		switch {
 		case a.Kind == "done" || a.Kind == "ask":
+			hud.Notify(hudMsg{State: a.Kind, Tier: t.Name, Step: step, Max: o.MaxSteps, Detail: clip(a.Text, 60)})
+			if hud.Shown() {
+				sleep(ctx, 1500*time.Millisecond)
+			}
 			return a.Kind + ": " + a.Text, record()
 		case o.DryRun:
 			return "dry run, nothing executed: " + line, record()
@@ -122,6 +134,10 @@ func runPilot(ctx context.Context, d Desktop, cfg Config, o pilotOptions) (strin
 			failures, last, repeats = pilotEscalateAfter, "", 0
 			history = append(history, "error: "+s.Error)
 			continue
+		}
+		hud.Notify(hudAction(a, t.Name, step, o.MaxSteps))
+		if hud.Shown() {
+			sleep(ctx, 350*time.Millisecond) // let the user see what is about to happen
 		}
 		note := ""
 		switch a.Kind {
@@ -180,6 +196,7 @@ func pilotRun(args []string) error {
 	max := f.Int("max-steps", 25, "stop after this many steps (1-100)")
 	dry := f.Bool("dry-run", false, "ask the model for the first action and print it without executing")
 	logDir := f.String("log", "", "trajectory directory (default: a new one under the user config directory)")
+	hudFlag := f.String("hud", "auto", "on-screen overlay: auto, off, or the path of the overlay helper")
 	if e := f.Parse(args); e != nil {
 		return e
 	}
@@ -222,12 +239,39 @@ func pilotRun(args []string) error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
 	fmt.Fprintf(os.Stderr, "tier %s, online %v, log %s\n", t.Name, *online, *logDir)
+	var hud pilotHUD
+	hudPath := *hudFlag
+	if hudPath == "auto" {
+		hudPath = findHUD()
+	}
+	if hudPath != "" && hudPath != "off" && !*dry {
+		if h := startHUD(hudPath); h != nil {
+			hud = h
+			defer h.Close()
+			go func() {
+				select {
+				case <-h.Stopped():
+					cancel()
+				case <-ctx.Done():
+				}
+			}()
+		}
+	}
 	result, e := runPilot(ctx, sysDesktop{}, cfg, pilotOptions{
+		HUD:  hud,
 		Task: *task, Tier: t, Online: *online, MaxSteps: *max, DryRun: *dry, LogDir: *logDir,
 		Local: pilotEndpoint{URL: *local, Model: *localModel}, Gate: pilotEndpoint{URL: *gate, Key: key},
 		Settle: 800 * time.Millisecond, Out: os.Stderr,
 	})
 	if e != nil {
+		if hud != nil {
+			state := "error"
+			if errors.Is(e, context.Canceled) {
+				state = "stopped"
+			}
+			hud.Notify(hudMsg{State: state, Detail: clip(e.Error(), 60)})
+			time.Sleep(1200 * time.Millisecond)
+		}
 		return e
 	}
 	fmt.Println(result)

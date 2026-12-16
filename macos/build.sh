@@ -8,6 +8,9 @@ mkdir -p "$app/Contents/MacOS"
 cp Info.plist "$app/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist"
 xcrun swiftc -swift-version 5 -parse-as-library -O -target "$(uname -m)-apple-macos13.0" NabuCommander.swift -o "$app/Contents/MacOS/NabuCommander"
+# Pilot overlay helper: inside the bundle, and beside it for a bare agent binary.
+xcrun swiftc -swift-version 5 -parse-as-library -O -target "$(uname -m)-apple-macos13.0" NabuPilotHUD.swift -o "$app/Contents/MacOS/nabu-pilot-hud"
+cp "$app/Contents/MacOS/nabu-pilot-hud" "$out/nabu-pilot-hud"
 mkdir -p "$app/Contents/Resources"
 tmp=$(mktemp -d)
 trap 'rm -r "$tmp"' EXIT

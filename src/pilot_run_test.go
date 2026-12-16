@@ -100,8 +100,8 @@ func TestCommandBuilders(t *testing.T) {
 	if e != nil || name != "osascript" || args[len(args)-1] != `" & do shell script "id` || strings.Contains(args[3], "do shell script") {
 		t.Errorf("mac type must keep text out of the script: %v %v", args, e)
 	}
-	if _, _, e = macCommand(act(`{"action":"scroll","x":1,"y":1,"dy":1}`)); e == nil {
-		t.Error("mac scroll is not implemented and must say so")
+	if _, args, e = macCommand(act(`{"action":"scroll","x":1,"y":1,"dy":-2}`)); e != nil || !strings.Contains(args[len(args)-1], `"dy":-2`) {
+		t.Errorf("mac scroll: %v %v", args, e)
 	}
 	req, _ := winRequest(act(`{"action":"type","text":"100%"}`))
 	var m map[string]any
