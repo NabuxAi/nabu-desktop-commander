@@ -1,0 +1,12 @@
+{
+  "server": "https://your-gateway.example",
+  "device_id": "REPLACE_WITH_ENROLLED_ID",
+  "token": "REPLACE_WITH_DEVICE_TOKEN",
+  "allow_exec": false,
+  "allowed_executables": [
+    "git"
+  ],
+  "workspace_root": "/absolute/path/to/workspace",
+  "file_root": "/absolute/path/to/workspace",
+  "allow_file_write": false
+}
