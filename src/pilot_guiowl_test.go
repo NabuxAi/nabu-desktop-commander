@@ -56,8 +56,11 @@ func TestParseGUIOwl(t *testing.T) {
 			t.Errorf("accepted %s", bad)
 		}
 	}
-	if u := guiOwlUser("open it", []string{"Click A.", "Type B."}); !strings.HasSuffix(u, "Instruction: open it\n\nPrevious actions:\nStep1: Click A.\nStep2: Type B.") {
-		t.Errorf("user text: %q", u)
+	if u := guiOwlInstruction("open it", []owlStep{{Thought: "Click A."}, {Thought: "Type B."}}); !strings.HasSuffix(u, "Instruction: open it\n\nPrevious actions:\nStep 1: Click A.\nStep 2: Type B.") {
+		t.Errorf("instruction: %q", u)
+	}
+	if u := guiOwlInstruction("x", nil); !strings.HasSuffix(u, "Previous actions:\nNone") {
+		t.Errorf("empty history: %q", u)
 	}
 	if !strings.Contains(guiOwlSystem, `"name": "computer_use"`) || !strings.Contains(guiOwlSystem, "1000x1000") || strings.Count(guiOwlSystem, "<tool_call>") != 4 {
 		t.Error("system prompt was altered")
@@ -90,11 +93,26 @@ func TestRunPilotGUIOwl(t *testing.T) {
 	if e != nil || res != "done: All done." || !reflect.DeepEqual(d.done, []string{"move", "drag", "scroll"}) {
 		t.Fatalf("%q %v %v", res, e, d.done)
 	}
-	if !strings.Contains(bodies[0], "computer_use") || !strings.Contains(bodies[0], "No previous action.") || strings.Contains(bodies[0], "You control a desktop computer") {
+	if !strings.Contains(bodies[0], "computer_use") || !strings.Contains(bodies[0], `Previous actions:\nNone`) || strings.Contains(bodies[0], "You control a desktop computer") || strings.Count(bodies[0], "image_url\":{") != 1 {
 		t.Fatalf("first request is not in the GUI-Owl dialect: %.300s", bodies[0])
 	}
-	if !strings.Contains(bodies[3], `Step1: Move to the handle.\nStep2: Drag it down.\nStep3: Scroll.`) {
-		t.Fatalf("history not passed back as steps")
+	// Fourth request: step 1 is summarized, steps 2 and 3 come back as
+	// screenshot-and-answer turns, then the current screenshot.
+	var fourth struct {
+		Messages []struct {
+			Role    string          `json:"role"`
+			Content json.RawMessage `json:"content"`
+		} `json:"messages"`
+	}
+	json.Unmarshal([]byte(bodies[3]), &fourth)
+	var roles []string
+	for _, m := range fourth.Messages {
+		roles = append(roles, m.Role)
+	}
+	if !reflect.DeepEqual(roles, []string{"system", "user", "assistant", "user", "assistant", "user"}) || strings.Count(bodies[3], "image_url\":{") != 3 ||
+		!strings.Contains(bodies[3], `Previous actions:\nStep 1: Move to the handle.`) || strings.Contains(bodies[3], "Step 2:") ||
+		!strings.Contains(string(fourth.Messages[2].Content), "Drag it down.") || !strings.Contains(string(fourth.Messages[4].Content), "Scroll.") {
+		t.Fatalf("conversation layout wrong: %v", roles)
 	}
 	steps, _ := os.ReadFile(filepath.Join(logDir, "steps.jsonl"))
 	if !strings.Contains(string(steps), `"action":{"action":"drag","x":100,"y":100,"x2":300,"y2":400}`) || !strings.Contains(string(steps), `"action":{"action":"scroll","x":300,"y":400,"dy":2}`) {
@@ -112,12 +130,14 @@ e = tk.Entry(r, font=("DejaVu Sans", 16), width=24)
 e.pack()
 def finish(text):
     open(out, "w").write(text)
-    r.destroy()
+    for w in r.winfo_children():
+        w.destroy()
+    tk.Label(r, text="Done: " + text, font=("DejaVu Sans", 20)).pack(expand=True)
 f = tk.Frame(r)
 f.pack(pady=24)
 tk.Button(f, text="Cancel", font=("DejaVu Sans", 14), width=8, command=lambda: finish("cancelled")).pack(side="left", padx=12)
 tk.Button(f, text="Save", font=("DejaVu Sans", 14), width=8, command=lambda: finish("saved:" + e.get())).pack(side="left", padx=12)
-r.after(600000, lambda: finish("timeout"))
+r.after(900000, r.destroy)
 r.mainloop()
 `
 
@@ -179,6 +199,9 @@ func TestLinuxRealModel(t *testing.T) {
 			got, _ := os.ReadFile(out)
 			steps, _ := os.ReadFile(filepath.Join(logDir, "steps.jsonl"))
 			t.Logf("result %q err %v in %s\n%s", res, e, time.Since(start).Round(time.Second), trace.String())
+			if !strings.HasPrefix(res, "done:") {
+				t.Errorf("the model did not report the task as finished")
+			}
 			for _, line := range strings.Split(strings.TrimSpace(string(steps)), "\n") {
 				var s PilotStep
 				json.Unmarshal([]byte(line), &s)

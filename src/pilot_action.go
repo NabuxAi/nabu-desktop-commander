@@ -249,24 +249,24 @@ var pilotModelTimeout = 120 * time.Second
 
 // askPilot sends the task, the previous actions and the current screenshot,
 // and returns the raw model output for parsePilotOutput.
-func askPilot(ctx context.Context, ep pilotEndpoint, task string, history []string, png []byte) (string, error) {
-	system, text := pilotSystem, "Task: "+task
-	if len(history) > 0 {
-		text += "\nPrevious actions:\n" + strings.Join(history, "\n")
-	}
+func askPilot(ctx context.Context, ep pilotEndpoint, task string, history []string, steps []owlStep, png []byte) (string, error) {
+	var messages []any
 	if ep.Dialect == "guiowl" {
-		system, text = guiOwlSystem, guiOwlUser(task, history)
-	}
-	body, _ := json.Marshal(map[string]any{
-		"model": ep.Model, "temperature": 0, "max_tokens": 300,
-		"messages": []any{
-			map[string]any{"role": "system", "content": system},
+		messages = guiOwlMessages(task, steps, png)
+	} else {
+		text := "Task: " + task
+		if len(history) > 0 {
+			text += "\nPrevious actions:\n" + strings.Join(history, "\n")
+		}
+		messages = []any{
+			map[string]any{"role": "system", "content": pilotSystem},
 			map[string]any{"role": "user", "content": []any{
 				map[string]any{"type": "text", "text": text},
 				map[string]any{"type": "image_url", "image_url": map[string]string{"url": "data:image/png;base64," + base64.StdEncoding.EncodeToString(png)}},
 			}},
-		},
-	})
+		}
+	}
+	body, _ := json.Marshal(map[string]any{"model": ep.Model, "temperature": 0, "max_tokens": 300, "messages": messages})
 	req, e := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(ep.URL, "/")+"/v1/chat/completions", bytes.NewReader(body))
 	if e != nil {
 		return "", e

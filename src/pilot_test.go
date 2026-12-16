@@ -133,14 +133,14 @@ func TestAskPilot(t *testing.T) {
 		w.Write([]byte(`{"choices":[{"message":{"content":"{\"action\":\"open_url\",\"url\":\"https://example.com\"}"}}]}`))
 	}))
 	defer s.Close()
-	out, e := askPilot(context.Background(), pilotEndpoint{URL: s.URL + "/", Key: "k", Model: "nabu-vision"}, "open example.com", []string{"click 1,1"}, []byte{1, 2, 3})
+	out, e := askPilot(context.Background(), pilotEndpoint{URL: s.URL + "/", Key: "k", Model: "nabu-vision"}, "open example.com", []string{"click 1,1"}, nil, []byte{1, 2, 3})
 	if e != nil {
 		t.Fatal(e)
 	}
 	if a, e := parseAction(out); e != nil || a.Kind != "open_url" {
 		t.Fatalf("%+v %v", a, e)
 	}
-	if _, e := askPilot(context.Background(), pilotEndpoint{URL: s.URL, Model: "other"}, "x", nil, nil); e == nil {
+	if _, e := askPilot(context.Background(), pilotEndpoint{URL: s.URL, Model: "other"}, "x", nil, nil, nil); e == nil {
 		t.Fatal("expected an error on a non-200 answer")
 	}
 }

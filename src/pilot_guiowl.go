@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,8 +19,7 @@ import (
 // guiOwlSystem and the user message layout are the ones published for the
 // model in the Mobile-Agent-v3.5 cookbook (github.com/X-PLUG/MobileAgent, MIT
 // License, Copyright (c) 2022 mPLUG). They are kept verbatim because the
-// model was trained on them. Differences from the cookbook: one screenshot per
-// request instead of the last five turns.
+// model was trained on them.
 const guiOwlSystem = "" +
 	"# Tools\n" +
 	"\n" +
@@ -69,16 +69,56 @@ const guiOwlSystem = "" +
 	"- If finishing, use action=terminate in the tool call.\n" +
 	""
 
-func guiOwlUser(task string, history []string) string {
-	prev := "No previous action."
-	if len(history) > 0 {
+// owlStep is one earlier step of the run as GUI-Owl needs to see it again:
+// its own answer and, for the most recent steps, the screenshot it answered.
+type owlStep struct {
+	Thought string
+	Output  string
+	PNG     []byte
+}
+
+// pilotImageTurns is how many earlier screenshots go back to the model with
+// the current one. The reference runner uses 4; each one costs roughly a
+// thousand tokens of context, so small machines keep fewer.
+const pilotImageTurns = 2
+
+func guiOwlInstruction(task string, earlier []owlStep) string {
+	prev := "None"
+	if len(earlier) > 0 {
 		var b []string
-		for i, h := range history {
-			b = append(b, fmt.Sprintf("Step%d: %s", i+1, h))
+		for i, s := range earlier {
+			b = append(b, fmt.Sprintf("Step %d: %s", i+1, s.Thought))
 		}
 		prev = strings.Join(b, "\n")
 	}
 	return "Please generate the next move according to the UI screenshot, instruction and previous actions.\n\nInstruction: " + task + "\n\nPrevious actions:\n" + prev
+}
+
+// guiOwlMessages lays the conversation out as the reference runner does
+// (computer_use/utils.py build_messages): steps older than the image window
+// are summarized in the instruction, the recent ones are replayed as
+// screenshot and answer turns, and the current screenshot comes last.
+func guiOwlMessages(task string, steps []owlStep, png []byte) []any {
+	image := func(b []byte) map[string]any {
+		return map[string]any{"type": "image_url", "image_url": map[string]string{"url": "data:image/png;base64," + base64.StdEncoding.EncodeToString(b)}}
+	}
+	first := len(steps)
+	for first > 0 && len(steps)-first < pilotImageTurns && steps[first-1].PNG != nil {
+		first--
+	}
+	text := map[string]any{"type": "text", "text": guiOwlInstruction(task, steps[:first])}
+	messages := []any{map[string]any{"role": "system", "content": guiOwlSystem}}
+	for i, s := range steps[first:] {
+		content := []any{image(s.PNG)}
+		if i == 0 {
+			content = []any{text, image(s.PNG)}
+		}
+		messages = append(messages, map[string]any{"role": "user", "content": content}, map[string]any{"role": "assistant", "content": s.Output})
+	}
+	if first == len(steps) {
+		return append(messages, map[string]any{"role": "user", "content": []any{text, image(png)}})
+	}
+	return append(messages, map[string]any{"role": "user", "content": []any{image(png)}})
 }
 
 type guiOwlCall struct {

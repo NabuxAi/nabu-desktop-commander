@@ -37,8 +37,10 @@ type pilotOptions struct {
 // the online model, for the rest of the task, after pilotEscalateAfter
 // consecutive failures or when the local model repeats itself.
 func runPilot(ctx context.Context, d Desktop, cfg Config, o pilotOptions) (string, error) {
-	var history []string
-	failures, repeats, last := 0, 0, ""
+	var history []string // Nabu dialect: one line per step, errors included
+	var steps []owlStep  // GUI-Owl dialect: its own answers and recent screenshots
+	failures, repeats := 0, 0
+	var last *Action
 	ptr := [2]int{500, 500} // where the pointer was left, 0-1000
 	hud := o.HUD
 	if hud == nil {
@@ -90,7 +92,7 @@ func runPilot(ctx context.Context, d Desktop, cfg Config, o pilotOptions) (strin
 		if ep.Dialect == "" {
 			task = "OS: " + runtime.GOOS + "\n" + task
 		}
-		out, e := askPilot(ctx, ep, task, history, shot)
+		out, e := askPilot(ctx, ep, task, history, steps, shot)
 		if e != nil {
 			fail(e)
 			if le := record(); le != nil {
@@ -114,11 +116,12 @@ func runPilot(ctx context.Context, d Desktop, cfg Config, o pilotOptions) (strin
 		b, _ := json.Marshal(a)
 		line := string(b)
 		fmt.Fprintf(o.Out, "step %d [%s] %s\n", step, t.Name, line)
-		if line == last {
+		if last != nil && similarAction(*last, a) {
 			repeats++
 		} else {
-			last, repeats = line, 0
+			repeats = 0
 		}
+		last = &a
 		switch {
 		case a.Kind == "done" || a.Kind == "ask":
 			hud.Notify(hudMsg{State: a.Kind, Tier: t.Name, Step: step, Max: o.MaxSteps, Detail: clip(a.Text, 60)})
@@ -136,7 +139,7 @@ func runPilot(ctx context.Context, d Desktop, cfg Config, o pilotOptions) (strin
 			if !t.Local || !o.Online {
 				return "", errors.New("stopped: " + s.Error)
 			}
-			failures, last, repeats = pilotEscalateAfter, "", 0
+			failures, last, repeats = pilotEscalateAfter, nil, 0
 			history = append(history, "error: "+s.Error)
 			continue
 		}
@@ -164,6 +167,10 @@ func runPilot(ctx context.Context, d Desktop, cfg Config, o pilotOptions) (strin
 			e = d.Do(ctx, a)
 		}
 		history = append(history, remember+note)
+		steps = append(steps, owlStep{Thought: remember, Output: out, PNG: shot})
+		if n := len(steps) - pilotImageTurns - 1; n >= 0 {
+			steps[n].PNG = nil // older steps are only summarized
+		}
 		if e != nil {
 			fail(e)
 		} else {
@@ -182,6 +189,24 @@ func runPilot(ctx context.Context, d Desktop, cfg Config, o pilotOptions) (strin
 		sleep(ctx, o.Settle)
 	}
 	return "", errors.New("step limit reached before the task was done")
+}
+
+// similarAction reports whether b repeats a: the same thing at nearly the
+// same place. Scrolling, key presses and waiting are legitimately repeated and
+// never count.
+func similarAction(a, b Action) bool {
+	if a.Kind != b.Kind || a.Kind == "scroll" || a.Kind == "key" || a.Kind == "wait" {
+		return false
+	}
+	near := func(p, q *int) bool {
+		if p == nil || q == nil {
+			return p == q
+		}
+		d := *p - *q
+		return d >= -15 && d <= 15
+	}
+	return near(a.X, b.X) && near(a.Y, b.Y) && near(a.X2, b.X2) && near(a.Y2, b.Y2) && a.Button == b.Button && a.Count == b.Count &&
+		a.Text == b.Text && a.Name == b.Name && a.URL == b.URL && strings.Join(a.Argv, "\x00") == strings.Join(b.Argv, "\x00")
 }
 
 func tierByName(name string) (Tier, error) {
