@@ -97,7 +97,7 @@ func TestCommandBuilders(t *testing.T) {
 		t.Errorf("type must pass text as one argument after --: %v", got)
 	}
 	name, args, e := macCommand(act(`{"action":"type","text":"\" & do shell script \"id"}`))
-	if e != nil || name != "osascript" || args[len(args)-1] != `" & do shell script "id` || strings.Contains(args[1], "do shell script") {
+	if e != nil || name != "osascript" || args[len(args)-1] != `" & do shell script "id` || strings.Contains(args[3], "do shell script") {
 		t.Errorf("mac type must keep text out of the script: %v %v", args, e)
 	}
 	if _, _, e = macCommand(act(`{"action":"scroll","x":1,"y":1,"dy":1}`)); e == nil {

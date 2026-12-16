@@ -34,7 +34,7 @@ The local model is expected at `--local` (default `http://127.0.0.1:8080`, any O
 
 Every step is appended to `steps.jsonl` with its screenshot under `screens/` in the `--log` directory (owner-only). This is the audit trail and, after review, the fine-tuning data. Screenshots can contain private content.
 
-Status: Linux/X11 (needs `xdotool` and ImageMagick `import`) is runtime-tested against a virtual display. macOS (`screencapture`, `osascript`; needs Screen Recording and Accessibility; no scroll yet; `type` pastes through the clipboard so it works under any keyboard layout, and restores only a text clipboard) and Windows (PowerShell; no Windows-key combinations) compile and their command construction is unit-tested, but they have not been run on those systems. Primary display only. Wayland-only sessions are not supported. No fine-tuned weights are shipped: the tier names `nabu-pilot-2b` and so on are placeholders for models that still have to be trained and served.
+Status: Linux/X11 (needs `xdotool` and ImageMagick `import`) is runtime-tested against a virtual display. macOS (`screencapture`, `osascript`; needs Screen Recording and Accessibility; no scroll yet; `type` sends Unicode key events, so it does not depend on the keyboard layout) and Windows (PowerShell; no Windows-key combinations) compile and their command construction is unit-tested, but they have not been run on those systems. Primary display only. Wayland-only sessions are not supported. No fine-tuned weights are shipped: the tier names `nabu-pilot-2b` and so on are placeholders for models that still have to be trained and served.
 
 ## Release automation
 

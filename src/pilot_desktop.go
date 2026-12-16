@@ -194,21 +194,36 @@ function run(argv) {
   for (var i = 1; i <= a.count; i++) { post(t[0], p, t[2], i); post(t[1], p, t[2], i); }
 }`
 
-// macTypeScript pastes the text instead of sending keystrokes: keystrokes
-// depend on the active keyboard layout and cannot produce Latin text while a
-// Persian or Arabic layout is selected, or the reverse. The previous text
-// clipboard is put back afterwards; a non-text clipboard is lost.
-const macTypeScript = `on run argv
-set old to missing value
-try
-set old to the clipboard as text
-end try
-set the clipboard to (item 1 of argv)
-delay 0.15
-tell application "System Events" to key code 9 using {command down}
-delay 0.3
-if old is not missing value then set the clipboard to old
-end run`
+// macTypeJXA types text as Unicode key events, so the result does not depend
+// on the active keyboard layout (Latin text while a Persian layout is
+// selected, and the reverse) and the clipboard is left alone. Events carry at
+// most 16 UTF-16 units; newline and tab are sent as their real keys.
+const macTypeJXA = `ObjC.import('CoreGraphics'); ObjC.import('Foundation'); ObjC.import('stdlib');
+function key(code) {
+  [true, false].forEach(function (down) { $.CGEventPost($.kCGHIDEventTap, $.CGEventCreateKeyboardEvent($(), code, down)); });
+  delay(0.03);
+}
+function text(part) {
+  if (!part.length) return;
+  var n = part.length, buf = $.malloc(n * 2);
+  $(part).getCharactersRange(buf, $.NSMakeRange(0, n));
+  [true, false].forEach(function (down) {
+    var e = $.CGEventCreateKeyboardEvent($(), 0, down);
+    $.CGEventKeyboardSetUnicodeString(e, n, buf);
+    $.CGEventPost($.kCGHIDEventTap, e);
+  });
+  $.free(buf);
+  delay(0.03);
+}
+function run(argv) {
+  var part = '';
+  Array.from(argv[0].replace(/\r\n/g, '\n')).forEach(function (c) {
+    if (c === '\n' || c === '\t') { text(part); part = ''; key(c === '\n' ? 36 : 48); return; }
+    if (part.length + c.length > 16) { text(part); part = ''; }
+    part += c;
+  });
+  text(part);
+}`
 
 // macCommand returns the program and arguments for one action on macOS.
 func macCommand(a Action) (string, []string, error) {
@@ -217,7 +232,7 @@ func macCommand(a Action) (string, []string, error) {
 		b, _ := json.Marshal(a)
 		return "osascript", []string{"-l", "JavaScript", "-e", macMouseJXA, string(b)}, nil
 	case "type":
-		return "osascript", []string{"-e", macTypeScript, a.Text}, nil
+		return "osascript", []string{"-l", "JavaScript", "-e", macTypeJXA, a.Text}, nil
 	case "key":
 		mods, key, e := normalizeKeys(a.Keys)
 		if e != nil {

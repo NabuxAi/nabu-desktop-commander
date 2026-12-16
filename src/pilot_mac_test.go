@@ -81,6 +81,7 @@ end tell`, dialog.Process.Pid)
 		at(fx+fw/2, fy+fh/2),
 		`{"action":"type","text":"hello nabux"}`,
 		`{"action":"key","keys":["backspace"]}`,
+		`{"action":"type","text":" سلام"}`,
 		at(bx+bw/2, by+bh/2),
 		`{"action":"done","text":"typed"}`)
 	nano, _ := tierByName("nano")
@@ -102,8 +103,8 @@ end tell`, dialog.Process.Pid)
 	case <-time.After(5 * time.Second):
 		t.Fatalf("the OK button was not clicked; dialog still open. button at %v,%v size %v,%v; screen %vx%v\n%s", bx, by, bw, bh, sw, sh, steps)
 	}
-	if got := strings.TrimSpace(out.String()); got != "OK|hello nabu" {
-		t.Fatalf("the dialog returned %q", got)
+	if got := strings.TrimSpace(out.String()); got != "OK|hello nabu سلام" {
+		t.Fatalf("the dialog returned %q\n%s", got, steps)
 	}
 	if strings.Contains(string(steps), `"error"`) || !strings.Contains(string(steps), `"screen_sha256"`) {
 		t.Fatalf("a step failed or no screenshot was logged: %s", steps)
