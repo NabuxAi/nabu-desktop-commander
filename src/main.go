@@ -197,6 +197,7 @@ func (g *Gateway) adminOnly(h http.HandlerFunc) http.HandlerFunc {
 func (g *Gateway) routes() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /{$}", dashboard)
+	m.HandleFunc("GET /connect", dashboard)
 	m.HandleFunc("GET /auth/nabu/login", sso.start)
 	m.HandleFunc("GET /auth/nabu/callback", sso.callback)
 	m.HandleFunc("GET /auth/nabu/status", sso.status)
