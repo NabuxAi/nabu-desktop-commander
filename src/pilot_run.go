@@ -39,6 +39,7 @@ type pilotOptions struct {
 func runPilot(ctx context.Context, d Desktop, cfg Config, o pilotOptions) (string, error) {
 	var history []string
 	failures, repeats, last := 0, 0, ""
+	ptr := [2]int{500, 500} // where the pointer was left, 0-1000
 	hud := o.HUD
 	if hud == nil {
 		hud = noHUD{}
@@ -85,7 +86,11 @@ func runPilot(ctx context.Context, d Desktop, cfg Config, o pilotOptions) (strin
 		if len(history) > pilotHistory {
 			history = history[len(history)-pilotHistory:]
 		}
-		out, e := askPilot(ctx, ep, "OS: "+runtime.GOOS+"\n"+o.Task, history, shot)
+		task := o.Task
+		if ep.Dialect == "" {
+			task = "OS: " + runtime.GOOS + "\n" + task
+		}
+		out, e := askPilot(ctx, ep, task, history, shot)
 		if e != nil {
 			fail(e)
 			if le := record(); le != nil {
@@ -97,7 +102,7 @@ func runPilot(ctx context.Context, d Desktop, cfg Config, o pilotOptions) (strin
 			continue
 		}
 		s.Output = out
-		a, e := parseAction(out)
+		a, remember, e := parsePilotOutput(ep.Dialect, out, ptr)
 		if e != nil {
 			fail(e)
 			if le := record(); le != nil {
@@ -158,11 +163,18 @@ func runPilot(ctx context.Context, d Desktop, cfg Config, o pilotOptions) (strin
 		default:
 			e = d.Do(ctx, a)
 		}
-		history = append(history, line+note)
+		history = append(history, remember+note)
 		if e != nil {
 			fail(e)
-		} else if t.Local {
-			failures = 0
+		} else {
+			if t.Local {
+				failures = 0
+			}
+			if a.X2 != nil && a.Y2 != nil {
+				ptr = [2]int{*a.X2, *a.Y2}
+			} else if a.X != nil && a.Y != nil {
+				ptr = [2]int{*a.X, *a.Y}
+			}
 		}
 		if le := record(); le != nil {
 			return "", le
@@ -190,6 +202,7 @@ func pilotRun(args []string) error {
 	task := f.String("task", "", "what to do, in plain words")
 	local := f.String("local", "http://127.0.0.1:8080", "local OpenAI-compatible model server")
 	localModel := f.String("local-model", "", "model name on the local server (default: the tier's name)")
+	localDialect := f.String("local-dialect", "guiowl", "how the local model talks: guiowl (GUI-Owl / Qwen-VL tool calls) or nabu (the Nabu JSON format)")
 	gate := f.String("gate", "https://gate.nabuxai.com", "NabuGate base URL; its key is read from NABUGATE_API_KEY")
 	online := f.Bool("online", true, "allow the NabuGate online model; screenshots are then sent to it")
 	tier := f.String("tier", "", "force a tier instead of probing: nano, small, base, large or online")
@@ -260,7 +273,7 @@ func pilotRun(args []string) error {
 	result, e := runPilot(ctx, sysDesktop{}, cfg, pilotOptions{
 		HUD:  hud,
 		Task: *task, Tier: t, Online: *online, MaxSteps: *max, DryRun: *dry, LogDir: *logDir,
-		Local: pilotEndpoint{URL: *local, Model: *localModel}, Gate: pilotEndpoint{URL: *gate, Key: key},
+		Local: pilotEndpoint{URL: *local, Model: *localModel, Dialect: strings.TrimPrefix(*localDialect, "nabu")}, Gate: pilotEndpoint{URL: *gate, Key: key},
 		Settle: 800 * time.Millisecond, Out: os.Stderr,
 	})
 	if e != nil {

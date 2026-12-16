@@ -42,6 +42,7 @@ const pilotSystem = `You control a desktop computer. You get a task and a screen
 Coordinates x,y are integers 0-1000 relative to the screenshot (0,0 is top-left).
 Actions:
 {"action":"click","x":0,"y":0,"button":"left|right|middle","count":1}
+{"action":"move","x":0,"y":0}   (move the pointer without clicking, to hover)
 {"action":"drag","x":0,"y":0,"x2":0,"y2":0}
 {"action":"scroll","x":0,"y":0,"dy":3}   (dy > 0 scrolls down, dy < 0 up)
 {"action":"type","text":"..."}
@@ -92,8 +93,9 @@ func inRange(vs ...*int) bool {
 	return true
 }
 
-// parseAction turns raw model output into a validated Action. Anything that
-// does not validate is rejected; the caller counts it as a failed step.
+// parseAction turns raw model output in the Nabu format into a validated
+// Action. Anything that does not validate is rejected; the caller counts it as
+// a failed step.
 func parseAction(output string) (Action, error) {
 	var a Action
 	raw, e := extractJSON(output)
@@ -105,7 +107,13 @@ func parseAction(output string) (Action, error) {
 	if e = d.Decode(&a); e != nil {
 		return a, e
 	}
-	bad := func(why string) (Action, error) { return a, fmt.Errorf("%s: %s", a.Kind, why) }
+	return a, validateAction(&a)
+}
+
+// validateAction checks an action and fills in its defaults. Every action is
+// validated here whichever model dialect produced it.
+func validateAction(a *Action) error {
+	bad := func(why string) error { return fmt.Errorf("%s: %s", a.Kind, why) }
 	switch a.Kind {
 	case "click":
 		if !inRange(a.X, a.Y) {
@@ -119,6 +127,10 @@ func parseAction(output string) (Action, error) {
 		}
 		if (a.Button != "left" && a.Button != "right" && a.Button != "middle") || a.Count < 1 || a.Count > 3 {
 			return bad("invalid button or count")
+		}
+	case "move":
+		if !inRange(a.X, a.Y) {
+			return bad("x and y must be 0-1000")
 		}
 	case "drag":
 		if !inRange(a.X, a.Y, a.X2, a.Y2) {
@@ -160,9 +172,9 @@ func parseAction(output string) (Action, error) {
 			return bad("text required")
 		}
 	default:
-		return a, fmt.Errorf("unknown action %q", a.Kind)
+		return fmt.Errorf("unknown action %q", a.Kind)
 	}
-	return a, nil
+	return nil
 }
 
 // toPixel maps a 0-1000 coordinate onto a screen axis of the given size.
@@ -226,19 +238,29 @@ type pilotEndpoint struct {
 	URL   string
 	Key   string
 	Model string
+	// Dialect is how this model wants to be asked and how it answers: "" for
+	// the Nabu JSON format above, "guiowl" for GUI-Owl's own tool-call format.
+	Dialect string
 }
 
+// pilotModelTimeout bounds one model answer. A small model on CPU can take
+// minutes for a full screenshot, so tests against real models raise it.
+var pilotModelTimeout = 120 * time.Second
+
 // askPilot sends the task, the previous actions and the current screenshot,
-// and returns the raw model output for parseAction.
+// and returns the raw model output for parsePilotOutput.
 func askPilot(ctx context.Context, ep pilotEndpoint, task string, history []string, png []byte) (string, error) {
-	text := "Task: " + task
+	system, text := pilotSystem, "Task: "+task
 	if len(history) > 0 {
 		text += "\nPrevious actions:\n" + strings.Join(history, "\n")
+	}
+	if ep.Dialect == "guiowl" {
+		system, text = guiOwlSystem, guiOwlUser(task, history)
 	}
 	body, _ := json.Marshal(map[string]any{
 		"model": ep.Model, "temperature": 0, "max_tokens": 300,
 		"messages": []any{
-			map[string]any{"role": "system", "content": pilotSystem},
+			map[string]any{"role": "system", "content": system},
 			map[string]any{"role": "user", "content": []any{
 				map[string]any{"type": "text", "text": text},
 				map[string]any{"type": "image_url", "image_url": map[string]string{"url": "data:image/png;base64," + base64.StdEncoding.EncodeToString(png)}},
@@ -253,7 +275,7 @@ func askPilot(ctx context.Context, ep pilotEndpoint, task string, history []stri
 	if ep.Key != "" {
 		req.Header.Set("Authorization", "Bearer "+ep.Key)
 	}
-	resp, e := (&http.Client{Timeout: 120 * time.Second}).Do(req)
+	resp, e := (&http.Client{Timeout: pilotModelTimeout}).Do(req)
 	if e != nil {
 		return "", e
 	}

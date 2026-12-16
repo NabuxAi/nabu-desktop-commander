@@ -41,10 +41,10 @@ let persian: Bool = {
 
 func title(state: String, kind: String) -> String {
     let key = state == "act" ? kind : state
-    let en = ["think": "Thinking", "click": "Clicking", "drag": "Dragging", "scroll": "Scrolling", "type": "Typing",
+    let en = ["think": "Thinking", "move": "Moving the pointer", "click": "Clicking", "drag": "Dragging", "scroll": "Scrolling", "type": "Typing",
               "key": "Pressing keys", "open_app": "Opening app", "open_url": "Opening link", "shell": "Running command",
               "wait": "Waiting", "done": "Done", "ask": "Needs you", "error": "That did not work", "stopped": "Stopped"]
-    let fa = ["think": "در حال فکر کردن", "click": "کلیک", "drag": "کشیدن", "scroll": "اسکرول", "type": "تایپ",
+    let fa = ["think": "در حال فکر کردن", "move": "حرکت نشانگر", "click": "کلیک", "drag": "کشیدن", "scroll": "اسکرول", "type": "تایپ",
               "key": "فشردن کلید", "open_app": "باز کردن برنامه", "open_url": "باز کردن لینک", "shell": "اجرای دستور",
               "wait": "صبر", "done": "تمام شد", "ask": "به تو نیاز دارم", "error": "نشد", "stopped": "متوقف شد"]
     return (persian ? fa[key] : en[key]) ?? key

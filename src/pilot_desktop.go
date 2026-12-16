@@ -100,6 +100,8 @@ func xdoArgs(a Action, w, h int) ([]string, error) {
 		return []string{"mousemove", strconv.Itoa(toPixel(*x, w)), strconv.Itoa(toPixel(*y, h)), "sleep", "0.05"}
 	}
 	switch a.Kind {
+	case "move":
+		return at(a.X, a.Y), nil
 	case "click":
 		b := map[string]string{"left": "1", "middle": "2", "right": "3"}[a.Button]
 		return append(at(a.X, a.Y), "click", "--repeat", strconv.Itoa(a.Count), "--delay", "80", b), nil
@@ -181,6 +183,7 @@ function run(argv) {
   }
   var p = pt(a.x, a.y);
   post($.kCGEventMouseMoved, p, $.kCGMouseButtonLeft, 0);
+  if (a.action === 'move') return;
   if (a.action === 'drag') {
     post($.kCGEventLeftMouseDown, p, $.kCGMouseButtonLeft, 1);
     var q = pt(a.x2, a.y2);
@@ -245,7 +248,7 @@ function run(argv) {
 // macCommand returns the program and arguments for one action on macOS.
 func macCommand(a Action) (string, []string, error) {
 	switch a.Kind {
-	case "click", "drag":
+	case "click", "drag", "move":
 		b, _ := json.Marshal(a)
 		return "osascript", []string{"-l", "JavaScript", "-e", macMouseJXA, string(b)}, nil
 	case "scroll":
@@ -311,6 +314,7 @@ switch ($a.action) {
     $f = @{ left = 2, 4; right = 8, 16; middle = 32, 64 }[$a.button]
     for ($i = 0; $i -lt $a.count; $i++) { Mouse $f[0] 0; Mouse $f[1] 0 }
   }
+  'move' { Move $a.x $a.y }
   'drag' { Move $a.x $a.y; Mouse 2 0; Start-Sleep -Milliseconds 100; Move $a.x2 $a.y2; Mouse 4 0 }
   'scroll' { Move $a.x $a.y; Mouse 0x0800 (-120 * $a.dy) }
   'type' { [System.Windows.Forms.SendKeys]::SendWait($a.send) }
