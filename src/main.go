@@ -27,7 +27,7 @@ import (
 	"time"
 )
 
-const version = "0.3.0"
+const version = "0.5.0"
 const maxOutput = 128 * 1024
 const maxBody = 2 * 1024 * 1024
 
