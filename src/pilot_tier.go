@@ -145,8 +145,11 @@ func pilot(args []string) error {
 	if len(args) > 0 && args[0] == "run" {
 		return pilotRun(args[1:])
 	}
+	if len(args) > 0 && args[0] == "export" {
+		return pilotExport(args[1:])
+	}
 	if len(args) == 0 || args[0] != "tier" {
-		return errors.New("usage: pilot tier [--online=false] | pilot run --task \"...\"")
+		return errors.New("usage: pilot tier [--online=false] | pilot run --task \"...\" | pilot export --in DIR --out FILE.jsonl")
 	}
 	f := flag.NewFlagSet("pilot tier", flag.ContinueOnError)
 	online := f.Bool("online", true, "allow the NabuGate online model")

@@ -94,6 +94,26 @@ func guiOwlInstruction(task string, earlier []owlStep) string {
 	return "Please generate the next move according to the UI screenshot, instruction and previous actions.\n\nInstruction: " + task + "\n\nPrevious actions:\n" + prev
 }
 
+// owlFirstKept is the index of the first step replayed with its screenshot;
+// the steps before it are only summarized.
+func owlFirstKept(steps []owlStep, hasImage func(owlStep) bool) int {
+	first := len(steps)
+	for first > 0 && len(steps)-first < pilotImageTurns && hasImage(steps[first-1]) {
+		first--
+	}
+	return first
+}
+
+// owlThought is the model's one-line description of its step.
+func owlThought(output string) string {
+	i := strings.Index(output, "Action:")
+	if i < 0 {
+		return ""
+	}
+	line := strings.SplitN(output[i+len("Action:"):], "\n", 2)[0]
+	return strings.TrimSpace(strings.SplitN(line, "<tool_call>", 2)[0])
+}
+
 // guiOwlMessages lays the conversation out as the reference runner does
 // (computer_use/utils.py build_messages): steps older than the image window
 // are summarized in the instruction, the recent ones are replayed as
@@ -102,10 +122,7 @@ func guiOwlMessages(task string, steps []owlStep, png []byte) []any {
 	image := func(b []byte) map[string]any {
 		return map[string]any{"type": "image_url", "image_url": map[string]string{"url": "data:image/png;base64," + base64.StdEncoding.EncodeToString(b)}}
 	}
-	first := len(steps)
-	for first > 0 && len(steps)-first < pilotImageTurns && steps[first-1].PNG != nil {
-		first--
-	}
+	first := owlFirstKept(steps, func(s owlStep) bool { return s.PNG != nil })
 	text := map[string]any{"type": "text", "text": guiOwlInstruction(task, steps[:first])}
 	messages := []any{map[string]any{"role": "system", "content": guiOwlSystem}}
 	for i, s := range steps[first:] {
@@ -141,11 +158,7 @@ type guiOwlCall struct {
 // history.
 func parseGUIOwl(output string, ptr [2]int) (Action, string, error) {
 	var a Action
-	thought := ""
-	if i := strings.Index(output, "Action:"); i >= 0 {
-		thought = strings.TrimSpace(strings.SplitN(output[i+len("Action:"):], "\n", 2)[0])
-		thought = strings.TrimSpace(strings.SplitN(thought, "<tool_call>", 2)[0])
-	}
+	thought := owlThought(output)
 	body := output
 	if i := strings.Index(output, "<tool_call>"); i >= 0 {
 		body = output[i:]
