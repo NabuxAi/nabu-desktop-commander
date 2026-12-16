@@ -1,0 +1,810 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+)
+
+const version = "0.3.0"
+const maxOutput = 128 * 1024
+const maxBody = 2 * 1024 * 1024
+
+type Device struct {
+	ID          string    `json:"id"`
+	Name        string    `json:"name"`
+	TokenHash   string    `json:"token_hash,omitempty"`
+	Host        string    `json:"host,omitempty"`
+	OS          string    `json:"os,omitempty"`
+	Arch        string    `json:"arch,omitempty"`
+	LastSeen    time.Time `json:"last_seen,omitempty"`
+	ExecEnabled bool      `json:"exec_enabled"`
+	FileEnabled bool      `json:"file_enabled"`
+}
+type Job struct {
+	ID           string    `json:"id"`
+	DeviceID     string    `json:"device_id"`
+	Argv         []string  `json:"argv,omitempty"`
+	Operation    string    `json:"operation,omitempty"`
+	Path         string    `json:"path,omitempty"`
+	Data         string    `json:"data_base64,omitempty"`
+	ExpectedHash string    `json:"expected_sha256,omitempty"`
+	Cwd          string    `json:"cwd,omitempty"`
+	Timeout      int       `json:"timeout_seconds"`
+	Status       string    `json:"status"`
+	Created      time.Time `json:"created"`
+	Started      time.Time `json:"started,omitempty"`
+	Finished     time.Time `json:"finished,omitempty"`
+	Result       *Result   `json:"result,omitempty"`
+}
+type Result struct {
+	ExitCode  int    `json:"exit_code"`
+	Stdout    string `json:"stdout"`
+	Stderr    string `json:"stderr"`
+	Error     string `json:"error,omitempty"`
+	Truncated bool   `json:"truncated"`
+	Data      string `json:"data_base64,omitempty"`
+	SHA256    string `json:"sha256,omitempty"`
+}
+type State struct {
+	Devices map[string]*Device `json:"devices"`
+	Jobs    map[string]*Job    `json:"jobs"`
+}
+type Gateway struct {
+	mu     sync.Mutex
+	state  State
+	path   string
+	admin  string
+	notify chan struct{}
+}
+type Config struct {
+	Server             string   `json:"server"`
+	DeviceID           string   `json:"device_id"`
+	Token              string   `json:"token"`
+	AllowExec          bool     `json:"allow_exec"`
+	AllowedExecutables []string `json:"allowed_executables,omitempty"`
+	WorkspaceRoot      string   `json:"workspace_root,omitempty"`
+	FileRoot           string   `json:"file_root,omitempty"`
+	AllowFileWrite     bool     `json:"allow_file_write"`
+}
+type Heartbeat struct {
+	Host        string `json:"host"`
+	OS          string `json:"os"`
+	Arch        string `json:"arch"`
+	ExecEnabled bool   `json:"exec_enabled"`
+	FileEnabled bool   `json:"file_enabled"`
+}
+
+func token() string {
+	b := make([]byte, 32)
+	if _, e := rand.Read(b); e != nil {
+		panic(e)
+	}
+	return hex.EncodeToString(b)
+}
+func hash(s string) string   { h := sha256.Sum256([]byte(s)); return hex.EncodeToString(h[:]) }
+func equal(a, b string) bool { return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1 }
+func bearer(r *http.Request) string {
+	v := r.Header.Get("Authorization")
+	if !strings.HasPrefix(v, "Bearer ") {
+		return ""
+	}
+	return strings.TrimPrefix(v, "Bearer ")
+}
+func write(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	if v != nil {
+		_ = json.NewEncoder(w).Encode(v)
+	}
+}
+func fail(w http.ResponseWriter, status int, s string) {
+	write(w, status, map[string]string{"error": s})
+}
+func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+	d := json.NewDecoder(r.Body)
+	d.DisallowUnknownFields()
+	if e := d.Decode(v); e != nil {
+		fail(w, 400, "invalid JSON")
+		return false
+	}
+	if d.Decode(new(any)) != io.EOF {
+		fail(w, 400, "unexpected trailing JSON")
+		return false
+	}
+	return true
+}
+func (g *Gateway) save() error {
+	b, e := json.MarshalIndent(g.state, "", "  ")
+	if e != nil {
+		return e
+	}
+	if e = os.MkdirAll(filepath.Dir(g.path), 0700); e != nil {
+		return e
+	}
+	f, e := os.CreateTemp(filepath.Dir(g.path), ".state-*")
+	if e != nil {
+		return e
+	}
+	name := f.Name()
+	defer os.Remove(name)
+	if _, e = f.Write(b); e != nil {
+		f.Close()
+		return e
+	}
+	if e = f.Sync(); e != nil {
+		f.Close()
+		return e
+	}
+	if e = f.Close(); e != nil {
+		return e
+	}
+	return os.Rename(name, g.path)
+}
+func (g *Gateway) persist(w http.ResponseWriter) bool {
+	if e := g.save(); e != nil {
+		log.Printf("state persistence failed: %v", e)
+		fail(w, 500, "state persistence failed")
+		return false
+	}
+	return true
+}
+func (g *Gateway) signal() { close(g.notify); g.notify = make(chan struct{}) }
+func (g *Gateway) authDevice(r *http.Request) *Device {
+	d := g.state.Devices[r.Header.Get("X-Device-ID")]
+	if d == nil || !equal(d.TokenHash, hash(bearer(r))) {
+		return nil
+	}
+	return d
+}
+func (g *Gateway) adminOnly(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !equal(g.admin, bearer(r)) {
+			fail(w, 401, "unauthorized")
+			return
+		}
+		h(w, r)
+	}
+}
+func (g *Gateway) routes() http.Handler {
+	m := http.NewServeMux()
+	m.HandleFunc("GET /{$}", dashboard)
+	m.HandleFunc("GET /v1/jobs", g.adminOnly(g.jobs))
+	m.HandleFunc("POST /v1/jobs/{id}/cancel", g.adminOnly(g.cancelJob))
+	m.HandleFunc("POST /mcp", g.mcpHTTP)
+	m.HandleFunc("GET /mcp", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(405) })
+	m.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) { write(w, 200, map[string]string{"status": "ok"}) })
+	m.HandleFunc("POST /v1/devices", g.adminOnly(g.enroll))
+	m.HandleFunc("GET /v1/devices", g.adminOnly(g.devices))
+	m.HandleFunc("DELETE /v1/devices/{id}", g.adminOnly(g.revoke))
+	m.HandleFunc("POST /v1/jobs", g.adminOnly(g.submit))
+	m.HandleFunc("GET /v1/jobs/{id}", g.adminOnly(g.job))
+	m.HandleFunc("POST /v1/agent/heartbeat", g.heartbeat)
+	m.HandleFunc("POST /v1/agent/poll", g.poll)
+	m.HandleFunc("POST /v1/agent/result/{id}", g.result)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Frame-Options", "DENY")
+		m.ServeHTTP(w, r)
+	})
+}
+func (g *Gateway) enroll(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Name string `json:"name"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if strings.TrimSpace(in.Name) == "" || len(in.Name) > 100 {
+		fail(w, 400, "invalid name")
+		return
+	}
+	t := token()
+	id := token()[:24]
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.state.Devices[id] = &Device{ID: id, Name: in.Name, TokenHash: hash(t)}
+	if !g.persist(w) {
+		delete(g.state.Devices, id)
+		return
+	}
+	log.Printf("enrolled device %s", id)
+	write(w, 201, map[string]string{"device_id": id, "token": t})
+}
+func (g *Gateway) devices(w http.ResponseWriter, r *http.Request) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	out := []map[string]any{}
+	for _, d := range g.state.Devices {
+		c := *d
+		c.TokenHash = ""
+		out = append(out, map[string]any{"device": c, "online": !d.LastSeen.IsZero() && time.Since(d.LastSeen) < 45*time.Second})
+	}
+	write(w, 200, out)
+}
+func (g *Gateway) revoke(w http.ResponseWriter, r *http.Request) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	id := r.PathValue("id")
+	d := g.state.Devices[id]
+	if d == nil {
+		fail(w, 404, "not found")
+		return
+	}
+	delete(g.state.Devices, id)
+	changed := []*Job{}
+	for _, j := range g.state.Jobs {
+		if j.DeviceID == id && j.Status == "queued" {
+			j.Status = "cancelled"
+			changed = append(changed, j)
+		}
+	}
+	if !g.persist(w) {
+		for _, j := range changed {
+			j.Status = "queued"
+		}
+		g.state.Devices[id] = d
+		return
+	}
+	g.signal()
+	log.Printf("revoked device %s", id)
+	write(w, 200, map[string]string{"status": "revoked"})
+}
+func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		DeviceID     string   `json:"device_id"`
+		Argv         []string `json:"argv"`
+		Operation    string   `json:"operation"`
+		Path         string   `json:"path"`
+		Data         string   `json:"data_base64"`
+		ExpectedHash string   `json:"expected_sha256"`
+		Cwd          string   `json:"cwd"`
+		Timeout      int      `json:"timeout_seconds"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if in.Operation == "" {
+		in.Operation = "exec"
+	}
+	if in.Timeout < 1 || in.Timeout > 900 || (in.Operation == "exec" && (len(in.Argv) == 0 || len(in.Argv) > 100 || in.Argv[0] == "")) || (in.Operation != "exec" && in.Operation != "list" && in.Operation != "read" && in.Operation != "download" && in.Operation != "edit") {
+		fail(w, 400, "argv required; timeout 1-900 seconds")
+		return
+	}
+	if e := validateTransfer(in.Operation, in.Data, in.ExpectedHash); e != nil {
+		fail(w, 400, e.Error())
+		return
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.state.Devices[in.DeviceID] == nil {
+		fail(w, 404, "unknown device")
+		return
+	}
+	if len(g.state.Jobs) >= 10000 {
+		fail(w, 429, "job history limit reached; archive state offline")
+		return
+	}
+	pending := 0
+	for _, j := range g.state.Jobs {
+		if j.DeviceID == in.DeviceID && j.Status == "queued" && time.Since(j.Created) < time.Hour {
+			pending++
+		}
+	}
+	if pending >= 50 {
+		fail(w, 429, "device queue full")
+		return
+	}
+	j := &Job{ID: token()[:24], DeviceID: in.DeviceID, Argv: in.Argv, Operation: in.Operation, Path: in.Path, Data: in.Data, ExpectedHash: in.ExpectedHash, Cwd: in.Cwd, Timeout: in.Timeout, Status: "queued", Created: time.Now().UTC()}
+	g.state.Jobs[j.ID] = j
+	if !g.persist(w) {
+		delete(g.state.Jobs, j.ID)
+		return
+	}
+	g.signal()
+	log.Printf("queued job %s device %s", j.ID, j.DeviceID)
+	write(w, 201, j)
+}
+func (g *Gateway) job(w http.ResponseWriter, r *http.Request) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	j := g.state.Jobs[r.PathValue("id")]
+	if j == nil {
+		fail(w, 404, "not found")
+		return
+	}
+	if j.Status == "queued" && time.Since(j.Created) >= time.Hour {
+		c := *j
+		c.Status = "expired"
+		write(w, 200, c)
+		return
+	}
+	if j.Status == "running" && time.Since(j.Started) > time.Duration(j.Timeout+60)*time.Second {
+		c := *j
+		c.Status = "unknown"
+		write(w, 200, c)
+		return
+	}
+	write(w, 200, j)
+}
+func (g *Gateway) heartbeat(w http.ResponseWriter, r *http.Request) {
+	var in Heartbeat
+	if !decode(w, r, &in) {
+		return
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	d := g.authDevice(r)
+	if d == nil {
+		fail(w, 401, "unauthorized")
+		return
+	}
+	d.Host = in.Host
+	d.OS = in.OS
+	d.Arch = in.Arch
+	d.ExecEnabled = in.ExecEnabled
+	d.FileEnabled = in.FileEnabled
+	d.LastSeen = time.Now().UTC()
+	write(w, 200, map[string]string{"status": "ok"})
+}
+func (g *Gateway) poll(w http.ResponseWriter, r *http.Request) {
+	deadline := time.NewTimer(20 * time.Second)
+	defer deadline.Stop()
+	for {
+		g.mu.Lock()
+		d := g.authDevice(r)
+		if d == nil {
+			g.mu.Unlock()
+			fail(w, 401, "unauthorized")
+			return
+		}
+		d.LastSeen = time.Now().UTC()
+		var selected *Job
+		for _, j := range g.state.Jobs {
+			if j.DeviceID == d.ID && j.Status == "queued" && time.Since(j.Created) < time.Hour && (selected == nil || j.Created.Before(selected.Created)) {
+				selected = j
+			}
+		}
+		if selected != nil {
+			selected.Status = "running"
+			selected.Started = time.Now().UTC()
+			if !g.persist(w) {
+				selected.Status = "queued"
+				selected.Started = time.Time{}
+				g.mu.Unlock()
+				return
+			}
+			log.Printf("dispatched job %s", selected.ID)
+			write(w, 200, selected)
+			g.mu.Unlock()
+			return
+		}
+		ch := g.notify
+		g.mu.Unlock()
+		select {
+		case <-r.Context().Done():
+			return
+		case <-deadline.C:
+			write(w, 200, nil)
+			return
+		case <-ch:
+		}
+	}
+}
+func (g *Gateway) result(w http.ResponseWriter, r *http.Request) {
+	var in Result
+	if !decode(w, r, &in) {
+		return
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	d := g.authDevice(r)
+	if d == nil {
+		fail(w, 401, "unauthorized")
+		return
+	}
+	j := g.state.Jobs[r.PathValue("id")]
+	if j == nil || j.DeviceID != d.ID {
+		fail(w, 404, "not found")
+		return
+	}
+	if j.Result != nil {
+		write(w, 200, map[string]string{"status": "already recorded"})
+		return
+	}
+	if j.Status != "running" {
+		fail(w, 409, "not dispatched")
+		return
+	}
+	old := *j
+	j.Result = &in
+	j.Data = ""
+	j.Finished = time.Now().UTC()
+	j.Status = "completed"
+	if in.ExitCode != 0 || in.Error != "" {
+		j.Status = "failed"
+	}
+	if !g.persist(w) {
+		*j = old
+		return
+	}
+	log.Printf("finished job %s status %s", j.ID, j.Status)
+	write(w, 200, map[string]string{"status": "recorded"})
+}
+func gateway(args []string) error {
+	f := flag.NewFlagSet("gateway", flag.ContinueOnError)
+	listen := f.String("listen", "127.0.0.1:8787", "bind address")
+	state := f.String("state", "./data/state.json", "state file")
+	if e := f.Parse(args); e != nil {
+		return e
+	}
+	admin := os.Getenv("NABULINK_ADMIN_TOKEN")
+	if len(admin) < 32 {
+		return errors.New("set NABULINK_ADMIN_TOKEN (at least 32 characters)")
+	}
+	g := &Gateway{state: State{Devices: map[string]*Device{}, Jobs: map[string]*Job{}}, path: *state, admin: admin, notify: make(chan struct{})}
+	if b, e := os.ReadFile(*state); e == nil {
+		if e = json.Unmarshal(b, &g.state); e != nil {
+			return e
+		}
+		for _, d := range g.state.Devices {
+			d.LastSeen = time.Time{}
+		}
+	} else if !os.IsNotExist(e) {
+		return e
+	}
+	if g.state.Devices == nil || g.state.Jobs == nil {
+		return errors.New("invalid state")
+	}
+	host, _, e := net.SplitHostPort(*listen)
+	if e != nil {
+		return e
+	}
+	if host != "localhost" && (net.ParseIP(host) == nil || !net.ParseIP(host).IsLoopback()) {
+		return errors.New("gateway must bind loopback; use HTTPS reverse proxy on same host")
+	}
+	s := &http.Server{Addr: *listen, Handler: g.routes(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 35 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16384}
+	log.Printf("gateway listening on %s", *listen)
+	return s.ListenAndServe()
+}
+
+type Client struct {
+	base, id, secret string
+	http             *http.Client
+}
+
+func newClient(base, id, secret string) (*Client, error) {
+	u, e := url.Parse(base)
+	if e != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return nil, errors.New("invalid server URL")
+	}
+	if u.Scheme != "https" {
+		host := u.Hostname()
+		if u.Scheme != "http" || (host != "localhost" && (net.ParseIP(host) == nil || !net.ParseIP(host).IsLoopback())) {
+			return nil, errors.New("HTTPS required except loopback development")
+		}
+	}
+	return &Client{strings.TrimRight(base, "/"), id, secret, &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+}
+func (c *Client) call(ctx context.Context, method, path string, in, out any) error {
+	var b io.Reader
+	if in != nil {
+		v, e := json.Marshal(in)
+		if e != nil {
+			return e
+		}
+		b = bytes.NewReader(v)
+	}
+	r, e := http.NewRequestWithContext(ctx, method, c.base+path, b)
+	if e != nil {
+		return e
+	}
+	r.Header.Set("Authorization", "Bearer "+c.secret)
+	r.Header.Set("X-Device-ID", c.id)
+	r.Header.Set("Content-Type", "application/json")
+	res, e := c.http.Do(r)
+	if e != nil {
+		return e
+	}
+	defer res.Body.Close()
+	data, e := io.ReadAll(io.LimitReader(res.Body, maxBody+1))
+	if e != nil {
+		return e
+	}
+	if len(data) > maxBody {
+		return errors.New("response too large")
+	}
+	if res.StatusCode < 200 || res.StatusCode >= 300 {
+		return fmt.Errorf("HTTP %d: %s", res.StatusCode, strings.TrimSpace(string(data)))
+	}
+	if out != nil && len(bytes.TrimSpace(data)) > 0 {
+		return json.Unmarshal(data, out)
+	}
+	return nil
+}
+
+type limited struct {
+	b         bytes.Buffer
+	truncated bool
+}
+
+func (l *limited) Write(p []byte) (int, error) {
+	n := len(p)
+	remain := maxOutput - l.b.Len()
+	if len(p) > remain {
+		l.truncated = true
+		p = p[:remain]
+	}
+	_, _ = l.b.Write(p)
+	return n, nil
+}
+func execute(ctx context.Context, j *Job, cfg Config) Result {
+	if j.Operation == "download" || j.Operation == "edit" {
+		return transferJob(j, cfg)
+	}
+	if j.Operation == "list" || j.Operation == "read" {
+		return fileJob(j, cfg.FileRoot)
+	}
+	r := Result{ExitCode: -1}
+	if !cfg.AllowExec {
+		r.Error = "execution disabled in local agent configuration"
+		return r
+	}
+	if len(j.Argv) == 0 || j.Timeout < 1 || j.Timeout > 900 {
+		r.Error = "invalid job"
+		return r
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Duration(j.Timeout)*time.Second)
+	defer cancel()
+	if len(cfg.AllowedExecutables) > 0 {
+		permitted := false
+		for _, v := range cfg.AllowedExecutables {
+			if v == j.Argv[0] {
+				permitted = true
+			}
+		}
+		if !permitted {
+			r.Error = "executable not permitted by local policy"
+			return r
+		}
+	}
+	cwd := j.Cwd
+	if cfg.WorkspaceRoot != "" {
+		var e error
+		cwd, e = withinRoot(cfg.WorkspaceRoot, cwd)
+		if e != nil {
+			r.Error = e.Error()
+			return r
+		}
+	}
+	cmd := exec.CommandContext(ctx, j.Argv[0], j.Argv[1:]...)
+	cmd.Dir = cwd
+	cmd.WaitDelay = 2 * time.Second
+	var out, errout limited
+	cmd.Stdout = &out
+	cmd.Stderr = &errout
+	e := cmd.Run()
+	r.Stdout = out.b.String()
+	r.Stderr = errout.b.String()
+	r.Truncated = out.truncated || errout.truncated
+	if cmd.ProcessState != nil {
+		r.ExitCode = cmd.ProcessState.ExitCode()
+	}
+	if e != nil {
+		r.Error = e.Error()
+	}
+	if ctx.Err() != nil {
+		r.Error = ctx.Err().Error()
+	}
+	return r
+}
+func sleep(ctx context.Context, d time.Duration) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(d):
+		return true
+	}
+}
+func agent(args []string) error {
+	f := flag.NewFlagSet("agent", flag.ContinueOnError)
+	path := f.String("config", "agent.json", "configuration file")
+	if e := f.Parse(args); e != nil {
+		return e
+	}
+	b, e := os.ReadFile(*path)
+	if e != nil {
+		return e
+	}
+	var cfg Config
+	if e = json.Unmarshal(b, &cfg); e != nil {
+		return e
+	}
+	if cfg.DeviceID == "" || len(cfg.Token) < 32 {
+		return errors.New("invalid device configuration")
+	}
+	c, e := newClient(cfg.Server, cfg.DeviceID, cfg.Token)
+	if e != nil {
+		return e
+	}
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer cancel()
+	host, _ := os.Hostname()
+	hb := Heartbeat{Host: host, OS: runtime.GOOS, Arch: runtime.GOARCH, ExecEnabled: cfg.AllowExec, FileEnabled: cfg.FileRoot != ""}
+	log.Printf("agent %s; server %s; remote execution enabled=%v", cfg.DeviceID, cfg.Server, cfg.AllowExec)
+	go func() {
+		for {
+			if e := c.call(ctx, "POST", "/v1/agent/heartbeat", hb, nil); e != nil && ctx.Err() == nil {
+				log.Printf("heartbeat: %v", e)
+			}
+			if !sleep(ctx, 15*time.Second) {
+				return
+			}
+		}
+	}()
+	delay := time.Second
+	for ctx.Err() == nil {
+		var j *Job
+		e := c.call(ctx, "POST", "/v1/agent/poll", nil, &j)
+		if e != nil {
+			if ctx.Err() != nil {
+				break
+			}
+			if strings.HasPrefix(e.Error(), "HTTP 401:") {
+				return errors.New("device authorization revoked or invalid; re-enroll locally")
+			}
+			log.Printf("poll: %v; reconnect in %s", e, delay)
+			if !sleep(ctx, delay) {
+				break
+			}
+			delay *= 2
+			if delay > 30*time.Second {
+				delay = 30 * time.Second
+			}
+			continue
+		}
+		delay = time.Second
+		if j == nil {
+			continue
+		}
+		if j.DeviceID != cfg.DeviceID {
+			log.Printf("refusing mismatched job")
+			continue
+		}
+		log.Printf("running job %s", j.ID)
+		r := execute(ctx, j, cfg)
+		for ctx.Err() == nil {
+			e = c.call(ctx, "POST", "/v1/agent/result/"+url.PathEscape(j.ID), r, nil)
+			if e == nil {
+				log.Printf("reported job %s", j.ID)
+				break
+			}
+			if strings.HasPrefix(e.Error(), "HTTP 401:") {
+				return errors.New("device authorization revoked or invalid")
+			}
+			if strings.HasPrefix(e.Error(), "HTTP 404:") || strings.HasPrefix(e.Error(), "HTTP 409:") {
+				log.Printf("result rejected for job %s: %v", j.ID, e)
+				break
+			}
+			log.Printf("result delivery: %v", e)
+			if !sleep(ctx, 5*time.Second) {
+				break
+			}
+		}
+	}
+	return nil
+}
+func admin(args []string) error {
+	f := flag.NewFlagSet("admin", flag.ContinueOnError)
+	server := f.String("server", "http://127.0.0.1:8787", "gateway URL")
+	if e := f.Parse(args); e != nil {
+		return e
+	}
+	a := f.Args()
+	if len(a) < 1 {
+		return errors.New("admin: enroll NAME | devices | revoke ID | run DEVICE_ID COMMAND [ARG...] | job JOB_ID")
+	}
+	secret := os.Getenv("NABULINK_ADMIN_TOKEN")
+	if len(secret) < 32 {
+		return errors.New("set NABULINK_ADMIN_TOKEN")
+	}
+	c, e := newClient(*server, "", secret)
+	if e != nil {
+		return e
+	}
+	var method, path string
+	var in any
+	switch a[0] {
+	case "enroll":
+		if len(a) != 2 {
+			return errors.New("enroll NAME")
+		}
+		method = "POST"
+		path = "/v1/devices"
+		in = map[string]string{"name": a[1]}
+	case "devices":
+		method = "GET"
+		path = "/v1/devices"
+	case "revoke":
+		if len(a) != 2 {
+			return errors.New("revoke ID")
+		}
+		method = "DELETE"
+		path = "/v1/devices/" + url.PathEscape(a[1])
+	case "run":
+		if len(a) < 3 {
+			return errors.New("run DEVICE_ID COMMAND [ARG...]")
+		}
+		method = "POST"
+		path = "/v1/jobs"
+		in = map[string]any{"device_id": a[1], "argv": a[2:], "timeout_seconds": 120}
+	case "job":
+		if len(a) != 2 {
+			return errors.New("job JOB_ID")
+		}
+		method = "GET"
+		path = "/v1/jobs/" + url.PathEscape(a[1])
+	default:
+		return errors.New("unknown admin command")
+	}
+	var out any
+	if e = c.call(context.Background(), method, path, in, &out); e != nil {
+		return e
+	}
+	b, e := json.MarshalIndent(out, "", "  ")
+	if e == nil {
+		fmt.Println(string(b))
+	}
+	return e
+}
+func main() {
+	log.SetFlags(log.LstdFlags | log.LUTC)
+	if len(os.Args) < 2 {
+		fmt.Fprintln(os.Stderr, "Nabu Desktop Commander: gateway | agent | admin | token | mcp | version")
+		os.Exit(2)
+	}
+	var e error
+	switch os.Args[1] {
+	case "version":
+		fmt.Println(version)
+	case "mcp":
+		e = mcp(os.Args[2:])
+	case "gateway":
+		e = gateway(os.Args[2:])
+	case "agent":
+		e = agent(os.Args[2:])
+	case "admin":
+		e = admin(os.Args[2:])
+	case "token":
+		fmt.Println(token())
+	default:
+		e = errors.New("unknown command")
+	}
+	if e != nil {
+		log.Print(e)
+		os.Exit(1)
+	}
+}
