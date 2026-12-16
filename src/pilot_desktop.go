@@ -35,9 +35,15 @@ type Desktop interface {
 type sysDesktop struct{}
 
 func runTool(ctx context.Context, stdin []byte, name string, args ...string) ([]byte, error) {
+	return runToolEnv(ctx, nil, stdin, name, args...)
+}
+
+// runToolEnv is runTool with an environment; nil keeps the agent's own.
+func runToolEnv(ctx context.Context, env []string, stdin []byte, name string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Env = env
 	cmd.Stdin = bytes.NewReader(stdin)
 	var out, errout bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errout
@@ -161,8 +167,24 @@ func linuxDo(ctx context.Context, a Action) error {
 	if e != nil {
 		return e
 	}
-	_, e = runTool(ctx, nil, "xdotool", args...)
+	_, e = runToolEnv(ctx, utf8Env(), nil, "xdotool", args...)
 	return e
+}
+
+// utf8Env is the environment with a UTF-8 character type. xdotool decodes the
+// text to type with the process locale and rejects anything beyond ASCII
+// ("Invalid multi-byte sequence") when that locale is C or POSIX, as it is
+// under many service managers.
+func utf8Env() []string {
+	for _, k := range []string{"LC_ALL", "LC_CTYPE", "LANG"} {
+		if v := os.Getenv(k); v != "" {
+			if u := strings.ToLower(v); strings.Contains(u, "utf-8") || strings.Contains(u, "utf8") {
+				return nil
+			}
+			break
+		}
+	}
+	return append(os.Environ(), "LC_ALL=C.UTF-8")
 }
 
 // ---- macOS (osascript). Needs Accessibility and Screen Recording granted to

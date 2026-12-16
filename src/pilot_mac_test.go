@@ -229,3 +229,74 @@ func TestMacDesktop(t *testing.T) {
 		}
 	})
 }
+
+// TestMacRealModel lets a real model act on this Mac, fenced into a dialog the
+// test opens itself: it may click only inside that dialog, type only when the
+// dialog has the keyboard, and never use shortcuts or open anything. Needs
+// NABU_DESKTOP_TEST=1 and NABU_MODEL_URL (an OpenAI-compatible vision server).
+func TestMacRealModel(t *testing.T) {
+	url := os.Getenv("NABU_MODEL_URL")
+	if runtime.GOOS != "darwin" || os.Getenv("NABU_DESKTOP_TEST") != "1" || url == "" {
+		t.Skip("set NABU_DESKTOP_TEST=1 and NABU_MODEL_URL on macOS to run; the model moves the mouse and types")
+	}
+	size, e := osa("-l", "JavaScript", "-e", `ObjC.import("AppKit"); var f = $.NSScreen.screens.objectAtIndex(0).frame.size; f.width + " " + f.height`)
+	var sw, sh float64
+	if _, se := fmt.Sscan(size, &sw, &sh); e != nil || se != nil {
+		t.Fatalf("screen size: %q %v %v", size, e, se)
+	}
+	var hud pilotHUD
+	if p := os.Getenv("NABU_PILOT_HUD"); p != "" {
+		if h := startHUD(p); h != nil {
+			defer h.Close()
+			hud = h
+		}
+	}
+	old := pilotModelTimeout
+	pilotModelTimeout = 5 * time.Minute
+	defer func() { pilotModelTimeout = old }()
+	nano, _ := tierByName("nano")
+
+	for _, c := range []struct{ name, task, want string }{
+		{"click a button", "Click the Cancel button in the small dialog window.", "User canceled"},
+		{"type and confirm", "Click the text field in the small dialog window, type hello nabu, then click the OK button.", "OK|hello nabu"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w := openMacWindow(t,
+				`set r to display dialog "Nabu pilot test. Please do not touch the mouse or keyboard." default answer "" buttons {"Cancel", "OK"} default button "OK" giving up after 240`,
+				`return (button returned of r) & "|" & (text returned of r)`)
+			wx, wy, ww, wh := w.rect(`window 1`)
+			alive := func() bool {
+				select {
+				case <-w.exited:
+					return false
+				default:
+					return true
+				}
+			}
+			fence := &fencedDesktop{Desktop: sysDesktop{}, alive: alive,
+				x0: int(math.Floor(wx * 1000 / (sw - 1))), y0: int(math.Floor(wy * 1000 / (sh - 1))),
+				x1: int(math.Ceil((wx + ww) * 1000 / (sw - 1))), y1: int(math.Ceil((wy + wh) * 1000 / (sh - 1))),
+				keyboardOK: func() bool {
+					out, e := osa("-e", fmt.Sprintf(`tell application "System Events" to tell (first process whose unix id is %d) to get value of attribute "AXFocused" of text field 1 of window 1`, w.cmd.Process.Pid))
+					return e == nil && out == "true"
+				}}
+			logDir := t.TempDir()
+			var trace strings.Builder
+			o := pilotOptions{Task: c.task, Tier: nano, MaxSteps: 6, Out: &trace, LogDir: logDir, Settle: 600 * time.Millisecond, HUD: hud,
+				Local: pilotEndpoint{URL: url, Model: os.Getenv("NABU_MODEL_NAME"), Dialect: os.Getenv("NABU_MODEL_DIALECT")}}
+			start := time.Now()
+			res, e := runPilot(context.Background(), fence, Config{}, o)
+			time.Sleep(700 * time.Millisecond)
+			w.cmd.Process.Kill()
+			<-w.exited
+			got := strings.TrimSpace(w.out.String())
+			t.Logf("result %q err %v in %s; dialog returned %q; fence %d,%d-%d,%d refused %v\n%s", res, e, time.Since(start).Round(time.Second), got, fence.x0, fence.y0, fence.x1, fence.y1, fence.refused, trace.String())
+			if !strings.Contains(got, c.want) {
+				t.Errorf("the dialog returned %q, want %q", got, c.want)
+			}
+			if !strings.HasPrefix(res, "done:") {
+				t.Errorf("the model did not report the task as finished")
+			}
+		})
+	}
+}
