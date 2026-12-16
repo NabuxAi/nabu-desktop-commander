@@ -224,8 +224,10 @@ struct AnnotationView: View {
                 }
                 let k = age.truncatingRemainder(dividingBy: 0.9) / 0.9
                 let radius = 9 + 28 * k
-                ctx.stroke(Path(ellipseIn: CGRect(x: p.x - radius, y: p.y - radius, width: radius * 2, height: radius * 2)),
-                           with: .color(accent.opacity(1 - k)), lineWidth: 3)
+                // A dark edge under the ring keeps it readable on light windows.
+                let ring = Path(ellipseIn: CGRect(x: p.x - radius, y: p.y - radius, width: radius * 2, height: radius * 2))
+                ctx.stroke(ring, with: .color(Brand.ink.opacity(0.55 * (1 - k))), lineWidth: 6)
+                ctx.stroke(ring, with: .color(accent.opacity(1 - k * 0.7)), lineWidth: 3)
                 ctx.fill(Path(ellipseIn: CGRect(x: p.x - 6, y: p.y - 6, width: 12, height: 12)), with: .color(accent))
                 ctx.stroke(Path(ellipseIn: CGRect(x: p.x - 6, y: p.y - 6, width: 12, height: 12)), with: .color(Brand.ink), lineWidth: 1.5)
             }
@@ -240,7 +242,7 @@ final class HUDPanel: NSPanel {
 }
 
 final class HUDController: NSObject, NSApplicationDelegate {
-    static let pillSize = CGSize(width: 400, height: 70)
+    static let pillSize = CGSize(width: 480, height: 70)
     static let margin: CGFloat = 20
 
     let model = HUDModel()
