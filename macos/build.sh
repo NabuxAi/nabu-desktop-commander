@@ -24,6 +24,15 @@ for size in 16 32 128 256 512; do
   sips -z "$double" "$double" "$png" --out "$tmp/Commander.iconset/icon_${size}x${size}@2x.png" >/dev/null
 done
 iconutil -c icns "$tmp/Commander.iconset" -o "$app/Contents/Resources/Commander.icns"
-codesign --force --sign "${SIGN_IDENTITY:--}" "$app"
+identity="${SIGN_IDENTITY:--}"
+if [ "$identity" = "-" ]; then
+  codesign --force --sign - "$app"
+else
+  case "$identity" in
+    "Developer ID Application:"*) ;;
+    *) echo "Use a Developer ID Application signing identity for distribution." >&2; exit 1 ;;
+  esac
+  codesign --force --options runtime --timestamp --entitlements Entitlements.plist --sign "$identity" "$app"
+fi
 codesign --verify --strict "$app"
 echo "Built: $app"
