@@ -1,0 +1,15 @@
+=== RUN   TestLifecycle
+2026/12/16 09:09:55 enrolled device 06197e96e79d7fb1fdc0550f
+2026/12/16 09:09:55 queued job aab199d4541faccd5c10a273 device 06197e96e79d7fb1fdc0550f
+2026/12/16 09:09:55 dispatched job aab199d4541faccd5c10a273
+2026/12/16 09:09:55 finished job aab199d4541faccd5c10a273 status completed
+2026/12/16 09:09:55 revoked device 06197e96e79d7fb1fdc0550f
+--- PASS: TestLifecycle (0.03s)
+=== RUN   TestLocalPolicy
+--- PASS: TestLocalPolicy (0.00s)
+=== RUN   TestTransfer
+--- PASS: TestTransfer (0.02s)
+=== RUN   TestMCPHTTP
+--- PASS: TestMCPHTTP (0.04s)
+PASS
+ok  	nabulink	1.117s
