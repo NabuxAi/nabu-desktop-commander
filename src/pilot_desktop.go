@@ -199,6 +199,8 @@ function run(argv) {
 // selected, and the reverse) and the clipboard is left alone. Events carry at
 // most 16 UTF-16 units; newline and tab are sent as their real keys.
 const macTypeJXA = `ObjC.import('CoreGraphics'); ObjC.import('Foundation');
+// Rebound with untyped pointers: the bridge otherwise refuses the NSData buffer.
+ObjC.bindFunction('CGEventKeyboardSetUnicodeString', ['void', ['void *', 'unsigned long', 'void *']]);
 function key(code) {
   [true, false].forEach(function (down) { $.CGEventPost($.kCGHIDEventTap, $.CGEventCreateKeyboardEvent($(), code, down)); });
   delay(0.03);
