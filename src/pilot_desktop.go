@@ -170,7 +170,9 @@ func linuxDo(ctx context.Context, a Action) error {
 // one JSON argument; nothing from the model is spliced into the script.
 const macMouseJXA = `ObjC.import('CoreGraphics'); ObjC.import('AppKit');
 function run(argv) {
-  var a = JSON.parse(argv[0]), f = $.NSScreen.mainScreen.frame.size;
+  // screens[0] is the primary display, the one screencapture -m captures and
+  // whose top-left corner is the origin of CoreGraphics event coordinates.
+  var a = JSON.parse(argv[0]), f = $.NSScreen.screens.objectAtIndex(0).frame.size;
   function pt(x, y) { return {x: x * (f.width - 1) / 1000, y: y * (f.height - 1) / 1000}; }
   function post(type, p, button, clicks) {
     var e = $.CGEventCreateMouseEvent($(), type, p, button);
@@ -192,7 +194,21 @@ function run(argv) {
   for (var i = 1; i <= a.count; i++) { post(t[0], p, t[2], i); post(t[1], p, t[2], i); }
 }`
 
-const macTypeScript = "on run argv\ntell application \"System Events\" to keystroke (item 1 of argv)\nend run"
+// macTypeScript pastes the text instead of sending keystrokes: keystrokes
+// depend on the active keyboard layout and cannot produce Latin text while a
+// Persian or Arabic layout is selected, or the reverse. The previous text
+// clipboard is put back afterwards; a non-text clipboard is lost.
+const macTypeScript = `on run argv
+set old to missing value
+try
+set old to the clipboard as text
+end try
+set the clipboard to (item 1 of argv)
+delay 0.15
+tell application "System Events" to key code 9 using {command down}
+delay 0.3
+if old is not missing value then set the clipboard to old
+end run`
 
 // macCommand returns the program and arguments for one action on macOS.
 func macCommand(a Action) (string, []string, error) {

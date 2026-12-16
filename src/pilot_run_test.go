@@ -65,6 +65,15 @@ func TestKeys(t *testing.T) {
 	if script, _, _ = macKeyScript(nil, "enter"); script != `tell application "System Events" to key code 36` {
 		t.Errorf("mac named: %s", script)
 	}
+	if script, args, _ = macKeyScript([]string{"cmd"}, "l"); script != `tell application "System Events" to key code 37 using {command down}` || len(args) != 0 {
+		t.Errorf("mac letter must use a layout-independent key code: %s %v", script, args)
+	}
+	if len(macKeyChars) != len(macKeyCodes) {
+		t.Errorf("mac key table: %d characters, %d codes", len(macKeyChars), len(macKeyCodes))
+	}
+	if script, _, _ = macKeyScript(nil, "v"); !strings.HasSuffix(script, "key code 9") {
+		t.Errorf("mac v: %s", script)
+	}
 }
 
 func TestCommandBuilders(t *testing.T) {

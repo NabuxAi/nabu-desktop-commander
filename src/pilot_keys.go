@@ -33,6 +33,12 @@ var keyNamed = map[string]keyName{
 	"f9": {"F9", "{F9}", 101}, "f10": {"F10", "{F10}", 109}, "f11": {"F11", "{F11}", 103}, "f12": {"F12", "{F12}", 111},
 }
 
+// macOS virtual key codes of the ANSI keyboard, index-aligned with macKeyChars.
+const macKeyChars = "asdfhgzxcvbqweryt123465=97-80]ou[ip" + "lj'k;\\,/nm.`"
+
+var macKeyCodes = []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35,
+	37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 50}
+
 var xdoPunct = map[string]string{
 	"/": "slash", ".": "period", ",": "comma", "-": "minus", "=": "equal", "+": "plus", ";": "semicolon",
 	"'": "apostrophe", "[": "bracketleft", "]": "bracketright", "\\": "backslash", "`": "grave",
@@ -162,6 +168,11 @@ func macKeyScript(mods []string, key string) (script string, args []string, err 
 	}
 	if n, named := keyNamed[key]; named {
 		return fmt.Sprintf("tell application \"System Events\" to key code %d%s", n.mac, using), nil, nil
+	}
+	// A physical key code works under any keyboard layout, which matters for
+	// shortcuts such as cmd+l while a non-Latin layout is active.
+	if i := strings.Index(macKeyChars, key); i >= 0 {
+		return fmt.Sprintf("tell application \"System Events\" to key code %d%s", macKeyCodes[i], using), nil, nil
 	}
 	return "on run argv\ntell application \"System Events\" to keystroke (item 1 of argv)" + using + "\nend run", []string{key}, nil
 }
