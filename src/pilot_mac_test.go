@@ -20,7 +20,7 @@ func (blankShots) Screenshot(context.Context) ([]byte, error) { return testPNG(6
 
 // TestMacDesktop moves the real mouse and types on the real keyboard of the
 // Mac it runs on, into a dialog it opens itself: click the text field, type,
-// press a key, click OK, then compare what the dialog returned. It only runs
+// press keys and shortcuts, click OK, then compare what the dialog returned. It only runs
 // when asked for (NABU_DESKTOP_TEST=1) and needs Accessibility and Screen
 // Recording granted to the app that launches the test.
 func TestMacDesktop(t *testing.T) {
@@ -79,14 +79,18 @@ end tell`, dialog.Process.Pid)
 	}
 	local, _ := scripted(t,
 		at(fx+fw/2, fy+fh/2),
-		`{"action":"type","text":"hello nabu pilot 12345x"}`,
+		`{"action":"type","text":"hello nabu pilot 12345xy"}`,
 		`{"action":"key","keys":["backspace"]}`,
+		`{"action":"key","keys":["shift","left"]}`,
+		`{"action":"type","text":"!"}`,
+		`{"action":"key","keys":["cmd","a"]}`,
+		`{"action":"key","keys":["right"]}`,
 		`{"action":"type","text":" سلام"}`,
 		at(bx+bw/2, by+bh/2),
 		`{"action":"done","text":"typed"}`)
 	nano, _ := tierByName("nano")
 	logDir := t.TempDir()
-	o := pilotOptions{Task: "fill the dialog", Tier: nano, MaxSteps: 8, Out: io.Discard, LogDir: logDir, Local: pilotEndpoint{URL: local.URL}, Settle: 500 * time.Millisecond}
+	o := pilotOptions{Task: "fill the dialog", Tier: nano, MaxSteps: 14, Out: io.Discard, LogDir: logDir, Local: pilotEndpoint{URL: local.URL}, Settle: 500 * time.Millisecond}
 	var d Desktop = sysDesktop{}
 	if os.Getenv("NABU_DESKTOP_TEST_NOSHOT") == "1" {
 		// Screen Recording not granted yet: still exercise mouse and keyboard.
@@ -103,7 +107,7 @@ end tell`, dialog.Process.Pid)
 	case <-time.After(5 * time.Second):
 		t.Fatalf("the OK button was not clicked; dialog still open. button at %v,%v size %v,%v; screen %vx%v\n%s", bx, by, bw, bh, sw, sh, steps)
 	}
-	if got := strings.TrimSpace(out.String()); got != "OK|hello nabu pilot 12345 سلام" {
+	if got := strings.TrimSpace(out.String()); got != "OK|hello nabu pilot 12345! سلام" {
 		t.Fatalf("the dialog returned %q\n%s", got, steps)
 	}
 	if strings.Contains(string(steps), `"error"`) || !strings.Contains(string(steps), `"screen_sha256"`) {
