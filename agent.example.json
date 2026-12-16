@@ -8,5 +8,6 @@
   ],
   "workspace_root": "/absolute/path/to/workspace",
   "file_root": "/absolute/path/to/workspace",
-  "allow_file_write": false
+  "allow_file_write": false,
+  "allow_desktop_control": false
 }

@@ -24,13 +24,25 @@ curl https://your-gateway.example/mcp -H "Authorization: Bearer $NABU_MCP_READ_T
 
 NabuDev can discover device health through this endpoint. Its actual connection and scoped write authorization are not implemented. The existing local stdio MCP adapter supports explicit enrollment and local job policies: `nabu-commander mcp --server https://your-gateway.example --yolo --device DEVICE_ID`. It uses the admin token and is suitable only for trusted operators. Host approval policies remain independent. No unapproved elevation, device enrollment or screen permissions. Existing REST queue supports command execution (noninteractive), list/read and file download/edit. Executable allowlists and cwd restrictions are not OS sandboxes. Revocation stops new jobs, not already running processes. Do not replay unknown jobs blindly.
 
+## Pilot (preview): local model tiers and desktop control
+
+`nabu-commander pilot tier` probes RAM and GPU memory and prints the model tier for this machine: `nano` (2B), `small` (4B), `base` (8B), `large` (32B), or `online` (the NabuGate alias `nabu-vision`) when no local model fits. The memory thresholds in `src/pilot_tier.go` are initial estimates, not measurements. Only NVIDIA cards and Apple unified memory are detected.
+
+`nabu-commander pilot run --config agent.json --task "open the browser and go to example.com"` runs the loop on this machine: screenshot, one action from the model, validation, execution, log. It is a local command only; there is no remote job for it. It refuses to act unless the local `agent.json` has `"allow_desktop_control": true`. `--dry-run` asks for the first action and prints it without executing. `--max-steps` (default 25) bounds a run and Ctrl+C stops it. `shell` actions go through the same `allow_exec` and `allowed_executables` policy as queued jobs.
+
+The local model is expected at `--local` (default `http://127.0.0.1:8080`, any OpenAI-compatible server such as llama.cpp `llama-server`). After three consecutive failed steps, or when the local model repeats one action three times, the rest of the task goes to NabuGate (`--gate`, key from `NABUGATE_API_KEY`). In online mode screenshots of the screen are sent to NabuGate and its upstream provider; use `--online=false` to keep everything on the machine.
+
+Every step is appended to `steps.jsonl` with its screenshot under `screens/` in the `--log` directory (owner-only). This is the audit trail and, after review, the fine-tuning data. Screenshots can contain private content.
+
+Status: Linux/X11 (needs `xdotool` and ImageMagick `import`) is runtime-tested against a virtual display. macOS (`screencapture`, `osascript`; needs Screen Recording and Accessibility; no scroll yet) and Windows (PowerShell; no Windows-key combinations) compile and their command construction is unit-tested, but they have not been run on those systems. Primary display only. Wayland-only sessions are not supported. No fine-tuned weights are shipped: the tier names `nabu-pilot-2b` and so on are placeholders for models that still have to be trained and served.
+
 ## Release automation
 
 `.github/workflows/ci.yml` tests on three OSes; `release.yml` builds six architectures, packages installer scripts, calculates SHA256SUMS and publishes a GitHub Release on pushed `v*` tags. This workflow is supplied but has not run on GitHub. To publish, create a public repository in your GitHub account, push this source (no credentials or state), then push tag `v0.3.0`. See `.gitignore`. SHA256SUMS is for integrity checks, not publisher authenticity. Automatic agent updating requires signed manifests, pinned trusted keys and rollback; it is not implemented. No auto-install of unsigned remote code.
 
 ## Status and remaining work
 
-Implemented: existing gateway/agent, reconnect, local stdio MCP, dashboard, binary download and guarded existing-file replacement, read-only HTTP MCP, user-login installer scripts and tag-triggered GitHub Release workflow. Not implemented: native tray/menu bar, interactive PTY/ConPTY terminal, screen viewing/control (must use visible consent and OS permission mechanisms), signed installers, signed auto-updater, NabuAuth OIDC integration (issuer/client details not available), direct NabuDev job orchestration. No live deployment or security audit. Only Linux runtime tests executed here. Do not deploy broadly before review and native platform tests.
+Implemented: existing gateway/agent, reconnect, local stdio MCP, dashboard, binary download and guarded existing-file replacement, read-only HTTP MCP, user-login installer scripts and tag-triggered GitHub Release workflow. Not implemented: native tray/menu bar, interactive PTY/ConPTY terminal, remote screen viewing/control (the local `pilot run` preview above is opt-in and not remotely triggerable), signed installers, signed auto-updater, NabuAuth OIDC integration (issuer/client details not available), direct NabuDev job orchestration. No live deployment or security audit. Only Linux runtime tests executed here. Do not deploy broadly before review and native platform tests.
 
 ## Build
 

@@ -142,8 +142,11 @@ func probeHardware() Hardware {
 }
 
 func pilot(args []string) error {
+	if len(args) > 0 && args[0] == "run" {
+		return pilotRun(args[1:])
+	}
 	if len(args) == 0 || args[0] != "tier" {
-		return errors.New("usage: pilot tier [--online=false]")
+		return errors.New("usage: pilot tier [--online=false] | pilot run --task \"...\"")
 	}
 	f := flag.NewFlagSet("pilot tier", flag.ContinueOnError)
 	online := f.Bool("online", true, "allow the NabuGate online model")

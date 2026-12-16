@@ -86,6 +86,7 @@ type Config struct {
 	WorkspaceRoot      string   `json:"workspace_root,omitempty"`
 	FileRoot           string   `json:"file_root,omitempty"`
 	AllowFileWrite     bool     `json:"allow_file_write"`
+	AllowDesktop       bool     `json:"allow_desktop_control"`
 }
 type Heartbeat struct {
 	Host        string `json:"host"`

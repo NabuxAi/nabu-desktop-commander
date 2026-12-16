@@ -43,9 +43,9 @@ Coordinates x,y are integers 0-1000 relative to the screenshot (0,0 is top-left)
 Actions:
 {"action":"click","x":0,"y":0,"button":"left|right|middle","count":1}
 {"action":"drag","x":0,"y":0,"x2":0,"y2":0}
-{"action":"scroll","x":0,"y":0,"dy":-3}
+{"action":"scroll","x":0,"y":0,"dy":3}   (dy > 0 scrolls down, dy < 0 up)
 {"action":"type","text":"..."}
-{"action":"key","keys":["ctrl","l"]}
+{"action":"key","keys":["ctrl","l"]}   (modifiers ctrl alt shift cmd, then one key: a character, enter, tab, space, backspace, delete, esc, up, down, left, right, home, end, pageup, pagedown, f1-f12)
 {"action":"open_app","name":"..."}
 {"action":"open_url","url":"https://..."}
 {"action":"shell","argv":["program","arg"]}
@@ -133,13 +133,8 @@ func parseAction(output string) (Action, error) {
 			return bad("text required, at most 4000 bytes")
 		}
 	case "key":
-		if len(a.Keys) == 0 || len(a.Keys) > 5 {
-			return bad("one to five keys required")
-		}
-		for _, k := range a.Keys {
-			if k == "" || len(k) > 16 {
-				return bad("invalid key name")
-			}
+		if _, _, e := normalizeKeys(a.Keys); e != nil {
+			return bad(e.Error())
 		}
 	case "open_app":
 		if a.Name == "" || len(a.Name) > 200 || strings.ContainsAny(a.Name, "/\\\x00") {
