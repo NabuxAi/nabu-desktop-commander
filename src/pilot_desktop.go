@@ -198,21 +198,19 @@ function run(argv) {
 // on the active keyboard layout (Latin text while a Persian layout is
 // selected, and the reverse) and the clipboard is left alone. Events carry at
 // most 16 UTF-16 units; newline and tab are sent as their real keys.
-const macTypeJXA = `ObjC.import('CoreGraphics'); ObjC.import('Foundation'); ObjC.import('stdlib');
+const macTypeJXA = `ObjC.import('CoreGraphics'); ObjC.import('Foundation');
 function key(code) {
   [true, false].forEach(function (down) { $.CGEventPost($.kCGHIDEventTap, $.CGEventCreateKeyboardEvent($(), code, down)); });
   delay(0.03);
 }
 function text(part) {
   if (!part.length) return;
-  var n = part.length, buf = $.malloc(n * 2);
-  $(part).getCharactersRange(buf, $.NSMakeRange(0, n));
+  var data = $(part).dataUsingEncoding($.NSUTF16LittleEndianStringEncoding);
   [true, false].forEach(function (down) {
     var e = $.CGEventCreateKeyboardEvent($(), 0, down);
-    $.CGEventKeyboardSetUnicodeString(e, n, buf);
+    $.CGEventKeyboardSetUnicodeString(e, part.length, data.bytes);
     $.CGEventPost($.kCGHIDEventTap, e);
   });
-  $.free(buf);
   delay(0.03);
 }
 function run(argv) {
