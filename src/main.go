@@ -787,7 +787,7 @@ func admin(args []string) error {
 func main() {
 	log.SetFlags(log.LstdFlags | log.LUTC)
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "Nabu Desktop Commander: gateway | agent | admin | token | mcp | version")
+		fmt.Fprintln(os.Stderr, "Nabu Desktop Commander: gateway | agent | admin | token | mcp | pilot | version")
 		os.Exit(2)
 	}
 	var e error
@@ -802,6 +802,8 @@ func main() {
 		e = agent(os.Args[2:])
 	case "admin":
 		e = admin(os.Args[2:])
+	case "pilot":
+		e = pilot(os.Args[2:])
 	case "token":
 		fmt.Println(token())
 	default:
