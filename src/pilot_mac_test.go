@@ -52,11 +52,11 @@ set position of window 1 to {140, 140}
 delay 0.5
 set b to button "OK" of window 1
 set f to text field 1 of window 1
-set {bx, by} to position of b
-set {bw, bh} to size of b
-set {fx, fy} to position of f
-set {fw, fh} to size of f
-return "" & bx & " " & by & " " & bw & " " & bh & " " & fx & " " & fy & " " & fw & " " & fh
+set {okX, okY} to position of b
+set {okW, okH} to size of b
+set {tfX, tfY} to position of f
+set {tfW, tfH} to size of f
+return "" & okX & " " & okY & " " & okW & " " & okH & " " & tfX & " " & tfY & " " & tfW & " " & tfH
 end tell`, dialog.Process.Pid)
 	var bx, by, bw, bh, fx, fy, fw, fh float64
 	var where string
