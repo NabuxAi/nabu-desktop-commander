@@ -21,7 +21,7 @@ func dashboard(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
 	page := dashboardHTML
 	if r.URL.Path == "/connect" {
-		page = strings.Replace(page, "<html lang=\"en\">", "<html lang=\"en\" data-interface=\"connect\">", 1)
+		page = strings.Replace(page, "<html lang=\"en\">", "<html lang=\"en\" data-interface=\"cloud\">", 1)
 	}
 	io.WriteString(w, page)
 }
@@ -30,6 +30,9 @@ func (g *Gateway) jobs(w http.ResponseWriter, r *http.Request) {
 	defer g.mu.Unlock()
 	out := []Job{}
 	for _, j := range g.state.Jobs {
+		if !g.jobVisible(r, j) {
+			continue
+		}
 		c := *j
 		if c.Status == "queued" && time.Since(c.Created) >= time.Hour {
 			c.Status = "expired"
@@ -51,7 +54,7 @@ func (g *Gateway) cancelJob(w http.ResponseWriter, r *http.Request) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	j := g.state.Jobs[r.PathValue("id")]
-	if j == nil {
+	if !g.jobVisible(r, j) {
 		fail(w, 404, "not found")
 		return
 	}

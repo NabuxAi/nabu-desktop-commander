@@ -32,17 +32,20 @@ const maxOutput = 128 * 1024
 const maxBody = 2 * 1024 * 1024
 
 type Device struct {
-	ID             string    `json:"id"`
-	Name           string    `json:"name"`
-	TokenHash      string    `json:"token_hash,omitempty"`
-	Host           string    `json:"host,omitempty"`
-	OS             string    `json:"os,omitempty"`
-	Arch           string    `json:"arch,omitempty"`
-	LastSeen       time.Time `json:"last_seen,omitempty"`
-	ExecEnabled    bool      `json:"exec_enabled"`
-	FileEnabled    bool      `json:"file_enabled"`
-	DesktopActions []string  `json:"desktop_actions,omitempty"`
-	DesktopApps    []string  `json:"desktop_apps,omitempty"`
+	ID             string     `json:"id"`
+	Name           string     `json:"name"`
+	TokenHash      string     `json:"token_hash,omitempty"`
+	Host           string     `json:"host,omitempty"`
+	OS             string     `json:"os,omitempty"`
+	Arch           string     `json:"arch,omitempty"`
+	LastSeen       time.Time  `json:"last_seen,omitempty"`
+	ExecEnabled    bool       `json:"exec_enabled"`
+	FileEnabled    bool       `json:"file_enabled"`
+	DesktopActions []string   `json:"desktop_actions,omitempty"`
+	DesktopApps    []string   `json:"desktop_apps,omitempty"`
+	Owner          string     `json:"owner,omitempty"`
+	PairHash       string     `json:"pair_hash,omitempty"`
+	PairExpires    *time.Time `json:"pair_expires,omitempty"`
 }
 type Job struct {
 	ID           string    `json:"id"`
@@ -59,6 +62,7 @@ type Job struct {
 	Started      time.Time `json:"started,omitempty"`
 	Finished     time.Time `json:"finished,omitempty"`
 	Result       *Result   `json:"result,omitempty"`
+	Owner        string    `json:"owner,omitempty"`
 }
 type Result struct {
 	ExitCode  int    `json:"exit_code"`
@@ -187,7 +191,7 @@ func (g *Gateway) authDevice(r *http.Request) *Device {
 }
 func (g *Gateway) adminOnly(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !equal(g.admin, bearer(r)) && !(r.Method == http.MethodGet && sso.subject(r) != "") {
+		if !equal(g.admin, bearer(r)) {
 			fail(w, 401, "unauthorized")
 			return
 		}
@@ -202,6 +206,14 @@ func (g *Gateway) routes() http.Handler {
 	m.HandleFunc("GET /auth/nabu/callback", sso.callback)
 	m.HandleFunc("GET /auth/nabu/status", sso.status)
 	m.HandleFunc("POST /auth/nabu/logout", sso.logout)
+	m.HandleFunc("GET /v1/workspace/devices", workspaceOnly(g.devices))
+	m.HandleFunc("POST /v1/workspace/devices", workspaceOnly(g.enroll))
+	m.HandleFunc("POST /v1/workspace/pair", workspaceOnly(g.claimDevice))
+	m.HandleFunc("GET /v1/workspace/jobs", workspaceOnly(g.jobs))
+	m.HandleFunc("POST /v1/workspace/jobs", workspaceOnly(g.submit))
+	m.HandleFunc("GET /v1/workspace/jobs/{id}", workspaceOnly(g.job))
+	m.HandleFunc("POST /v1/workspace/jobs/{id}/cancel", workspaceOnly(g.cancelJob))
+	m.HandleFunc("POST /v1/devices/{id}/pairing", g.adminOnly(g.pairingCode))
 	m.HandleFunc("GET /v1/jobs", g.adminOnly(g.jobs))
 	m.HandleFunc("POST /v1/jobs/{id}/cancel", g.adminOnly(g.cancelJob))
 	m.HandleFunc("POST /mcp", g.mcpHTTP)
@@ -238,7 +250,12 @@ func (g *Gateway) enroll(w http.ResponseWriter, r *http.Request) {
 	id := token()[:24]
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.state.Devices[id] = &Device{ID: id, Name: in.Name, TokenHash: hash(t)}
+	owner := workspaceSubject(r)
+	if !g.canAddDevice(owner) {
+		fail(w, 429, "device limit reached")
+		return
+	}
+	g.state.Devices[id] = &Device{ID: id, Name: strings.TrimSpace(in.Name), TokenHash: hash(t), Owner: owner}
 	if !g.persist(w) {
 		delete(g.state.Devices, id)
 		return
@@ -251,8 +268,14 @@ func (g *Gateway) devices(w http.ResponseWriter, r *http.Request) {
 	defer g.mu.Unlock()
 	out := []map[string]any{}
 	for _, d := range g.state.Devices {
+		if !deviceVisible(r, d) {
+			continue
+		}
 		c := *d
 		c.TokenHash = ""
+		c.Owner = ""
+		c.PairHash = ""
+		c.PairExpires = nil
 		out = append(out, map[string]any{"device": c, "online": !d.LastSeen.IsZero() && time.Since(d.LastSeen) < 45*time.Second})
 	}
 	write(w, 200, out)
@@ -324,8 +347,13 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	d := g.state.Devices[in.DeviceID]
-	if d == nil {
+	if !deviceVisible(r, d) {
 		fail(w, 404, "unknown device")
+		return
+	}
+	owner := workspaceSubject(r)
+	if owner != "" && !isDesktopOperation(in.Operation) {
+		fail(w, 403, "this operation requires the private administrator console")
 		return
 	}
 	if isDesktopOperation(in.Operation) {
@@ -352,7 +380,7 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 		fail(w, 429, "device queue full")
 		return
 	}
-	j := &Job{ID: token()[:24], DeviceID: in.DeviceID, Argv: in.Argv, Operation: in.Operation, Path: in.Path, Data: in.Data, ExpectedHash: in.ExpectedHash, Cwd: in.Cwd, Timeout: in.Timeout, Status: "queued", Created: time.Now().UTC()}
+	j := &Job{ID: token()[:24], DeviceID: in.DeviceID, Argv: in.Argv, Operation: in.Operation, Path: in.Path, Data: in.Data, ExpectedHash: in.ExpectedHash, Cwd: in.Cwd, Timeout: in.Timeout, Status: "queued", Created: time.Now().UTC(), Owner: owner}
 	g.state.Jobs[j.ID] = j
 	if !g.persist(w) {
 		delete(g.state.Jobs, j.ID)
@@ -366,7 +394,7 @@ func (g *Gateway) job(w http.ResponseWriter, r *http.Request) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	j := g.state.Jobs[r.PathValue("id")]
-	if j == nil {
+	if !g.jobVisible(r, j) {
 		fail(w, 404, "not found")
 		return
 	}
