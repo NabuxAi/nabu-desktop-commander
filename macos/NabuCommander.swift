@@ -1,0 +1,209 @@
+import SwiftUI
+import AppKit
+import ApplicationServices
+import CoreGraphics
+import AVFoundation
+import ServiceManagement
+
+enum Access: String, CaseIterable, Identifiable {
+    case screen = "Screen Recording"
+    case accessibility = "Accessibility"
+    case microphone = "Microphone"
+    var id: String { rawValue }
+    var icon: String {
+        switch self { case .screen: return "display"; case .accessibility: return "hand.point.up.left"; case .microphone: return "mic" }
+    }
+    var detail: String {
+        switch self {
+        case .screen: return "Required for future visible screen-sharing sessions."
+        case .accessibility: return "Required for future authorized mouse and keyboard control."
+        case .microphone: return "Required for the optional Persian voice assistant."
+        }
+    }
+    var settingsPane: String {
+        switch self {
+        case .screen: return "Privacy_ScreenCapture"
+        case .accessibility: return "Privacy_Accessibility"
+        case .microphone: return "Privacy_Microphone"
+        }
+    }
+}
+
+@MainActor final class SetupModel: ObservableObject {
+    @Published var permissions: [Access: Bool] = [:]
+    @Published var workspace: URL?
+    @Published var voiceEnabled = false
+    @Published var desktopEnabled = false
+    @Published var gatewayStatus = "Not checked"
+    @Published var loginStatus = "Not configured"
+    @Published var message = ""
+    @Published var page = "Setup"
+    var required: [Access] {
+        (desktopEnabled ? [.screen, .accessibility] : []) + (voiceEnabled ? [.microphone] : [])
+    }
+    var ready: Bool { required.allSatisfy { permissions[$0] == true } && workspace != nil }
+    func refresh() {
+        permissions = [.screen: CGPreflightScreenCaptureAccess(),
+                       .accessibility: AXIsProcessTrusted(),
+                       .microphone: AVCaptureDevice.authorizationStatus(for: .audio) == .authorized]
+        loginStatus = String(describing: SMAppService.mainApp.status)
+    }
+    func settings(_ access: Access) {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?" + access.settingsPane) {
+            NSWorkspace.shared.open(url)
+        }
+    }
+    func request(_ access: Access) {
+        switch access {
+        case .screen:
+            if !CGPreflightScreenCaptureAccess() { _ = CGRequestScreenCaptureAccess() }
+            if !CGPreflightScreenCaptureAccess() { settings(access) }
+        case .accessibility:
+            let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+            if !AXIsProcessTrustedWithOptions(options) { settings(access) }
+        case .microphone:
+            if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
+                AVCaptureDevice.requestAccess(for: .audio) { _ in Task { @MainActor in self.refresh() } }
+            } else if AVCaptureDevice.authorizationStatus(for: .audio) != .authorized { settings(access) }
+        }
+        refresh()
+    }
+    func chooseWorkspace() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.message = "Choose only the project folder you want Commander to use."
+        if panel.runModal() == .OK { workspace = panel.url }
+    }
+    func checkGateway() async {
+        gatewayStatus = "Checking…"
+        do {
+            var req = URLRequest(url: URL(string:"http://127.0.0.1:8791/health")!)
+            req.timeoutInterval = 5
+            let (data, response) = try await URLSession.shared.data(for:req)
+            let json = try JSONSerialization.jsonObject(with:data) as? [String:String]
+            gatewayStatus = (response as? HTTPURLResponse)?.statusCode == 200 && json?["status"] == "ok" ? "Local gateway online" : "Unexpected response"
+        } catch { gatewayStatus = "Local gateway unavailable" }
+    }
+    func setLogin(_ enabled: Bool) {
+        do {
+            if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            message = "Login item updated. macOS may require approval in System Settings."
+        } catch { message = error.localizedDescription }
+        refresh()
+    }
+    func openDashboard() { NSWorkspace.shared.open(URL(string:"http://127.0.0.1:8791")!) }
+}
+
+struct MainView: View {
+    @ObservedObject var model: SetupModel
+    @Environment(\.scenePhase) private var phase
+    private let mint = Color(red:0.45,green:0.88,blue:0.70)
+    var body: some View {
+        HStack(spacing:0) {
+            VStack(alignment:.leading,spacing:16) {
+                HStack { Image(systemName:"terminal.fill").foregroundStyle(mint); Text("NABU").font(.system(size:23,weight:.bold,design:.monospaced)) }
+                Text("DESKTOP COMMANDER").font(.caption2).tracking(1.1).foregroundStyle(.secondary)
+                Divider()
+                ForEach(["Setup","Connection","Settings"],id:\.self) { p in
+                    Button { model.page=p } label: {
+                        Label(p,systemImage:p=="Setup" ? "checkmark.shield" : p=="Connection" ? "network" : "gearshape")
+                            .frame(maxWidth:.infinity,alignment:.leading).padding(10)
+                            .background(model.page==p ? mint.opacity(0.15) : .clear,in:RoundedRectangle(cornerRadius:8))
+                    }.buttonStyle(.plain)
+                }
+                Spacer()
+                Label("Native preview",systemImage:"circle.fill").font(.caption).foregroundStyle(mint)
+            }.padding(20).frame(width:215).background(Color(nsColor:.controlBackgroundColor))
+            ScrollView {
+                VStack(alignment:.leading,spacing:18) {
+                    if model.page=="Setup" { setup }
+                    else if model.page=="Connection" { connection }
+                    else { settings }
+                    if !model.message.isEmpty { Text(model.message).font(.caption).foregroundStyle(.secondary) }
+                }.padding(30).frame(maxWidth:780,alignment:.leading).frame(maxWidth:.infinity,alignment:.center)
+            }
+        }.frame(minWidth:800,minHeight:600)
+        .preferredColorScheme(.dark)
+        .onAppear { model.refresh() }
+        .onChange(of:phase) { p in if p == .active { model.refresh() } }
+    }
+    private var setup: some View {
+        VStack(alignment:.leading,spacing:16) {
+            Text("Make this Mac ready").font(.largeTitle.bold())
+            Text("Choose the capabilities you need. Each permission is checked by macOS. Denied permissions keep the related capability locked. This preview does not capture or control the screen.").foregroundStyle(.secondary)
+            Toggle("Set up screen sharing and computer control",isOn:$model.desktopEnabled)
+            Toggle("Set up the voice assistant",isOn:$model.voiceEnabled)
+            ProgressView(value:Double(model.required.filter{model.permissions[$0]==true}.count)+(model.workspace == nil ? 0:1),total:Double(model.required.count+1)).tint(mint)
+            ForEach(model.required) { a in
+                HStack(alignment:.center,spacing:14) {
+                    Image(systemName:a.icon).font(.title2).frame(width:34).foregroundStyle(mint)
+                    VStack(alignment:.leading,spacing:5) {
+                        Text(a.rawValue).font(.headline)
+                        Text(a.detail).font(.caption).foregroundStyle(.secondary)
+                        Text(model.permissions[a]==true ? "Granted" : "Permission needed").font(.caption.bold()).foregroundStyle(model.permissions[a]==true ? mint : .orange)
+                    }
+                    Spacer()
+                    if model.permissions[a] != true { Button("Grant permission") { model.request(a) } }
+                    Button("Settings") { model.settings(a) }.buttonStyle(.borderless)
+                }.padding(14).background(.quaternary,in:RoundedRectangle(cornerRadius:12))
+            }
+            HStack {
+                Image(systemName:"folder").foregroundStyle(mint)
+                VStack(alignment:.leading) { Text("Project workspace").font(.headline); Text(model.workspace?.path ?? "No folder chosen").font(.caption).foregroundStyle(.secondary) }
+                Spacer()
+                Button("Choose folder") { model.chooseWorkspace() }
+            }.padding(14).background(.quaternary,in:RoundedRectangle(cornerRadius:12))
+            HStack {
+                Button("Check again") { model.refresh() }
+                Spacer()
+                Button("Continue") { model.page="Connection" }.buttonStyle(.borderedProminent).tint(mint).disabled(!model.ready)
+            }
+            Text("Full Disk Access, global input monitoring and broad Automation permissions are not required by this preview. You can change or revoke permissions in System Settings at any time.").font(.caption).foregroundStyle(.secondary)
+        }
+    }
+    private var connection: some View {
+        VStack(alignment:.leading,spacing:16) {
+            Text("Connection").font(.largeTitle.bold())
+            Label(model.gatewayStatus,systemImage:"network").font(.headline)
+            Text("Local gateway • 127.0.0.1:8791").foregroundStyle(.secondary)
+            HStack {
+                Button("Check connection") { Task { await model.checkGateway() } }
+                Button("Open command center") { model.openDashboard() }.buttonStyle(.borderedProminent)
+            }
+            Divider()
+            Text("NabuAuth").font(.title2.bold())
+            Text("Central account login and remote device connections require a working HTTPS gateway. Not enabled in this preview.").foregroundStyle(.secondary)
+            Button("Open NabuAuth account") { NSWorkspace.shared.open(URL(string:"https://auth.nabuxai.com")!) }
+        }.task { await model.checkGateway() }
+    }
+    private var settings: some View {
+        VStack(alignment:.leading,spacing:16) {
+            Text("Settings").font(.largeTitle.bold())
+            Text("Launch at login").font(.headline)
+            Text(model.loginStatus).foregroundStyle(.secondary)
+            HStack {
+                Button("Enable login item") { model.setLogin(true) }
+                Button("Disable login item") { model.setLogin(false) }
+            }
+            Divider()
+            Text("Voice models").font(.headline)
+            Text("TinyASR · Qwen / LM Studio · Cilla").foregroundStyle(mint)
+            Text("Provider integration is not implemented in this build. No microphone recording or audio uploads occur.").foregroundStyle(.secondary)
+        }
+    }
+}
+
+@main struct NabuCommanderApp: App {
+    @StateObject private var model = SetupModel()
+    var body: some Scene {
+        WindowGroup("Nabu Desktop Commander") { MainView(model:model) }
+        MenuBarExtra("Nabu Commander",systemImage:"terminal") {
+            Button("Open command center") { model.openDashboard() }
+            Button("Refresh permissions") { model.refresh() }
+            Divider()
+            Button("Quit") { NSApplication.shared.terminate(nil) }
+        }
+    }
+}
