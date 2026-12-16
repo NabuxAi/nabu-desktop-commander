@@ -16,16 +16,22 @@ Dashboard or admin REST API: `POST /v1/jobs` with `device_id`, `operation: downl
 
 ## MCP and NabuDev integration
 
-Remote read-only MCP preview: set an independent random `NABU_MCP_READ_TOKEN`, different from the administrator token. `POST /mcp` via the HTTPS gateway accepts JSON-RPC initialize, ping, tools/list and tools/call (`device_status`). JSON responses, stateless, no SSE, no browser Origins. Advertises MCP protocol 2025-03-26; interoperability with external clients not verified.
+Remote read-only MCP preview: set an independent random `NABU_MCP_READ_TOKEN`, different from the administrator token. `POST /mcp` via the HTTPS gateway accepts JSON-RPC initialize, ping, tools/list and tools/call (`device_status`). JSON responses, stateless, no SSE, no browser Origins. Advertises MCP protocol 2025-03-26; interoperability with external clients not verified. Example curl:
+
+```sh
+curl https://your-gateway.example/mcp -H "Authorization: Bearer $NABU_MCP_READ_TOKEN" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"device_status","arguments":{}}}'
+```
 
 NabuDev can discover device health through this endpoint. Its actual connection and scoped write authorization are not implemented. The existing local stdio MCP adapter supports explicit enrollment and local job policies: `nabu-commander mcp --server https://your-gateway.example --yolo --device DEVICE_ID`. It uses the admin token and is suitable only for trusted operators. Host approval policies remain independent. No unapproved elevation, device enrollment or screen permissions. Existing REST queue supports command execution (noninteractive), list/read and file download/edit. Executable allowlists and cwd restrictions are not OS sandboxes. Revocation stops new jobs, not already running processes. Do not replay unknown jobs blindly.
 
 ## Release automation
 
-The supplied CI workflow tests on three OSes; the release workflow builds six architectures, packages installer scripts, calculates SHA256SUMS and publishes a GitHub Release on pushed `v*` tags. SHA256SUMS is for integrity checks, not publisher authenticity. Automatic agent updating requires signed manifests, pinned trusted keys and rollback; it is not implemented.
+`.github/workflows/ci.yml` tests on three OSes; `release.yml` builds six architectures, packages installer scripts, calculates SHA256SUMS and publishes a GitHub Release on pushed `v*` tags. This workflow is supplied but has not run on GitHub. To publish, create a public repository in your GitHub account, push this source (no credentials or state), then push tag `v0.3.0`. See `.gitignore`. SHA256SUMS is for integrity checks, not publisher authenticity. Automatic agent updating requires signed manifests, pinned trusted keys and rollback; it is not implemented. No auto-install of unsigned remote code.
 
 ## Status and remaining work
 
-Implemented in the local preview package: gateway/agent, reconnect, local stdio MCP, dashboard, binary download and guarded existing-file replacement, read-only HTTP MCP, user-login installer scripts and tag-triggered GitHub Release workflow. Not implemented: native tray/menu bar, interactive PTY/ConPTY terminal, screen viewing/control, signed installers, signed auto-updater, NabuAuth OIDC integration, direct NabuDev job orchestration. No live deployment or security audit. Only Linux runtime tests executed. Do not deploy broadly before review and native platform tests.
+Implemented: existing gateway/agent, reconnect, local stdio MCP, dashboard, binary download and guarded existing-file replacement, read-only HTTP MCP, user-login installer scripts and tag-triggered GitHub Release workflow. Not implemented: native tray/menu bar, interactive PTY/ConPTY terminal, screen viewing/control (must use visible consent and OS permission mechanisms), signed installers, signed auto-updater, NabuAuth OIDC integration (issuer/client details not available), direct NabuDev job orchestration. No live deployment or security audit. Only Linux runtime tests executed here. Do not deploy broadly before review and native platform tests.
 
-**Repository bootstrap:** the full local v0.3.0 source archive still needs to be imported before this repository is buildable.
+## Build
+
+`cd src && go test -race ./... && go vet ./... && go build .`
