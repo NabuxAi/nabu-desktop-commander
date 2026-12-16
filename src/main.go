@@ -180,7 +180,7 @@ func (g *Gateway) authDevice(r *http.Request) *Device {
 }
 func (g *Gateway) adminOnly(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !equal(g.admin, bearer(r)) {
+		if !equal(g.admin, bearer(r)) && !(r.Method == http.MethodGet && sso.subject(r) != "") {
 			fail(w, 401, "unauthorized")
 			return
 		}
@@ -190,6 +190,10 @@ func (g *Gateway) adminOnly(h http.HandlerFunc) http.HandlerFunc {
 func (g *Gateway) routes() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /{$}", dashboard)
+	m.HandleFunc("GET /auth/nabu/login", sso.start)
+	m.HandleFunc("GET /auth/nabu/callback", sso.callback)
+	m.HandleFunc("GET /auth/nabu/status", sso.status)
+	m.HandleFunc("POST /auth/nabu/logout", sso.logout)
 	m.HandleFunc("GET /v1/jobs", g.adminOnly(g.jobs))
 	m.HandleFunc("POST /v1/jobs/{id}/cancel", g.adminOnly(g.cancelJob))
 	m.HandleFunc("POST /mcp", g.mcpHTTP)
