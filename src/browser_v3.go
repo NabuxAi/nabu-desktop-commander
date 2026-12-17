@@ -39,14 +39,14 @@ func runBrowserScenario(ctx context.Context,s *browserRPC,cfg Config,p BrowserCo
   child,cancel:=context.WithTimeout(ctx,12*time.Second)
   c,e:=s.tool(child,n,a);cancel()
   if e!=nil{return Result{ExitCode:1,Stdout:out.b.String(),Error:fmt.Sprintf("step %d (%s) failed",i+1,q.Action)},nil}
-  // The report is metadata only; page contents and form values are not exported.
+  // Job diagnostics may contain page text; the CRM export is metadata only.
   fmt.Fprintf(&out,"step %d (%s): passed\n",i+1,q.Action)
   if q.Action=="snapshot"||q.Action=="console"||q.Action=="network"||q.Action=="lighthouse"||q.Action=="webmcp"{fmt.Fprintf(&out,"%s\n",browserText(c))}
  }
  return Result{Stdout:out.b.String(),Truncated:out.truncated},nil
 }
 var browserDeniedRanges=[]netip.Prefix{
- netip.MustParsePrefix("100.64.0.0/10"),netip.MustParsePrefix("192.0.0.0/24"),netip.MustParsePrefix("192.0.2.0/24"),netip.MustParsePrefix("198.18.0.0/15"),netip.MustParsePrefix("198.51.100.0/24"),netip.MustParsePrefix("203.0.113.0/24"),netip.MustParsePrefix("240.0.0.0/4"),netip.MustParsePrefix("2001:db8::/32"),netip.MustParsePrefix("64:ff9b::/96"),netip.MustParsePrefix("64:ff9b:1::/48"),netip.MustParsePrefix("2002::/16"),
+ netip.MustParsePrefix("0.0.0.0/8"),netip.MustParsePrefix("100.64.0.0/10"),netip.MustParsePrefix("192.0.0.0/24"),netip.MustParsePrefix("192.0.2.0/24"),netip.MustParsePrefix("198.18.0.0/15"),netip.MustParsePrefix("198.51.100.0/24"),netip.MustParsePrefix("203.0.113.0/24"),netip.MustParsePrefix("240.0.0.0/4"),netip.MustParsePrefix("2001:db8::/32"),netip.MustParsePrefix("64:ff9b::/96"),netip.MustParsePrefix("64:ff9b:1::/48"),netip.MustParsePrefix("2002::/16"),
 }
 func browserPublicIP(ip netip.Addr)bool{
  ip=ip.Unmap()

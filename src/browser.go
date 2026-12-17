@@ -247,7 +247,7 @@ func executeBrowser(ctx context.Context,j *Job,cfg Config)Result{
  s:=browserSession;s.key=key;touchBrowser();defer touchBrowser()
  fail:=func(e error)Result{s.close();browserSession=nil;return deny(e.Error())}
  if p.Action=="live"{r,e:=runBrowserLive(ctx,j,s,p);if e!=nil{return fail(e)};return r}
- if p.Action=="scenario"{r,e:=runBrowserScenario(ctx,s,cfg,p);if e!=nil{return fail(e)};return r}
+ if p.Action=="scenario"{r,e:=runBrowserScenario(ctx,s,cfg,p);if e!=nil{return fail(e)};if r.ExitCode!=0{s.close();browserSession=nil};return r}
  if p.Action=="qa"{
   var out limited
   for _,v:=range []string{"snapshot","console","network"}{q:=p;q.Action=v;n,a:=browserToolArgs(q);c,e:=s.tool(ctx,n,a);if e!=nil{return fail(e)};fmt.Fprintf(&out,"%s:\n%s\n",v,browserText(c))}

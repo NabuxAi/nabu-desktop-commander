@@ -821,7 +821,7 @@ async function bcLiveFrames(id,generation,device){
   await new Promise(r=>setTimeout(r,850));
  }
 }
-$('bcStopLive').onclick=async()=>{const id=bcLiveID;bcLiveID='';if(id)try{await api('/v1/browser/'+encodeURIComponent(id)+'/stop','POST')}catch(e){$('bcStatus').textContent=e.message}};
+$('bcStopLive').onclick=async()=>{const id=bcLiveID;bcLiveID='';if(bcImage)URL.revokeObjectURL(bcImage);bcImage='';$('bcPreview').hidden=true;$('bcPreview').removeAttribute('src');if(id)try{await api('/v1/browser/'+encodeURIComponent(id)+'/stop','POST')}catch(e){$('bcStatus').textContent=e.message}};
 $('bcPreview').onclick=event=>{
  if(bcBusy||!$('bcDevice').value||!$('bcPreview').naturalWidth)return;
  const r=$('bcPreview').getBoundingClientRect();

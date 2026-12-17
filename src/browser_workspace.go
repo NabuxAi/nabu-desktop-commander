@@ -2,7 +2,7 @@ package main
 import("encoding/json";"net/http";"io")
 func (g *Gateway) workspaceBrowser(w http.ResponseWriter,r *http.Request){
  if !publicBrowserEnabled(){fail(w,403,"browser module disabled");return}
- raw,e:=io.ReadAll(http.MaxBytesReader(w,r.Body,8192));var p BrowserCommand
+ raw,e:=io.ReadAll(http.MaxBytesReader(w,r.Body,16384));var p BrowserCommand
  if e!=nil||decodeBrowser(raw,&p)!=nil{fail(w,400,"invalid browser request");return}
  v:=g.submitBrowser(workspaceSubject(r),p)
  if v["isError"]==true{write(w,400,v);return}

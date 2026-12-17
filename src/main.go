@@ -640,6 +640,7 @@ func (g *Gateway) result(w http.ResponseWriter, r *http.Request) {
 	j.Data = ""
 	j.Finished = time.Now().UTC()
 	j.Status = "completed"
+	if j.Operation==browserOperation{delete(g.browserStreams,j.ID)}
 	if in.ExitCode != 0 || in.Error != "" {
 		j.Status = "failed"
 	}

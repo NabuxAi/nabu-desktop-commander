@@ -20,13 +20,15 @@ func(g *Gateway) browserViewFrame(w http.ResponseWriter,r *http.Request){
  s:=g.browserStreams[id];if s==nil{if len(g.browserStreams)>=32{fail(w,429,"preview capacity reached");return};s=&browserStream{owner:j.Owner,device:j.DeviceID};g.browserStreams[id]=s;time.AfterFunc(3*time.Minute,func(){g.mu.Lock();defer g.mu.Unlock();if g.browserStreams[id]==s{delete(g.browserStreams,id)}})}
  if s.stopped{fail(w,409,"preview stopped");return}
  s.viewUntil=time.Now().Add(5*time.Second)
- if len(s.frame)==0||time.Since(s.seen)>3*time.Second{w.WriteHeader(204);return}
+ if len(s.frame)==0||time.Since(s.seen)>3*time.Second{s.frame=nil;w.WriteHeader(204);return}
  w.Header().Set("Content-Type","image/jpeg");w.Header().Set("Cache-Control","no-store");_,_=w.Write(s.frame)
 }
 func(g *Gateway) browserStopFrame(w http.ResponseWriter,r *http.Request){
  g.mu.Lock();defer g.mu.Unlock()
  j:=g.liveJob(r.PathValue("id"));if j==nil||workspaceSubject(r)==""||j.Owner!=workspaceSubject(r){fail(w,404,"live preview unavailable");return}
- if s:=g.browserStreams[j.ID];s!=nil{s.stopped=true;s.frame=nil;s.viewUntil=time.Time{}}
+ if g.browserStreams==nil{g.browserStreams=map[string]*browserStream{}}
+ s:=g.browserStreams[j.ID];if s==nil{if len(g.browserStreams)>=32{fail(w,429,"preview capacity reached");return};s=&browserStream{owner:j.Owner,device:j.DeviceID};g.browserStreams[j.ID]=s;id:=j.ID;time.AfterFunc(3*time.Minute,func(){g.mu.Lock();defer g.mu.Unlock();if g.browserStreams[id]==s{delete(g.browserStreams,id)}})}
+ s.stopped=true;s.frame=nil;s.viewUntil=time.Time{}
  write(w,200,map[string]bool{"stopped":true})
 }
 func(g *Gateway) browserReceiveFrame(w http.ResponseWriter,r *http.Request){
@@ -39,5 +41,5 @@ func(g *Gateway) browserReceiveFrame(w http.ResponseWriter,r *http.Request){
  j:=g.liveJob(r.PathValue("id"));if j==nil||j.DeviceID!=d.ID||j.Status!="running"||!publicBrowserEnabled(){fail(w,404,"live request unavailable");return}
  s:=g.browserStreams[j.ID];if s==nil||s.owner!=j.Owner||s.device!=d.ID||s.stopped||time.Now().After(s.viewUntil){fail(w,409,"viewer unavailable");return}
  if time.Since(s.seen)<500*time.Millisecond{fail(w,429,"frame rate exceeded");return}
- s.frame=frame;s.seen=time.Now();write(w,200,map[string]bool{"accepted":true})
+ s.frame=frame;s.seen=time.Now();seen:=s.seen;id:=j.ID;time.AfterFunc(4*time.Second,func(){g.mu.Lock();defer g.mu.Unlock();if x:=g.browserStreams[id];x==s&&x.seen.Equal(seen){x.frame=nil}});write(w,200,map[string]bool{"accepted":true})
 }
