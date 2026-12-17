@@ -21,27 +21,36 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 )
 
-const version = "0.3.0"
+var version = "0.6.0"
 const maxOutput = 128 * 1024
 const maxBody = 2 * 1024 * 1024
 
 type Device struct {
-	ID          string    `json:"id"`
-	Name        string    `json:"name"`
-	TokenHash   string    `json:"token_hash,omitempty"`
-	Host        string    `json:"host,omitempty"`
-	OS          string    `json:"os,omitempty"`
-	Arch        string    `json:"arch,omitempty"`
-	LastSeen    time.Time `json:"last_seen,omitempty"`
-	ExecEnabled bool      `json:"exec_enabled"`
-	FileEnabled bool      `json:"file_enabled"`
+	ID             string     `json:"id"`
+	Name           string     `json:"name"`
+	TokenHash      string     `json:"token_hash,omitempty"`
+	Host           string     `json:"host,omitempty"`
+	OS             string     `json:"os,omitempty"`
+	Arch           string     `json:"arch,omitempty"`
+	LastSeen       time.Time  `json:"last_seen,omitempty"`
+	ExecEnabled    bool       `json:"exec_enabled"`
+	FileEnabled    bool       `json:"file_enabled"`
+	DesktopActions []string   `json:"desktop_actions,omitempty"`
+	DesktopApps    []string   `json:"desktop_apps,omitempty"`
+	Owner          string     `json:"owner,omitempty"`
+	PairHash       string     `json:"pair_hash,omitempty"`
+	PairExpires    *time.Time `json:"pair_expires,omitempty"`
+	PilotInputEnabled bool       `json:"pilot_input_enabled,omitempty"`
+	PilotEnabled      bool       `json:"pilot_enabled,omitempty"`
 }
 type Job struct {
+	PilotSteps []PilotStep `json:"pilot_steps,omitempty"`
 	ID           string    `json:"id"`
 	DeviceID     string    `json:"device_id"`
 	Argv         []string  `json:"argv,omitempty"`
@@ -56,6 +65,7 @@ type Job struct {
 	Started      time.Time `json:"started,omitempty"`
 	Finished     time.Time `json:"finished,omitempty"`
 	Result       *Result   `json:"result,omitempty"`
+	Owner        string    `json:"owner,omitempty"`
 }
 type Result struct {
 	ExitCode  int    `json:"exit_code"`
@@ -71,6 +81,7 @@ type State struct {
 	Jobs    map[string]*Job    `json:"jobs"`
 }
 type Gateway struct {
+	links  map[string]linkRequest
 	mu     sync.Mutex
 	state  State
 	path   string
@@ -78,22 +89,30 @@ type Gateway struct {
 	notify chan struct{}
 }
 type Config struct {
-	Server             string   `json:"server"`
-	DeviceID           string   `json:"device_id"`
-	Token              string   `json:"token"`
-	AllowExec          bool     `json:"allow_exec"`
-	AllowedExecutables []string `json:"allowed_executables,omitempty"`
-	WorkspaceRoot      string   `json:"workspace_root,omitempty"`
-	FileRoot           string   `json:"file_root,omitempty"`
-	AllowFileWrite     bool     `json:"allow_file_write"`
-	AllowDesktop       bool     `json:"allow_desktop_control"`
+	Server                 string            `json:"server"`
+	DeviceID               string            `json:"device_id"`
+	Token                  string            `json:"token"`
+	PilotInputHelper       string            `json:"pilot_input_helper,omitempty"`
+	AllowPilot             bool              `json:"allow_pilot"`
+	AllowExec              bool              `json:"allow_exec"`
+	AllowedExecutables     []string          `json:"allowed_executables,omitempty"`
+	WorkspaceRoot          string            `json:"workspace_root,omitempty"`
+	FileRoot               string            `json:"file_root,omitempty"`
+	AllowFileWrite         bool              `json:"allow_file_write"`
+	AllowDesktopNavigation bool              `json:"allow_desktop_navigation"`
+	DesktopApps            map[string]string `json:"desktop_apps,omitempty"`
+	AllowDesktop           bool              `json:"allow_desktop_control"`
 }
 type Heartbeat struct {
-	Host        string `json:"host"`
-	OS          string `json:"os"`
-	Arch        string `json:"arch"`
-	ExecEnabled bool   `json:"exec_enabled"`
-	FileEnabled bool   `json:"file_enabled"`
+	PilotInputEnabled bool `json:"pilot_input_enabled,omitempty"`
+	PilotEnabled      bool `json:"pilot_enabled,omitempty"`
+	Host           string   `json:"host"`
+	OS             string   `json:"os"`
+	Arch           string   `json:"arch"`
+	ExecEnabled    bool     `json:"exec_enabled"`
+	FileEnabled    bool     `json:"file_enabled"`
+	DesktopActions []string `json:"desktop_actions,omitempty"`
+	DesktopApps    []string `json:"desktop_apps,omitempty"`
 }
 
 func token() string {
@@ -181,7 +200,7 @@ func (g *Gateway) authDevice(r *http.Request) *Device {
 }
 func (g *Gateway) adminOnly(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !equal(g.admin, bearer(r)) && !(r.Method == http.MethodGet && sso.subject(r) != "") {
+		if !equal(g.admin, bearer(r)) {
 			fail(w, 401, "unauthorized")
 			return
 		}
@@ -191,19 +210,42 @@ func (g *Gateway) adminOnly(h http.HandlerFunc) http.HandlerFunc {
 func (g *Gateway) routes() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /{$}", dashboard)
+	m.HandleFunc("GET /connect", dashboard)
+	m.HandleFunc("POST /v1/agent/register", g.startLink)
+	m.HandleFunc("POST /v1/agent/link", g.startLink)
+	m.HandleFunc("POST /v1/agent/link-status", g.linkStatus)
+	m.HandleFunc("POST /v1/workspace/preview", workspaceOnly(g.verifyLink))
+	m.HandleFunc("POST /v1/workspace/verify", workspaceOnly(g.verifyLink))
 	m.HandleFunc("GET /auth/nabu/login", sso.start)
 	m.HandleFunc("GET /auth/nabu/callback", sso.callback)
 	m.HandleFunc("GET /auth/nabu/status", sso.status)
 	m.HandleFunc("POST /auth/nabu/logout", sso.logout)
+	m.HandleFunc("POST /auth/nabu/switch", sso.switchAccount)
+	m.HandleFunc("GET /v1/workspace/devices", workspaceOnly(g.devices))
+	m.HandleFunc("POST /v1/workspace/devices", workspaceOnly(g.enroll))
+	m.HandleFunc("POST /v1/workspace/pair", workspaceOnly(g.claimDevice))
+	m.HandleFunc("GET /v1/workspace/jobs", workspaceOnly(g.jobs))
+	m.HandleFunc("POST /v1/workspace/jobs", workspaceOnly(g.submit))
+	m.HandleFunc("GET /v1/workspace/jobs/{id}", workspaceOnly(g.job))
+	m.HandleFunc("POST /v1/workspace/jobs/{id}/cancel", workspaceOnly(g.cancelJob))
+	m.HandleFunc("POST /v1/devices/{id}/pairing", g.adminOnly(g.pairingCode))
 	m.HandleFunc("GET /v1/jobs", g.adminOnly(g.jobs))
 	m.HandleFunc("POST /v1/jobs/{id}/cancel", g.adminOnly(g.cancelJob))
-	m.HandleFunc("POST /mcp", g.mcpHTTP)
+	m.HandleFunc("GET /v1/mcp/status", g.adminOnly(g.mcpStatus))
+	m.HandleFunc("GET /.well-known/oauth-protected-resource/mcp", protectedResource)
+	m.HandleFunc("GET /.well-known/oauth-protected-resource", protectedResource)
+	if sso.enabled() {
+		m.HandleFunc("POST /mcp", g.cloudMCP)
+	} else {
+		m.HandleFunc("POST /mcp", g.mcpHTTP)
+	}
 	m.HandleFunc("GET /mcp", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(405) })
 	m.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) { write(w, 200, map[string]string{"status": "ok"}) })
 	m.HandleFunc("POST /v1/devices", g.adminOnly(g.enroll))
 	m.HandleFunc("GET /v1/devices", g.adminOnly(g.devices))
 	m.HandleFunc("DELETE /v1/devices/{id}", g.adminOnly(g.revoke))
 	m.HandleFunc("POST /v1/jobs", g.adminOnly(g.submit))
+	m.HandleFunc("POST /v1/pilot/tasks", g.adminOnly(g.submitPilot))
 	m.HandleFunc("GET /v1/jobs/{id}", g.adminOnly(g.job))
 	m.HandleFunc("POST /v1/agent/heartbeat", g.heartbeat)
 	m.HandleFunc("POST /v1/agent/poll", g.poll)
@@ -231,7 +273,12 @@ func (g *Gateway) enroll(w http.ResponseWriter, r *http.Request) {
 	id := token()[:24]
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.state.Devices[id] = &Device{ID: id, Name: in.Name, TokenHash: hash(t)}
+	owner := workspaceSubject(r)
+	if !g.canAddDevice(owner) {
+		fail(w, 429, "device limit reached")
+		return
+	}
+	g.state.Devices[id] = &Device{ID: id, Name: strings.TrimSpace(in.Name), TokenHash: hash(t), Owner: owner}
 	if !g.persist(w) {
 		delete(g.state.Devices, id)
 		return
@@ -244,8 +291,14 @@ func (g *Gateway) devices(w http.ResponseWriter, r *http.Request) {
 	defer g.mu.Unlock()
 	out := []map[string]any{}
 	for _, d := range g.state.Devices {
+		if !deviceVisible(r, d) {
+			continue
+		}
 		c := *d
 		c.TokenHash = ""
+		c.Owner = ""
+		c.PairHash = ""
+		c.PairExpires = nil
 		out = append(out, map[string]any{"device": c, "online": !d.LastSeen.IsZero() && time.Since(d.LastSeen) < 45*time.Second})
 	}
 	write(w, 200, out)
@@ -295,8 +348,19 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 	if in.Operation == "" {
 		in.Operation = "exec"
 	}
-	if in.Timeout < 1 || in.Timeout > 900 || (in.Operation == "exec" && (len(in.Argv) == 0 || len(in.Argv) > 100 || in.Argv[0] == "")) || (in.Operation != "exec" && in.Operation != "list" && in.Operation != "read" && in.Operation != "download" && in.Operation != "edit") {
-		fail(w, 400, "argv required; timeout 1-900 seconds")
+	if in.Timeout < 1 || in.Timeout > 900 || (in.Operation == "exec" && (len(in.Argv) == 0 || len(in.Argv) > 100 || in.Argv[0] == "")) {
+		fail(w, 400, "exec requires argv; timeout must be 1–900 seconds")
+		return
+	}
+	switch in.Operation {
+	case "exec", "list", "read", "download", "edit":
+	case "open_url", "search_web", "open_folder", "open_app":
+		if err := validateDesktopTarget(in.Operation, in.Path); err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+	default:
+		fail(w, 400, "unknown operation")
 		return
 	}
 	if e := validateTransfer(in.Operation, in.Data, in.ExpectedHash); e != nil {
@@ -305,9 +369,25 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.state.Devices[in.DeviceID] == nil {
+	d := g.state.Devices[in.DeviceID]
+	if !deviceVisible(r, d) {
 		fail(w, 404, "unknown device")
 		return
+	}
+	owner := workspaceSubject(r)
+	if owner != "" && !isDesktopOperation(in.Operation) {
+		fail(w, 403, "this operation requires the private administrator console")
+		return
+	}
+	if isDesktopOperation(in.Operation) {
+		if time.Since(d.LastSeen) > 45*time.Second || !slices.Contains(d.DesktopActions, in.Operation) {
+			fail(w, 409, "the selected device is offline or does not allow this desktop action")
+			return
+		}
+		if in.Operation == "open_app" && !slices.Contains(d.DesktopApps, in.Path) {
+			fail(w, 409, "app is not enabled on this device")
+			return
+		}
 	}
 	if len(g.state.Jobs) >= 10000 {
 		fail(w, 429, "job history limit reached; archive state offline")
@@ -323,7 +403,7 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 		fail(w, 429, "device queue full")
 		return
 	}
-	j := &Job{ID: token()[:24], DeviceID: in.DeviceID, Argv: in.Argv, Operation: in.Operation, Path: in.Path, Data: in.Data, ExpectedHash: in.ExpectedHash, Cwd: in.Cwd, Timeout: in.Timeout, Status: "queued", Created: time.Now().UTC()}
+	j := &Job{ID: token()[:24], DeviceID: in.DeviceID, Argv: in.Argv, Operation: in.Operation, Path: in.Path, Data: in.Data, ExpectedHash: in.ExpectedHash, Cwd: in.Cwd, Timeout: in.Timeout, Status: "queued", Created: time.Now().UTC(), Owner: owner}
 	g.state.Jobs[j.ID] = j
 	if !g.persist(w) {
 		delete(g.state.Jobs, j.ID)
@@ -337,11 +417,11 @@ func (g *Gateway) job(w http.ResponseWriter, r *http.Request) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	j := g.state.Jobs[r.PathValue("id")]
-	if j == nil {
+	if !g.jobVisible(r, j) {
 		fail(w, 404, "not found")
 		return
 	}
-	if j.Status == "queued" && time.Since(j.Created) >= time.Hour {
+	if j.Status == "queued" && (time.Since(j.Created) >= time.Hour || (j.Operation=="pilot" && time.Since(j.Created)>=2*time.Minute)) {
 		c := *j
 		c.Status = "expired"
 		write(w, 200, c)
@@ -372,6 +452,10 @@ func (g *Gateway) heartbeat(w http.ResponseWriter, r *http.Request) {
 	d.Arch = in.Arch
 	d.ExecEnabled = in.ExecEnabled
 	d.FileEnabled = in.FileEnabled
+	d.DesktopActions = in.DesktopActions
+	d.DesktopApps = in.DesktopApps
+	d.PilotEnabled = in.PilotEnabled
+	d.PilotInputEnabled = in.PilotInputEnabled
 	d.LastSeen = time.Now().UTC()
 	write(w, 200, map[string]string{"status": "ok"})
 }
@@ -389,7 +473,10 @@ func (g *Gateway) poll(w http.ResponseWriter, r *http.Request) {
 		d.LastSeen = time.Now().UTC()
 		var selected *Job
 		for _, j := range g.state.Jobs {
-			if j.DeviceID == d.ID && j.Status == "queued" && time.Since(j.Created) < time.Hour && (selected == nil || j.Created.Before(selected.Created)) {
+			if j.DeviceID == d.ID && j.Status == "queued" && time.Since(j.Created) < time.Hour &&
+				(j.Operation != "pilot" || time.Since(j.Created) < 2*time.Minute) &&
+				(!isDesktopOperation(j.Operation) || slices.Contains(d.DesktopActions, j.Operation)) &&
+				(selected == nil || j.Created.Before(selected.Created)) {
 				selected = j
 			}
 		}
@@ -567,6 +654,10 @@ func (l *limited) Write(p []byte) (int, error) {
 	return n, nil
 }
 func execute(ctx context.Context, j *Job, cfg Config) Result {
+	if j.Operation == "pilot" { return pilotExecute(ctx,j,cfg) }
+	if isDesktopOperation(j.Operation) {
+		return desktopJob(ctx, j, cfg)
+	}
 	if j.Operation == "download" || j.Operation == "edit" {
 		return transferJob(j, cfg)
 	}
@@ -659,6 +750,8 @@ func agent(args []string) error {
 	defer cancel()
 	host, _ := os.Hostname()
 	hb := Heartbeat{Host: host, OS: runtime.GOOS, Arch: runtime.GOARCH, ExecEnabled: cfg.AllowExec, FileEnabled: cfg.FileRoot != ""}
+	hb.DesktopActions, hb.DesktopApps = desktopCapabilities(cfg)
+	hb.PilotInputEnabled, hb.PilotEnabled = pilotInputConfigured(cfg), cfg.AllowPilot && runtime.GOOS == "darwin"
 	log.Printf("agent %s; server %s; remote execution enabled=%v", cfg.DeviceID, cfg.Server, cfg.AllowExec)
 	go func() {
 		for {
@@ -788,13 +881,18 @@ func admin(args []string) error {
 func main() {
 	log.SetFlags(log.LstdFlags | log.LUTC)
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "Nabu Desktop Commander: gateway | agent | admin | token | mcp | pilot | version")
-		os.Exit(2)
+		os.Args = append(os.Args, "connect")
 	}
 	var e error
 	switch os.Args[1] {
+	case "connect":
+		e = connectDesktop(false)
+	case "verify":
+		e = connectDesktop(true)
 	case "version":
 		fmt.Println(version)
+	case "update":
+		e = update(os.Args[2:])
 	case "mcp":
 		e = mcp(os.Args[2:])
 	case "gateway":

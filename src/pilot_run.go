@@ -32,11 +32,11 @@ type pilotOptions struct {
 	HUD      pilotHUD
 }
 
-// runPilot is the loop: look at the screen, ask the model for one action,
+// runPilotLoop is the loop: look at the screen, ask the model for one action,
 // validate it, carry it out, log it. It starts on the local tier and moves to
 // the online model, for the rest of the task, after pilotEscalateAfter
 // consecutive failures or when the local model repeats itself.
-func runPilot(ctx context.Context, d Desktop, cfg Config, o pilotOptions) (string, error) {
+func runPilotLoop(ctx context.Context, d Desktop, cfg Config, o pilotOptions) (string, error) {
 	var history []string // Nabu dialect: one line per step, errors included
 	var steps []owlStep  // GUI-Owl dialect: its own answers and recent screenshots
 	failures, repeats := 0, 0
@@ -71,7 +71,7 @@ func runPilot(ctx context.Context, d Desktop, cfg Config, o pilotOptions) (strin
 			ep.Model = t.Model
 		}
 		hud.Notify(hudMsg{State: "think", Tier: t.Name, Step: step, Max: o.MaxSteps, Detail: clip(o.Task, 60)})
-		s := PilotStep{Task: o.Task, OS: runtime.GOOS, Step: step, Width: w, Height: h, Tier: t.Name, Model: ep.Model, Time: time.Now().UTC()}
+		s := PilotLogStep{Task: o.Task, OS: runtime.GOOS, Step: step, Width: w, Height: h, Tier: t.Name, Model: ep.Model, Time: time.Now().UTC()}
 		record := func() error {
 			if o.LogDir == "" {
 				return nil
@@ -295,7 +295,7 @@ func pilotRun(args []string) error {
 			}()
 		}
 	}
-	result, e := runPilot(ctx, sysDesktop{}, cfg, pilotOptions{
+	result, e := runPilotLoop(ctx, sysDesktop{}, cfg, pilotOptions{
 		HUD:  hud,
 		Task: *task, Tier: t, Online: *online, MaxSteps: *max, DryRun: *dry, LogDir: *logDir,
 		Local: pilotEndpoint{URL: *local, Model: *localModel, Dialect: strings.TrimPrefix(*localDialect, "nabu")}, Gate: pilotEndpoint{URL: *gate, Key: key},

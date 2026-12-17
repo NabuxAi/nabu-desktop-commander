@@ -185,9 +185,9 @@ func toPixel(n, size int) int {
 	return n * (size - 1) / 1000
 }
 
-// PilotStep is one line of the trajectory log. The log is the audit trail of
+// PilotLogStep is one line of the trajectory log. The log is the audit trail of
 // what the model did on the machine and, once reviewed, the fine-tuning data.
-type PilotStep struct {
+type PilotLogStep struct {
 	Task   string    `json:"task"`
 	OS     string    `json:"os"`
 	Step   int       `json:"step"`
@@ -204,7 +204,7 @@ type PilotStep struct {
 
 // recordStep stores the screenshot once under its hash and appends the step.
 // Screenshots can show private content, so everything is owner-only.
-func recordStep(dir string, s PilotStep, png []byte) error {
+func recordStep(dir string, s PilotLogStep, png []byte) error {
 	screens := filepath.Join(dir, "screens")
 	if e := os.MkdirAll(screens, 0o700); e != nil {
 		return e

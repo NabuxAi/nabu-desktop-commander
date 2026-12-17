@@ -48,11 +48,11 @@ func exportTrajectory(dir, base string) ([]exportExample, error) {
 		return nil, e
 	}
 	defer f.Close()
-	var logged []PilotStep
+	var logged []PilotLogStep
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 1<<20), 16<<20)
 	for sc.Scan() {
-		var s PilotStep
+		var s PilotLogStep
 		if e = json.Unmarshal(sc.Bytes(), &s); e != nil {
 			return nil, e
 		}

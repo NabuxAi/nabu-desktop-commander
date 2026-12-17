@@ -35,6 +35,10 @@ enum Access: String, CaseIterable, Identifiable {
     @Published var voiceEnabled = false
     @Published var desktopEnabled = false
     @Published var gatewayStatus = "Not checked"
+    @Published var deviceStatus = "Not connected"
+    @Published var deviceOnline = false
+    @Published var updateStatus = "Not checked"
+    @Published var updateBusy = false
     @Published var loginStatus = "Not configured"
     @Published var message = ""
     @Published var page = "Setup"
@@ -78,13 +82,68 @@ enum Access: String, CaseIterable, Identifiable {
     }
     func checkGateway() async {
         gatewayStatus = "Checking…"
+        deviceStatus = "Checking device…"
+        deviceOnline = false
         do {
-            var req = URLRequest(url: URL(string:"http://127.0.0.1:8791/health")!)
+            var req = URLRequest(url: URL(string:"https://link.nabuxai.com/health")!)
             req.timeoutInterval = 5
             let (data, response) = try await URLSession.shared.data(for:req)
             let json = try JSONSerialization.jsonObject(with:data) as? [String:String]
-            gatewayStatus = (response as? HTTPURLResponse)?.statusCode == 200 && json?["status"] == "ok" ? "Local gateway online" : "Unexpected response"
-        } catch { gatewayStatus = "Local gateway unavailable" }
+            gatewayStatus = (response as? HTTPURLResponse)?.statusCode == 200 && json?["status"] == "ok" ? "Cloud gateway online" : "Unexpected response"
+                    guard gatewayStatus == "Cloud gateway online" else { deviceStatus = "Not connected"; return }
+            let config = FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent("Library/Application Support/NabuCommander/agent-central.json")
+            guard let local = try? Data(contentsOf: config),
+                  let credentials = try? JSONSerialization.jsonObject(with: local) as? [String: Any],
+                  let id = credentials["device_id"] as? String,
+                  let token = credentials["token"] as? String else {
+                deviceStatus = "Not linked"; return
+            }
+            var status = URLRequest(url: URL(string: "https://link.nabuxai.com/v1/agent/link-status")!)
+            status.httpMethod = "POST"
+            status.timeoutInterval = 5
+            status.setValue(id, forHTTPHeaderField: "X-Device-ID")
+            status.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+            let (body, reply) = try await URLSession.shared.data(for: status)
+            guard (reply as? HTTPURLResponse)?.statusCode == 200,
+                  let state = try JSONSerialization.jsonObject(with: body) as? [String: Bool] else {
+                deviceStatus = "Not connected"; return
+            }
+            deviceOnline = state["linked"] == true && state["online"] == true
+            deviceStatus = deviceOnline ? "Connected" : state["linked"] == true ? "Linked · offline" : "Not linked"
+        } catch {
+            if gatewayStatus == "Checking…" { gatewayStatus = "Cloud gateway unavailable" }
+            deviceStatus = "Not connected"
+        }
+    }
+    func checkUpdate(download: Bool = false) {
+        guard !updateBusy, let executable = Bundle.main.url(forAuxiliaryExecutable: "nabu-commander") else { return }
+        updateBusy = true
+        updateStatus = download ? "Downloading verified package…" : "Checking for updates…"
+        let process = Process()
+        process.executableURL = executable
+        process.arguments = download ? ["update", "--download"] : ["update"]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+        process.terminationHandler = { [weak self] finished in
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            let output = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let success = finished.terminationStatus == 0
+            Task { @MainActor in
+                self?.updateBusy = false
+                self?.updateStatus = output.isEmpty ? (success ? "Update check complete" : "Update unavailable") : output
+                if success && download {
+                    if let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first {
+                        NSWorkspace.shared.open(root.appendingPathComponent("NabuCommander/updates"))
+                    }
+                }
+            }
+        }
+        do { try process.run() } catch {
+            updateBusy = false
+            updateStatus = error.localizedDescription
+        }
     }
     func setLogin(_ enabled: Bool) {
         do {
@@ -93,7 +152,24 @@ enum Access: String, CaseIterable, Identifiable {
         } catch { message = error.localizedDescription }
         refresh()
     }
-    func openDashboard() { NSWorkspace.shared.open(URL(string:"http://127.0.0.1:8791")!) }
+    private var connector: Process?
+    func openDashboard() {
+        if connector?.isRunning == true {
+            NSWorkspace.shared.open(URL(string:"https://link.nabuxai.com/")!)
+            return
+        }
+        let process = Process()
+        process.executableURL = Bundle.main.url(forAuxiliaryExecutable: "nabu-commander")
+        let service = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/LaunchAgents/com.nabuxai.nabucommander.central-agent.plist")
+        process.arguments = [FileManager.default.fileExists(atPath: service.path) ? "verify" : "connect"]
+        do {
+            try process.run()
+            connector = process
+        } catch { message = error.localizedDescription }
+    }
+    func stopConnector() {
+        if connector?.isRunning == true { connector?.terminate() }
+    }
 }
 
 struct MainView: View {
@@ -126,7 +202,8 @@ struct MainView: View {
             }
         }.frame(minWidth:800,minHeight:600)
         .preferredColorScheme(.dark)
-        .onAppear { model.refresh() }
+        .onAppear { model.refresh(); model.openDashboard() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in model.stopConnector() }
         .onChange(of:phase) { p in if p == .active { model.refresh() } }
     }
     private var setup: some View {
@@ -167,16 +244,25 @@ struct MainView: View {
         VStack(alignment:.leading,spacing:16) {
             Text("Connection").font(.largeTitle.bold())
             Label(model.gatewayStatus,systemImage:"network").font(.headline)
-            Text("Local gateway • 127.0.0.1:8791").foregroundStyle(.secondary)
+            Label(model.deviceStatus,systemImage:"circle.fill").foregroundStyle(model.deviceOnline ? mint : .secondary)
+            Text("Cloud gateway • link.nabuxai.com").foregroundStyle(.secondary)
             HStack {
                 Button("Check connection") { Task { await model.checkGateway() } }
                 Button("Open command center") { model.openDashboard() }.buttonStyle(.borderedProminent)
             }
             Divider()
             Text("NabuAuth").font(.title2.bold())
-            Text("Central account login and remote device connections require a working HTTPS gateway. Not enabled in this preview.").foregroundStyle(.secondary)
-            Button("Open NabuAuth account") { NSWorkspace.shared.open(URL(string:"https://auth.nabuxai.com")!) }
-        }.task { await model.checkGateway() }
+            Text("Open the command center and verify this Mac with your Nabu account.").foregroundStyle(.secondary)
+            HStack {
+                Button("Manage / switch accounts") { NSWorkspace.shared.open(URL(string:"https://link.nabuxai.com/")!) }
+                Button("Add account") { NSWorkspace.shared.open(URL(string:"https://link.nabuxai.com/auth/nabu/login?add=1")!) }
+            }
+        }.task {
+            while !Task.isCancelled {
+                await model.checkGateway()
+                try? await Task.sleep(nanoseconds: 10_000_000_000)
+            }
+        }
     }
     private var settings: some View {
         VStack(alignment:.leading,spacing:16) {
@@ -187,6 +273,14 @@ struct MainView: View {
                 Button("Enable login item") { model.setLogin(true) }
                 Button("Disable login item") { model.setLogin(false) }
             }
+            Divider()
+            Text("Software updates").font(.headline)
+            Text(model.updateStatus).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+            HStack {
+                Button("Check for updates") { model.checkUpdate() }
+                Button("Download verified update") { model.checkUpdate(download:true) }
+            }.disabled(model.updateBusy)
+            Text("Packages are verified before download is made available. Install the new application explicitly.").font(.caption).foregroundStyle(.secondary)
             Divider()
             Text("Voice models").font(.headline)
             Text("TinyASR · Qwen / LM Studio · Cilla").foregroundStyle(mint)

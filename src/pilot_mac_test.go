@@ -130,7 +130,7 @@ func TestMacDesktop(t *testing.T) {
 		local, _ := scripted(t, append(answers, `{"action":"done","text":"finished"}`)...)
 		logDir := t.TempDir()
 		o := pilotOptions{Task: task, Tier: nano, MaxSteps: len(answers) + 2, Out: io.Discard, LogDir: logDir, Local: pilotEndpoint{URL: local.URL}, Settle: 450 * time.Millisecond, HUD: hud}
-		res, e := runPilot(context.Background(), d, Config{}, o)
+		res, e := runPilotLoop(context.Background(), d, Config{}, o)
 		steps, _ := os.ReadFile(logDir + "/steps.jsonl")
 		if e != nil || res != "done: finished" || strings.Contains(string(steps), `"error"`) || !strings.Contains(string(steps), `"screen_sha256"`) {
 			t.Fatalf("%q %v\n%s", res, e, steps)
@@ -285,7 +285,7 @@ func TestMacRealModel(t *testing.T) {
 			o := pilotOptions{Task: c.task, Tier: nano, MaxSteps: 6, Out: &trace, LogDir: logDir, Settle: 600 * time.Millisecond, HUD: hud,
 				Local: pilotEndpoint{URL: url, Model: os.Getenv("NABU_MODEL_NAME"), Dialect: os.Getenv("NABU_MODEL_DIALECT")}}
 			start := time.Now()
-			res, e := runPilot(context.Background(), fence, Config{}, o)
+			res, e := runPilotLoop(context.Background(), fence, Config{}, o)
 			time.Sleep(700 * time.Millisecond)
 			w.cmd.Process.Kill()
 			<-w.exited

@@ -26,7 +26,7 @@ func TestRunPilotHUD(t *testing.T) {
 	nano, _ := tierByName("nano")
 	h := &recHUD{}
 	o := pilotOptions{Task: "do it", Tier: nano, MaxSteps: 9, Out: io.Discard, Local: pilotEndpoint{URL: local.URL}, HUD: h}
-	if _, e := runPilot(context.Background(), &fakeDesktop{}, Config{}, o); e != nil {
+	if _, e := runPilotLoop(context.Background(), &fakeDesktop{}, Config{}, o); e != nil {
 		t.Fatal(e)
 	}
 	var states []string

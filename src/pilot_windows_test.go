@@ -70,7 +70,7 @@ func TestWindowsDesktop(t *testing.T) {
 		`{"action":"done","text":"typed"}`)
 	nano, _ := tierByName("nano")
 	o := pilotOptions{Task: "type two lines", Tier: nano, MaxSteps: 8, Out: io.Discard, LogDir: t.TempDir(), Local: pilotEndpoint{URL: local.URL}, Settle: 400 * time.Millisecond}
-	res, e := runPilot(context.Background(), sysDesktop{}, Config{}, o)
+	res, e := runPilotLoop(context.Background(), sysDesktop{}, Config{}, o)
 	if e != nil || res != "done: typed" {
 		t.Fatalf("%q %v", res, e)
 	}
@@ -79,7 +79,7 @@ func TestWindowsDesktop(t *testing.T) {
 		t.Fatalf("the window received %q", b)
 	}
 	b, _ := os.ReadFile(filepath.Join(o.LogDir, "steps.jsonl"))
-	var first PilotStep
+	var first PilotLogStep
 	json.Unmarshal([]byte(strings.SplitN(string(b), "\n", 2)[0]), &first)
 	if first.Width < 640 || first.Height < 480 || first.Error != "" {
 		t.Fatalf("screenshot step: %+v", first)

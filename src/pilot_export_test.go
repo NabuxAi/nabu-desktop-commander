@@ -15,13 +15,13 @@ func owlOutput(thought, args string) string {
 	return "Action: " + thought + "\n<tool_call>\n{\"name\": \"computer_use\", \"arguments\": " + args + "}\n</tool_call>"
 }
 
-// writeRun logs a run the way runPilot does and returns the screenshots.
+// writeRun logs a run the way runPilotLoop does and returns the screenshots.
 func writeRun(t *testing.T, dir, task string, outputs []string, bad int) [][]byte {
 	t.Helper()
 	var pngs [][]byte
 	for i, out := range outputs {
 		png := []byte(fmt.Sprintf("screen-%s-%d", filepath.Base(dir), i))
-		s := PilotStep{Task: task, OS: "linux", Step: i + 1, Output: out, Action: &Action{Kind: "wait"}}
+		s := PilotLogStep{Task: task, OS: "linux", Step: i + 1, Output: out, Action: &Action{Kind: "wait"}}
 		if i == bad {
 			s.Action, s.Error = nil, "could not parse"
 		}

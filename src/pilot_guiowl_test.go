@@ -89,7 +89,7 @@ func TestRunPilotGUIOwl(t *testing.T) {
 	logDir := t.TempDir()
 	d := &fakeDesktop{}
 	o := pilotOptions{Task: "move the slider", Tier: nano, MaxSteps: 6, Out: io.Discard, LogDir: logDir, Local: pilotEndpoint{URL: s.URL, Dialect: "guiowl"}}
-	res, e := runPilot(context.Background(), d, Config{}, o)
+	res, e := runPilotLoop(context.Background(), d, Config{}, o)
 	if e != nil || res != "done: All done." || !reflect.DeepEqual(d.done, []string{"move", "drag", "scroll"}) {
 		t.Fatalf("%q %v %v", res, e, d.done)
 	}
@@ -194,7 +194,7 @@ func TestLinuxRealModel(t *testing.T) {
 			o := pilotOptions{Task: c.task, Tier: nano, MaxSteps: 6, Out: &trace, LogDir: logDir, Settle: 700 * time.Millisecond,
 				Local: pilotEndpoint{URL: url, Model: os.Getenv("NABU_MODEL_NAME"), Dialect: os.Getenv("NABU_MODEL_DIALECT")}}
 			start := time.Now()
-			res, e := runPilot(context.Background(), sysDesktop{}, Config{}, o)
+			res, e := runPilotLoop(context.Background(), sysDesktop{}, Config{}, o)
 			time.Sleep(500 * time.Millisecond)
 			got, _ := os.ReadFile(out)
 			steps, _ := os.ReadFile(filepath.Join(logDir, "steps.jsonl"))
@@ -203,7 +203,7 @@ func TestLinuxRealModel(t *testing.T) {
 				t.Errorf("the model did not report the task as finished")
 			}
 			for _, line := range strings.Split(strings.TrimSpace(string(steps)), "\n") {
-				var s PilotStep
+				var s PilotLogStep
 				json.Unmarshal([]byte(line), &s)
 				t.Logf("step %d raw: %s", s.Step, strings.ReplaceAll(s.Output, "\n", " | "))
 			}

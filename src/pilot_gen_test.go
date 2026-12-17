@@ -358,7 +358,7 @@ func TestLinuxFormDataGen(t *testing.T) {
 		}
 		time.Sleep(400 * time.Millisecond)
 		srv := httptest.NewServer(o)
-		res, e := runPilot(context.Background(), sysDesktop{}, Config{}, pilotOptions{Task: task, Tier: nano, MaxSteps: 14, Out: io.Discard, LogDir: run,
+		res, e := runPilotLoop(context.Background(), sysDesktop{}, Config{}, pilotOptions{Task: task, Tier: nano, MaxSteps: 14, Out: io.Discard, LogDir: run,
 			Settle: 380 * time.Millisecond, Local: pilotEndpoint{URL: srv.URL, Dialect: "guiowl"}})
 		srv.Close()
 		time.Sleep(300 * time.Millisecond)

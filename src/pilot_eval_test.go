@@ -148,7 +148,7 @@ func TestLinuxModelEval(t *testing.T) {
 		o := pilotOptions{Task: c.task, Tier: nano, MaxSteps: 7, Out: &trace, LogDir: logDir, Settle: 700 * time.Millisecond,
 			Local: pilotEndpoint{URL: url, Model: os.Getenv("NABU_MODEL_NAME"), Dialect: os.Getenv("NABU_MODEL_DIALECT")}}
 		start := time.Now()
-		res, e := runPilot(context.Background(), sysDesktop{}, Config{}, o)
+		res, e := runPilotLoop(context.Background(), sysDesktop{}, Config{}, o)
 		time.Sleep(500 * time.Millisecond)
 		var s formState
 		b, _ := os.ReadFile(out)
@@ -215,7 +215,7 @@ func TestLinuxPersianTyping(t *testing.T) {
 	nano, _ := tierByName("nano")
 	var trace strings.Builder
 	o := pilotOptions{Task: "fill the form", Tier: nano, MaxSteps: 6, Out: &trace, Local: pilotEndpoint{URL: local.URL}, Settle: 400 * time.Millisecond}
-	if res, e := runPilot(context.Background(), sysDesktop{}, Config{}, o); e != nil || res != "done: ok" {
+	if res, e := runPilotLoop(context.Background(), sysDesktop{}, Config{}, o); e != nil || res != "done: ok" {
 		t.Fatalf("%q %v\n%s", res, e, trace.String())
 	}
 	time.Sleep(400 * time.Millisecond)

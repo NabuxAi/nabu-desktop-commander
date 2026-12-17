@@ -183,7 +183,7 @@ func TestRunPilot(t *testing.T) {
 	gate, gm := scripted(t)
 	d := &fakeDesktop{}
 	o := base(local, gate)
-	res, e := runPilot(context.Background(), d, Config{}, o)
+	res, e := runPilotLoop(context.Background(), d, Config{}, o)
 	if e != nil || res != "done: ok" || !reflect.DeepEqual(d.done, []string{"open_url", "click"}) || len(*gm) != 0 || (*lm)[0] != "nabu-pilot-2b" {
 		t.Fatalf("local run: %q %v %v gate=%v local=%v", res, e, d.done, *gm, *lm)
 	}
@@ -196,7 +196,7 @@ func TestRunPilot(t *testing.T) {
 	local, lm = scripted(t, `nonsense`, `{"action":"fly"}`, `{"action":"click"}`)
 	gate, gm = scripted(t, `{"action":"key","keys":["ctrl","l"]}`, `{"action":"done","text":"fixed"}`)
 	d = &fakeDesktop{}
-	res, e = runPilot(context.Background(), d, Config{}, base(local, gate))
+	res, e = runPilotLoop(context.Background(), d, Config{}, base(local, gate))
 	if e != nil || res != "done: fixed" || len(*lm) != 3 || !reflect.DeepEqual(*gm, []string{"nabu-vision", "nabu-vision"}) || !reflect.DeepEqual(d.done, []string{"key"}) {
 		t.Fatalf("escalation: %q %v local=%v gate=%v done=%v", res, e, *lm, *gm, d.done)
 	}
@@ -206,7 +206,7 @@ func TestRunPilot(t *testing.T) {
 	local, _ = scripted(t, same, same, same)
 	gate, gm = scripted(t, `{"action":"done","text":"unstuck"}`)
 	d = &fakeDesktop{}
-	if res, e = runPilot(context.Background(), d, Config{}, base(local, gate)); e != nil || res != "done: unstuck" || len(d.done) != 2 || len(*gm) != 1 {
+	if res, e = runPilotLoop(context.Background(), d, Config{}, base(local, gate)); e != nil || res != "done: unstuck" || len(d.done) != 2 || len(*gm) != 1 {
 		t.Fatalf("repeat: %q %v done=%v gate=%v", res, e, d.done, *gm)
 	}
 
@@ -214,7 +214,7 @@ func TestRunPilot(t *testing.T) {
 	local, _ = scripted(t, same, same, same)
 	o = base(local, nil)
 	o.Online = false
-	if _, e = runPilot(context.Background(), &fakeDesktop{}, Config{}, o); e == nil || !strings.Contains(e.Error(), "without progress") {
+	if _, e = runPilotLoop(context.Background(), &fakeDesktop{}, Config{}, o); e == nil || !strings.Contains(e.Error(), "without progress") {
 		t.Fatalf("offline repeat: %v", e)
 	}
 
@@ -223,7 +223,7 @@ func TestRunPilot(t *testing.T) {
 	d = &fakeDesktop{}
 	o = base(local, nil)
 	o.DryRun = true
-	if res, e = runPilot(context.Background(), d, Config{}, o); e != nil || !strings.HasPrefix(res, "dry run") || len(d.done) != 0 {
+	if res, e = runPilotLoop(context.Background(), d, Config{}, o); e != nil || !strings.HasPrefix(res, "dry run") || len(d.done) != 0 {
 		t.Fatalf("dry run: %q %v %v", res, e, d.done)
 	}
 
@@ -232,7 +232,7 @@ func TestRunPilot(t *testing.T) {
 	d = &fakeDesktop{}
 	o = base(local, nil)
 	o.Online = false
-	if _, e = runPilot(context.Background(), d, Config{AllowExec: false}, o); e != nil || len(d.done) != 0 {
+	if _, e = runPilotLoop(context.Background(), d, Config{AllowExec: false}, o); e != nil || len(d.done) != 0 {
 		t.Fatalf("shell: %v %v", e, d.done)
 	}
 	b, _ = os.ReadFile(filepath.Join(o.LogDir, "steps.jsonl"))
@@ -244,7 +244,7 @@ func TestRunPilot(t *testing.T) {
 	local, _ = scripted(t, `{"action":"wait","ms":1}`, `{"action":"wait","ms":2}`)
 	o = base(local, nil)
 	o.MaxSteps = 2
-	if _, e = runPilot(context.Background(), &fakeDesktop{}, Config{}, o); e == nil || !strings.Contains(e.Error(), "step limit") {
+	if _, e = runPilotLoop(context.Background(), &fakeDesktop{}, Config{}, o); e == nil || !strings.Contains(e.Error(), "step limit") {
 		t.Fatalf("limit: %v", e)
 	}
 }
@@ -292,7 +292,7 @@ func TestLinuxDesktop(t *testing.T) {
 		`{"action":"done","text":"typed"}`)
 	nano, _ := tierByName("nano")
 	o := pilotOptions{Task: "type a line", Tier: nano, MaxSteps: 8, Out: io.Discard, LogDir: t.TempDir(), Local: pilotEndpoint{URL: local.URL}, Settle: 300 * time.Millisecond}
-	res, e := runPilot(context.Background(), sysDesktop{}, Config{}, o)
+	res, e := runPilotLoop(context.Background(), sysDesktop{}, Config{}, o)
 	if e != nil || res != "done: typed" {
 		t.Fatalf("%q %v", res, e)
 	}
@@ -301,7 +301,7 @@ func TestLinuxDesktop(t *testing.T) {
 		t.Fatalf("the terminal received %q", b)
 	}
 	b, _ := os.ReadFile(filepath.Join(o.LogDir, "steps.jsonl"))
-	var first PilotStep
+	var first PilotLogStep
 	json.Unmarshal([]byte(strings.SplitN(string(b), "\n", 2)[0]), &first)
 	if first.Width != 1280 || first.Height != 800 || first.Error != "" {
 		t.Fatalf("screenshot step: %+v", first)
