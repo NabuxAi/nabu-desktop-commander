@@ -54,7 +54,8 @@ func cloudTools() []any {
 		if len(required) > 0 {
 			schema["required"] = required
 		}
-		tools = append(tools, map[string]any{"name": name, "description": description, "inputSchema": schema, "annotations": map[string]bool{"readOnlyHint": read, "destructiveHint": false, "openWorldHint": !read, "idempotentHint": read}})
+		schemes := []map[string]any{{"type": "oauth2", "scopes": []string{"openid", "profile"}}}
+		tools = append(tools, map[string]any{"name": name, "description": description, "inputSchema": schema, "securitySchemes": schemes, "_meta": map[string]any{"securitySchemes": schemes}, "annotations": map[string]bool{"readOnlyHint": read, "destructiveHint": false, "openWorldHint": !read, "idempotentHint": read}})
 	}
 	add("device_status", "List my linked computers, last contact, online status and enabled desktop actions.", map[string]any{}, nil, true)
 	add("recent_requests", "Show my recent desktop requests and their status.", map[string]any{}, nil, true)
@@ -113,17 +114,25 @@ func (g *Gateway) cloudMCP(w http.ResponseWriter, r *http.Request) {
 		fail(w, 403, "Unsupported origin")
 		return
 	}
-	owner := cloudOwner(r)
-	if owner == "" {
-		w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="https://link.nabuxai.com/.well-known/oauth-protected-resource/mcp", scope="openid profile"`)
-		fail(w, 401, "Connect your Nabu account")
-		return
-	}
 	var req rpcRequest
 	if !decode(w, r, &req) {
 		return
 	}
-	if len(req.ID) == 0 {
+	if req.JSONRPC != "2.0" {
+		fail(w, 400, "invalid JSON-RPC")
+		return
+	}
+	// Schema discovery is public. No account data or action is public.
+	owner := ""
+	if req.Method == "tools/call" {
+		owner = cloudOwner(r)
+		if owner == "" {
+			w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="https://link.nabuxai.com/.well-known/oauth-protected-resource/mcp", scope="openid profile"`)
+			fail(w, 401, "Connect your Nabu account")
+			return
+		}
+	}
+	if len(req.ID) == 0 || string(req.ID) == "null" {
 		w.WriteHeader(202)
 		return
 	}

@@ -37,3 +37,27 @@ func TestCloudDevices(t *testing.T) {
 		t.Fatal(res.Body.String())
 	}
 }
+
+func TestCloudPublicDiscovery(t *testing.T) {
+	old := sso
+	defer func() { sso = old }()
+	sso = newNabuSSO()
+	sso.secret = token()
+	g := &Gateway{}
+	h := g.routes()
+	for _, method := range []string{"initialize", "tools/list", "tools/call"} {
+		req := httptest.NewRequest("POST", "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"`+method+`","params":{"name":"device_status","arguments":{}}}`))
+		res := httptest.NewRecorder()
+		h.ServeHTTP(res, req)
+		if method == "tools/call" {
+			if res.Code != 401 {
+				t.Fatal(res.Code, res.Body.String())
+			}
+		} else if res.Code != 200 {
+			t.Fatal(res.Code, res.Body.String())
+		}
+		if method == "tools/list" && (!strings.Contains(res.Body.String(), "desktop_action") || !strings.Contains(res.Body.String(), "securitySchemes")) {
+			t.Fatal(res.Body.String())
+		}
+	}
+}
