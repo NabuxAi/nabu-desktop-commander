@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import Security
+import CryptoKit
 import AVFoundation
 import UniformTypeIdentifiers
 
@@ -56,6 +57,9 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
     @Published var busy=false
     @Published var enabled=false
     @Published var choosingFile=false
+    @Published var confirmingShare=false
+    @Published var shareDescription=""
+    private var shareURL:URL?
     private var fileJob:MobileJob?
     private let speech=AVSpeechSynthesizer()
     private var deadline=Date.distantPast
@@ -91,7 +95,7 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
         do{
             let linked=try await call("/v1/agent/link-status")
             guard let state=try JSONSerialization.jsonObject(with:linked) as? [String:Any],state["linked"] as? Bool == true else{throw MobileError.invalid}
-            let capabilities=["mobile:status","mobile:open_url","mobile:speak","mobile:file_info"]+(allowed.isEmpty ? []:["mobile:shortcut_run"])
+            let capabilities=["mobile:status","mobile:open_url","mobile:speak","mobile:file_info","mobile:file_share"]+(allowed.isEmpty ? []:["mobile:shortcut_run"])
             _=try await call("/v1/agent/heartbeat",["host":UIDevice.current.model,"os":"ios","arch":"arm64","desktop_actions":capabilities])
             let data=try await call("/v1/agent/poll")
             if data.isEmpty || ["null",""].contains(String(data:data,encoding:.utf8)?.trimmingCharacters(in:.whitespacesAndNewlines) ?? ""){status="Gateway reachable — no request";return}
@@ -104,7 +108,7 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
     func disconnect() {
         enabled=false;status="Disconnected"
         let job=pending ?? fileJob
-        pending=nil;fileJob=nil;choosingFile=false
+        pending=nil;fileJob=nil;choosingFile=false;confirmingShare=false;shareURL=nil
         speech.stopSpeaking(at:.immediate)
         Task {
             if let job {await report(job,false,"Denied locally")}
@@ -120,16 +124,43 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
     }
     func selectFile(_ result:Result<URL,Error>) async {
         guard let job=fileJob else{return}
-        fileJob=nil
-        guard enabled,Date()<deadline,case .success(let url)=result else{await report(job,false,"File selection cancelled or expired");return}
+        guard enabled,Date()<deadline,case .success(let url)=result else{fileJob=nil;await report(job,false,"File selection cancelled or expired");return}
         let scoped=url.startAccessingSecurityScopedResource()
         defer {if scoped {url.stopAccessingSecurityScopedResource()}}
         do {
             let info=try url.resourceValues(forKeys:[.nameKey,.fileSizeKey,.contentTypeKey])
-            let summary:[String:Any]=["name":String((info.name ?? "Selected document").prefix(200)),"size_bytes":info.fileSize ?? -1,"type":info.contentType?.identifier ?? "unknown"]
+            let cleanName=String((info.name ?? "Selected document").unicodeScalars.filter{!CharacterSet.controlCharacters.contains($0) && $0.value != 47 && $0.value != 92}.prefix(60))
+            let summary:[String:Any]=["name":cleanName.isEmpty ? "Document":cleanName,"size_bytes":info.fileSize ?? -1,"type":info.contentType?.identifier ?? "unknown"]
+            if let cmd=try? JSONDecoder().decode(MobileCommand.self,from:Data(job.path.utf8)),cmd.action=="file_share"{
+                guard (info.fileSize ?? 0)<=524288 else{fileJob=nil;await report(job,false,"File exceeds 512 KiB");return}
+                shareURL=url;shareDescription="\(cleanName) — \(info.fileSize ?? -1) bytes (if known). Temporary share for 10 minutes, downloadable by your linked account."
+                confirmingShare=true
+                return
+            }
+            fileJob=nil
             let data=try JSONSerialization.data(withJSONObject:summary)
             await report(job,true,String(decoding:data,as:UTF8.self))
-        }catch{await report(job,false,"File metadata unavailable")}
+        }catch{fileJob=nil;await report(job,false,"File metadata unavailable")}
+    }
+    func confirmShare(_ approve:Bool) async {
+        guard let job=fileJob else{return}
+        let url=shareURL
+        fileJob=nil;shareURL=nil;confirmingShare=false
+        guard approve,enabled,Date()<deadline,UIApplication.shared.applicationState == .active,let url else{await report(job,false,"File sharing denied or expired");return}
+        let scoped=url.startAccessingSecurityScopedResource()
+        defer {if scoped {url.stopAccessingSecurityScopedResource()}}
+        do{
+            let info=try url.resourceValues(forKeys:[.nameKey,.contentTypeKey,.isRegularFileKey])
+            guard info.isRegularFile==true else{throw MobileError.invalid}
+            let file=try FileHandle(forReadingFrom:url)
+            defer{try? file.close()}
+            let bytes=try file.read(upToCount:524289) ?? Data()
+            guard bytes.count<=524288 else{throw MobileError.invalid}
+            let name=String((info.name ?? "Document").unicodeScalars.filter{!CharacterSet.controlCharacters.contains($0) && $0.value != 47 && $0.value != 92}.prefix(60))
+            let summary:[String:Any]=["name":name.isEmpty ? "Document":name,"size_bytes":bytes.count,"type":info.contentType?.identifier ?? "unknown"]
+            let detail=String(decoding:try JSONSerialization.data(withJSONObject:summary),as:UTF8.self)
+            await report(job,true,detail,bytes:bytes)
+        }catch{await report(job,false,"Unable to share selected file")}
     }
     func review(_ approve:Bool) async {
         guard let job=pending else{return};pending=nil
@@ -143,7 +174,7 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
                 guard !target.isEmpty,target.utf8.count<=1024 else{throw MobileError.invalid}
                 speech.speak(AVSpeechUtterance(string:target))
                 await report(job,true,"Speech queued on device; playback completion not verified")
-            case "file_info":
+            case "file_info","file_share":
                 fileJob=job;choosingFile=true
             case "status":
                 await report(job,true,"iOS "+UIDevice.current.systemVersion)
@@ -161,8 +192,12 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
             }
         }catch{await report(job,false,"Unsupported or denied action")}
     }
-    private func report(_ job:MobileJob,_ ok:Bool,_ detail:String)async {
-        do{_=try await call("/v1/agent/result/"+job.id,["exit_code":ok ? 0:1,"stdout":ok ? detail:"","error":ok ? "":detail]);status=detail}
+    private func report(_ job:MobileJob,_ ok:Bool,_ detail:String,bytes:Data?=nil)async {
+        do{
+            var result:[String:Any]=["exit_code":ok ? 0:1,"stdout":ok ? detail:"","error":ok ? "":detail]
+            if let bytes,ok {result["data_base64"]=bytes.base64EncodedString();result["sha256"]=SHA256.hash(data:bytes).map{String(format:"%02x",$0)}.joined()}
+            _=try await call("/v1/agent/result/"+job.id,result);status=detail
+        }
         catch{status="Result delivery unavailable; do not repeat automatically"}
     }
 }
@@ -194,6 +229,7 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
                     }
                 }.navigationTitle("Nabu Commander")
                 .fileImporter(isPresented:$model.choosingFile,allowedContentTypes:[.item]) { result in Task {await model.selectFile(result)} }
+                .alert("Share selected file?",isPresented:$model.confirmingShare){Button("Cancel",role:.cancel){Task{await model.confirmShare(false)}};Button("Share"){Task{await model.confirmShare(true)}}} message:{Text(model.shareDescription)}
                 .task { while !Task.isCancelled { if scenePhase == .active {await model.expireApproval();await model.poll()};try? await Task.sleep(nanoseconds:2_000_000_000) } }
                 .onChange(of:scenePhase) { phase in if phase == .background {model.backgrounded()} }
             }
