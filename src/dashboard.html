@@ -547,7 +547,7 @@ function updateDesktopForm(){
 }
 function updateDesktopStatus(job){
   if(job.operation==='android_action'&&job.status==='completed'){$('desktopStatus').textContent=job.result?.stdout||'Android result received';return;}
-  if(job.operation==='android_tasker'&&job.status==='completed'){$('desktopStatus').textContent='Handed off to Tasker; completion not verified';return;}
+  if(job.operation==='android_tasker'&&job.status==='completed'){$('desktopStatus').textContent=job.result?.stdout||'Handed off to Tasker; completion not verified';return;}
   const labels={queued:'در صف',running:'در حال اجرا',completed:'درخواست باز کردن به دسکتاپ ارسال شد',failed:'خطا در اجرا',cancelled:'لغو شد',canceled:'لغو شد'};
   $('desktopStatus').textContent=(labels[job.status]||job.status)+(job.result?.error?' · '+job.result.error:'');
 }
@@ -567,7 +567,7 @@ async function sendDesktopInstruction(event){
       if(!app)throw Error('نام یکی از برنامه‌های فعال دستگاه را وارد کن.');
       action.path=app;
     }
-    const job=await api('/v1/jobs','POST',{device_id:id,timeout_seconds:['android_tasker','android_action'].includes(action.operation)?60:20,...action});
+    const job=await api('/v1/jobs','POST',{device_id:id,timeout_seconds:['android_tasker','android_action'].includes(action.operation)?120:20,...action});
     desktopJobID=selected=job.id;
     updateDesktopStatus(job);
     await refresh();
