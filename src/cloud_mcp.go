@@ -7,6 +7,7 @@ import (
  "net/url"
  "os"
  "sort"
+ "slices"
  "strings"
  "time"
 )
@@ -20,6 +21,7 @@ const cloudMetadata = "https://link.nabuxai.com/.well-known/oauth-protected-reso
 type cloudGrant struct {
  Devices []string `json:"devices"`
  AllowMute bool `json:"allow_mute"`
+ AllowAndroid bool `json:"allow_android"`
 }
 type cloudClaims struct {
  Active bool `json:"active"`
@@ -86,6 +88,8 @@ func cloudTools(control bool) []map[string]any {
  cloudTool("request_result","Read the status of your cloud request",map[string]any{"request_id":map[string]string{"type":"string"}},[]string{"request_id"},true),
  }
  if control {tools=append(tools,cloudTool("desktop_action","Mute sound on an authorized online macOS computer; requires local execution permission",map[string]any{"device_id":map[string]string{"type":"string"},"action":map[string]any{"type":"string","enum":[]string{"mute"}}},[]string{"device_id","action"},false))}
+ if control {tools=append(tools,cloudTool("android_tasker_run","Request a locally approved Tasker profile on your Android device; requires confirmation on the phone",map[string]any{"device_id":map[string]string{"type":"string"},"task":map[string]string{"type":"string"}},[]string{"device_id","task"},false))}
+ if control {tools=append(tools,cloudTool("android_action","Request an approved Android battery or media-volume action, with local confirmation",map[string]any{"device_id":map[string]string{"type":"string"},"action":map[string]any{"type":"string","enum":[]string{"battery_status","media_volume_up","media_volume_down","media_mute","media_unmute"}}},[]string{"device_id","action"},false))}
  return tools
 }
 func cloudText(v any) map[string]any { b,_:=json.Marshal(v);return map[string]any{"content":[]map[string]string{{"type":"text","text":string(b)}}} }
@@ -93,10 +97,10 @@ func cloudError(msg string) map[string]any {r:=cloudText(map[string]string{"erro
 func cloudOnline(d *Device) bool {return !d.LastSeen.IsZero() && time.Since(d.LastSeen)<45*time.Second}
 func cloudJobStatus(j *Job) map[string]any {
  status:=j.Status
- if status=="queued" && time.Since(j.Created)>=time.Hour { status="expired" }
+ if status=="queued" && (time.Since(j.Created)>=time.Hour || (isAndroidOperation(j.Operation) && time.Since(j.Created)>=2*time.Minute)) { status="expired" }
  if status=="running" && time.Since(j.Started)>time.Duration(j.Timeout+60)*time.Second { status="unknown" }
  out:=map[string]any{"request_id":j.ID,"device_id":j.DeviceID,"status":status,"created":j.Created}
- if j.Result!=nil {out["exit_code"]=j.Result.ExitCode;out["mute_verified"]=status=="completed" && strings.TrimSpace(j.Result.Stdout)=="true"}
+ if j.Result!=nil {out["exit_code"]=j.Result.ExitCode;if j.Operation=="android_tasker" {out["tasker_handoff"]=status=="completed";out["task_completion_verified"]=false} else if j.Operation=="android_action" {out["result"]=j.Result.Stdout;out["action_verified"]=status=="completed"} else {out["mute_verified"]=status=="completed" && strings.TrimSpace(j.Result.Stdout)=="true"}}
  return out
 }
 func (g *Gateway) cloudCall(c cloudClaims, grant cloudGrant, name string, args json.RawMessage) map[string]any {
@@ -112,6 +116,7 @@ func (g *Gateway) cloudCall(c cloudClaims, grant cloudGrant, name string, args j
   for _,d:=range g.state.Devices {
    if !grant.permits(d.ID) {continue}
    actions:=[]string{}
+   if grant.AllowAndroid && hasCloudScope(c.Scope,"commander:control") && d.Owner==c.Subject && d.OS=="android" && cloudOnline(d)  {for _,op:=range []string{"android_tasker","android_action"}{if slices.Contains(d.DesktopActions,op){actions=append(actions,op)}}; out=append(out,map[string]any{"id":d.ID,"name":d.Name,"os":d.OS,"online":true,"available_actions":actions,"approved_tasks":d.DesktopApps});continue}
    if control && d.OS=="darwin" && d.ExecEnabled && cloudOnline(d) {actions=append(actions,"mute")}
    out=append(out,map[string]any{"id":d.ID,"name":d.Name,"os":d.OS,"online":cloudOnline(d),"available_actions":actions})
   }
@@ -127,6 +132,14 @@ func (g *Gateway) cloudCall(c cloudClaims, grant cloudGrant, name string, args j
   j:=g.state.Jobs[a["request_id"]]
   if len(a)!=1 || j==nil || j.CloudSubject!=c.Subject || !grant.permits(j.DeviceID) || g.state.Devices[j.DeviceID]==nil {return cloudError("request not found")}
   return cloudText(cloudJobStatus(j))
+ case "android_tasker_run":
+  d:=g.state.Devices[a["device_id"]]
+  if !grant.AllowAndroid || !hasCloudScope(c.Scope,"commander:control") || len(a)!=2 || d==nil || d.Owner!=c.Subject || !grant.permits(d.ID) || d.OS!="android" || !cloudOnline(d) || !slices.Contains(d.DesktopActions,"android_tasker") || !validAndroidTask(a["task"]) || !slices.Contains(d.DesktopApps,a["task"]) {return cloudError("Android task unavailable or unauthorized")}
+  return g.queueAndroidCloud(c,d,"android_tasker",a["task"])
+ case "android_action":
+  d:=g.state.Devices[a["device_id"]]
+  if !grant.AllowAndroid || !hasCloudScope(c.Scope,"commander:control") || len(a)!=2 || d==nil || d.Owner!=c.Subject || !grant.permits(d.ID) || d.OS!="android" || !cloudOnline(d) || !slices.Contains(d.DesktopActions,"android_action") || !validAndroidAction(a["action"]) || !slices.Contains(d.DesktopApps,a["action"]) {return cloudError("Android action unavailable or unauthorized")}
+  return g.queueAndroidCloud(c,d,"android_action",a["action"])
  case "desktop_action":
   d:=g.state.Devices[a["device_id"]]
   if !control || len(a)!=2 || a["action"]!="mute" || d==nil || !grant.permits(a["device_id"]) || d.OS!="darwin" || !d.ExecEnabled || !cloudOnline(d) {return cloudError("action unavailable or unauthorized")}
