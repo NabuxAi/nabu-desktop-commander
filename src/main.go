@@ -83,6 +83,7 @@ type State struct {
 	MonthlyUsage map[string]monthlyUsage `json:"monthly_usage,omitempty"`
 }
 type Gateway struct {
+	mobileAttachments map[string]mobileAttachment
 	links  map[string]linkRequest
 	mu     sync.Mutex
 	state  State
@@ -101,6 +102,8 @@ type Config struct {
 	WorkspaceRoot          string            `json:"workspace_root,omitempty"`
 	FileRoot               string            `json:"file_root,omitempty"`
 	AllowFileWrite         bool              `json:"allow_file_write"`
+	AllowRemoteInput bool `json:"allow_remote_input"`
+	AllowRemoteAudio bool `json:"allow_remote_audio"`
 	AllowDesktopNavigation bool              `json:"allow_desktop_navigation"`
 	DesktopApps            map[string]string `json:"desktop_apps,omitempty"`
 	AllowDesktop           bool              `json:"allow_desktop_control"`
@@ -233,7 +236,9 @@ func (g *Gateway) routes() http.Handler {
 	m.HandleFunc("POST /v1/workspace/pair", workspaceOnly(g.claimDevice))
 	m.HandleFunc("GET /v1/workspace/jobs", workspaceOnly(g.jobs))
 	m.HandleFunc("POST /v1/workspace/jobs", workspaceOnly(g.submit))
+	m.HandleFunc("POST /v1/workspace/device-command", workspaceOnly(g.workspaceDeviceCommand))
 	m.HandleFunc("GET /v1/workspace/jobs/{id}", workspaceOnly(g.job))
+	m.HandleFunc("GET /v1/workspace/jobs/{id}/attachment", workspaceOnly(g.workspaceMobileAttachment))
 	m.HandleFunc("POST /v1/workspace/jobs/{id}/cancel", workspaceOnly(g.cancelJob))
 	m.HandleFunc("POST /v1/devices/{id}/pairing", g.adminOnly(g.pairingCode))
 	m.HandleFunc("GET /v1/jobs", g.adminOnly(g.jobs))
@@ -252,6 +257,7 @@ func (g *Gateway) routes() http.Handler {
 	m.HandleFunc("GET /v1/jobs/{id}", g.adminOnly(g.job))
 	m.HandleFunc("POST /v1/agent/heartbeat", g.heartbeat)
 	m.HandleFunc("POST /v1/agent/poll", g.poll)
+	m.HandleFunc("POST /v1/agent/disconnect", g.mobileDisconnect)
 	m.HandleFunc("POST /v1/agent/result/{id}", g.result)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -542,11 +548,16 @@ func (g *Gateway) poll(w http.ResponseWriter, r *http.Request) {
 			fail(w, 401, "unauthorized")
 			return
 		}
+		if (d.OS == "android" || d.OS == "ios") && (d.LastSeen.IsZero() || len(d.DesktopActions)==0) {
+			g.mu.Unlock()
+			write(w, 200, nil)
+			return
+		}
 		d.LastSeen = time.Now().UTC()
 		var selected *Job
 		for _, j := range g.state.Jobs {
 			if j.DeviceID == d.ID && j.Status == "queued" && time.Since(j.Created) < time.Hour &&
-				(j.Operation != "pilot" || time.Since(j.Created) < 2*time.Minute) &&
+				(j.Operation != "pilot" || time.Since(j.Created) < 2*time.Minute) && mobileDispatchAllowed(d,j) && desktopControlDispatchAllowed(d,j) &&
 				(!isDesktopOperation(j.Operation) || slices.Contains(d.DesktopActions, j.Operation)) &&
 				(selected == nil || j.Created.Before(selected.Created)) {
 				selected = j
@@ -603,6 +614,8 @@ func (g *Gateway) result(w http.ResponseWriter, r *http.Request) {
 		fail(w, 409, "not dispatched")
 		return
 	}
+	attachment, err := g.prepareMobileAttachment(j, &in)
+	if err != nil { fail(w,400,err.Error());return }
 	old := *j
 	j.Result = &in
 	j.Data = ""
@@ -615,6 +628,7 @@ func (g *Gateway) result(w http.ResponseWriter, r *http.Request) {
 		*j = old
 		return
 	}
+	if attachment!=nil {if g.mobileAttachments==nil{g.mobileAttachments=map[string]mobileAttachment{}};g.mobileAttachments[j.ID]=*attachment; id:=j.ID; expires:=attachment.expires;time.AfterFunc(mobileShareTTL,func(){g.mu.Lock();defer g.mu.Unlock();if a,ok:=g.mobileAttachments[id];ok&&a.expires.Equal(expires){delete(g.mobileAttachments,id)}})}
 	log.Printf("finished job %s status %s", j.ID, j.Status)
 	write(w, 200, map[string]string{"status": "recorded"})
 }
@@ -727,6 +741,7 @@ func (l *limited) Write(p []byte) (int, error) {
 }
 func execute(ctx context.Context, j *Job, cfg Config) Result {
 	if j.Operation == "pilot" { return pilotExecute(ctx,j,cfg) }
+	if j.Operation == "desktop_control" { return executeDesktopControl(ctx,j,cfg) }
 	if isDesktopOperation(j.Operation) {
 		return desktopJob(ctx, j, cfg)
 	}
@@ -823,6 +838,7 @@ func agent(args []string) error {
 	host, _ := os.Hostname()
 	hb := Heartbeat{Host: host, OS: runtime.GOOS, Arch: runtime.GOARCH, ExecEnabled: cfg.AllowExec, FileEnabled: cfg.FileRoot != ""}
 	hb.DesktopActions, hb.DesktopApps = desktopCapabilities(cfg)
+	hb.DesktopActions = append(hb.DesktopActions, controlCapabilities(cfg)...)
 	hb.PilotInputEnabled, hb.PilotEnabled = pilotInputConfigured(cfg), cfg.AllowPilot && runtime.GOOS == "darwin"
 	log.Printf("agent %s; server %s; remote execution enabled=%v", cfg.DeviceID, cfg.Server, cfg.AllowExec)
 	go func() {

@@ -11,5 +11,7 @@
   "allow_file_write": false,
   "allow_desktop_navigation": false,
   "desktop_apps": {},
-  "allow_desktop_control": false
+  "allow_desktop_control": false,
+  "allow_remote_input": false,
+  "allow_remote_audio": false
 }
