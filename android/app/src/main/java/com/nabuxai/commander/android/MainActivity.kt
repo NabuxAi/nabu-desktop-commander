@@ -90,6 +90,9 @@ class MainActivity : Activity() {
     private lateinit var installUpdate:Button
     private var captureProfile:String?=null
     private var savingPreview:ScreenSnapshotService.Preview?=null
+    private data class Incoming(val profile:String,val service:ConnectionService,val client:AndroidInbox,val item:AndroidInbox.Item)
+    private var incoming:Incoming?=null
+    private var inboxBusy=false
     @Volatile private var epoch = 0
     @Volatile private var active = false
     @Volatile private var resumed = false
@@ -132,6 +135,7 @@ class MainActivity : Activity() {
         shareDocument=button("Review and share selected file"){shareSelectedDocument()}
         shareDocument.isEnabled=false
         button("Clear selected file"){clearDocument()}
+        button("Check incoming files"){checkInbox()}
         label("Screen snapshot · local review before sharing")
         button("Capture with Android consent"){requestSnapshot()}
         button("Preview or save snapshot"){previewSnapshot()}
@@ -230,6 +234,7 @@ class MainActivity : Activity() {
         }.also{it.start()}
     }
     private fun stopSession(){
+        incoming=null
         ++epoch;active=false
         approval?.dismiss();approval=null;shown=null
         connection?.disconnect()
@@ -256,6 +261,51 @@ class MainActivity : Activity() {
         controls(true);status.text="Connecting…"
         try{startForegroundService(Intent(this,ConnectionService::class.java).setAction(ConnectionService.START).putExtra("profile",profileId))}
         catch(_:Exception){ConnectionService.starting=false;controls(false);status.text="Cannot start foreground connection"}
+    }
+    private fun inboxAllowed():Boolean=resumed&&!(getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
+    private fun checkInbox(){
+        if(inboxBusy||incoming!=null)return
+        val service=ConnectionService.current?:run{status.text="Connect this phone first";return}
+        if(!inboxAllowed()||service.profile!=profileId||!fileEnabled.isChecked){status.text="Enable selected-file requests and connect";return}
+        val (id,key)=credentials()
+        val client=AndroidInbox(id,key);val selected=profileId
+        inboxBusy=true
+        Thread{
+            try{
+                val item=client.peek()
+                runOnUiThread{
+                    inboxBusy=false
+                    if(isFinishing||isDestroyed||!inboxAllowed()||profileId!=selected||ConnectionService.current!==service)return@runOnUiThread
+                    if(item==null){status.text="No incoming file";return@runOnUiThread}
+                    AlertDialog.Builder(this).setTitle("Receive selected file?")
+                        .setMessage(item.name+" · "+item.size+" bytes. Choose a destination yourself. File contents will not be opened or executed.")
+                        .setPositiveButton("Choose save location"){_,_->
+                            if(!inboxAllowed()||profileId!=selected||ConnectionService.current!==service)return@setPositiveButton
+                            incoming=Incoming(selected,service,client,item)
+                            try{startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE,item.name),47)}
+                            catch(_:Exception){incoming=null;status.text="Unable to open save picker"}
+                        }.setNegativeButton("Cancel",null).show()
+                }
+            }catch(_:Exception){runOnUiThread{inboxBusy=false;status.text="Unable to check inbox"}}
+        }.start()
+    }
+    private fun saveInbox(data:Intent?,resultCode:Int){
+        val transfer=incoming;incoming=null
+        val uri=data?.data
+        if(transfer==null||resultCode!=RESULT_OK||uri==null||uri.scheme!="content"||transfer.profile!=profileId||ConnectionService.current!==transfer.service||(getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked)return
+        inboxBusy=true
+        Thread{
+            var saved=false
+            try{
+                val bytes=transfer.client.fetch(transfer.item)
+                check(ConnectionService.current===transfer.service&&!(getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked)
+                contentResolver.openOutputStream(uri,"w")?.use{it.write(bytes)}?:error("Unable to open destination")
+                saved=true
+                val removed=transfer.client.acknowledge(transfer.item)
+                runOnUiThread{status.text=if(removed)"File saved; inbox cleared" else "File saved; inbox acknowledgement unavailable"}
+            }catch(_:Exception){runOnUiThread{status.text=if(saved)"File saved; inbox acknowledgement unavailable" else "File not saved"}}
+            finally{runOnUiThread{inboxBusy=false}}
+        }.start()
     }
     private fun requestSnapshot(){
         if(ScreenSnapshotService.running){status.text="Screen capture already running";return}
@@ -321,6 +371,7 @@ class MainActivity : Activity() {
     @Deprecated("Legacy activity result API retained for minimal native preview")
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
         super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode==47){saveInbox(data,resultCode);return}
         if(requestCode==45){
             val chosen=captureProfile;captureProfile=null
             if(resultCode==RESULT_OK&&data!=null&&chosen==profileId&&!ScreenSnapshotService.running){
