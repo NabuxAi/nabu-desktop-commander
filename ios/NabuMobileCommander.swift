@@ -1,6 +1,8 @@
 import SwiftUI
 import UIKit
 import Security
+import AVFoundation
+import UniformTypeIdentifiers
 
 struct MobileJob: Decodable, Identifiable {
     let id: String
@@ -53,6 +55,9 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
     @Published var pending:MobileJob?
     @Published var busy=false
     @Published var enabled=false
+    @Published var choosingFile=false
+    private var fileJob:MobileJob?
+    private let speech=AVSpeechSynthesizer()
     private var deadline=Date.distantPast
     private var credentials=MobileCredentials.load()
     private let root="https://link.nabuxai.com"
@@ -81,22 +86,51 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
         }catch{status="Link unavailable"}
     }
     func poll() async {
-        guard !busy,enabled,pending==nil,UIApplication.shared.applicationState == .active else{return}
+        guard !busy,enabled,pending==nil,fileJob==nil,UIApplication.shared.applicationState == .active else{return}
         busy=true;defer{busy=false}
         do{
             let linked=try await call("/v1/agent/link-status")
             guard let state=try JSONSerialization.jsonObject(with:linked) as? [String:Any],state["linked"] as? Bool == true else{throw MobileError.invalid}
-            let capabilities=["mobile:status","mobile:open_url"]+(allowed.isEmpty ? []:["mobile:shortcut_run"])
+            let capabilities=["mobile:status","mobile:open_url","mobile:speak","mobile:file_info"]+(allowed.isEmpty ? []:["mobile:shortcut_run"])
             _=try await call("/v1/agent/heartbeat",["host":UIDevice.current.model,"os":"ios","arch":"arm64","desktop_actions":capabilities])
             let data=try await call("/v1/agent/poll")
-            if String(data:data,encoding:.utf8)?.trimmingCharacters(in:.whitespacesAndNewlines)=="null"{status="Gateway reachable — no request";return}
+            if data.isEmpty || ["null",""].contains(String(data:data,encoding:.utf8)?.trimmingCharacters(in:.whitespacesAndNewlines) ?? ""){status="Gateway reachable — no request";return}
             let job=try JSONDecoder().decode(MobileJob.self,from:data)
             guard job.device_id==credentials?.id,job.operation=="mobile_action" else{throw MobileError.invalid}
             guard enabled,UIApplication.shared.applicationState == .active else{await report(job,false,"Session no longer active");return}
             pending=job;deadline=Date().addingTimeInterval(30);status="Review request"
         }catch{status="Not connected or request unavailable"}
     }
-    func disconnect() {enabled=false;status="Disconnected";if let job=pending{pending=nil;Task{await report(job,false,"Denied locally")}}}
+    func disconnect() {
+        enabled=false;status="Disconnected"
+        let job=pending ?? fileJob
+        pending=nil;fileJob=nil;choosingFile=false
+        speech.stopSpeaking(at:.immediate)
+        Task {
+            if let job {await report(job,false,"Denied locally")}
+            _=try? await call("/v1/agent/disconnect")
+            if !enabled {status="Disconnected"}
+        }
+    }
+    func backgrounded() {
+        Task { _=try? await call("/v1/agent/disconnect") }
+    }
+    func expireApproval() async {
+        if Date()>=deadline,let job=pending {pending=nil;await report(job,false,"Approval expired")}
+    }
+    func selectFile(_ result:Result<URL,Error>) async {
+        guard let job=fileJob else{return}
+        fileJob=nil
+        guard enabled,Date()<deadline,case .success(let url)=result else{await report(job,false,"File selection cancelled or expired");return}
+        let scoped=url.startAccessingSecurityScopedResource()
+        defer {if scoped {url.stopAccessingSecurityScopedResource()}}
+        do {
+            let info=try url.resourceValues(forKeys:[.nameKey,.fileSizeKey,.contentTypeKey])
+            let summary:[String:Any]=["name":String((info.name ?? "Selected document").prefix(200)),"size_bytes":info.fileSize ?? -1,"type":info.contentType?.identifier ?? "unknown"]
+            let data=try JSONSerialization.data(withJSONObject:summary)
+            await report(job,true,String(decoding:data,as:UTF8.self))
+        }catch{await report(job,false,"File metadata unavailable")}
+    }
     func review(_ approve:Bool) async {
         guard let job=pending else{return};pending=nil
         guard approve,enabled,Date()<deadline,UIApplication.shared.applicationState == .active else{await report(job,false,"Denied or expired locally");return}
@@ -105,6 +139,12 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
             guard cmd.device_id==credentials?.id else{throw MobileError.invalid}
             let target=cmd.target ?? ""
             switch cmd.action {
+            case "speak":
+                guard !target.isEmpty,target.utf8.count<=1024 else{throw MobileError.invalid}
+                speech.speak(AVSpeechUtterance(string:target))
+                await report(job,true,"Speech queued on device; playback completion not verified")
+            case "file_info":
+                fileJob=job;choosingFile=true
             case "status":
                 await report(job,true,"iOS "+UIDevice.current.systemVersion)
             case "open_url":
@@ -128,6 +168,7 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
 }
 @main struct NabuMobileCommanderApp: App {
     @StateObject private var model=MobileModel()
+    @Environment(\.scenePhase) private var scenePhase
     var body:some Scene {
         WindowGroup {
             NavigationStack {
@@ -135,7 +176,7 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
                     Section("Connection"){
                         Text(model.status)
                         Button("Link via NabuAuth"){Task{await model.link()}}.disabled(model.busy)
-                        Toggle("Allow foreground requests",isOn:$model.enabled)
+                        Toggle("Allow foreground requests",isOn:Binding(get:{model.enabled},set:{value in if value {model.enabled=true} else {model.disconnect()} }))
                         Button("Check requests"){Task{await model.poll()}}.disabled(!model.enabled||model.busy||model.pending != nil)
                         Button("Disconnect",role:.destructive){model.disconnect()}
                     }
@@ -152,6 +193,9 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
                         }
                     }
                 }.navigationTitle("Nabu Commander")
+                .fileImporter(isPresented:$model.choosingFile,allowedContentTypes:[.item]) { result in Task {await model.selectFile(result)} }
+                .task { while !Task.isCancelled { if scenePhase == .active {await model.expireApproval();await model.poll()};try? await Task.sleep(nanoseconds:2_000_000_000) } }
+                .onChange(of:scenePhase) { phase in if phase == .background {model.backgrounded()} }
             }
         }
     }
