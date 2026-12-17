@@ -172,7 +172,7 @@ struct CommanderProfile: Codable, Identifiable {
                   let state = try JSONSerialization.jsonObject(with: body) as? [String: Bool] else {
                 deviceStatus = "Not connected"; return
             }
-            deviceOnline = state["linked"] == true && state["online"] == true
+            deviceOnline = state["linked"] == true && state["online"] == true && (connector?.isRunning == true || (profile == "default" && FileManager.default.fileExists(atPath:legacyService.path)))
             deviceStatus = deviceOnline ? "Connected" : state["linked"] == true ? "Linked · offline" : "Not linked"
         } catch {
             guard generation == healthGeneration else { return }
@@ -326,7 +326,7 @@ struct MainView: View {
             Text("Cloud gateway • link.nabuxai.com").foregroundStyle(.secondary)
             HStack {
                 Button("Check connection") { Task { await model.checkGateway() } }
-                Button("Open command center") { model.openDashboard() }.buttonStyle(.borderedProminent)
+                Button("Connect / open command center") { model.openDashboard() }.buttonStyle(.borderedProminent).disabled(model.profileBusy)
             }
             Divider()
             Text("Local account profiles").font(.title2.bold())
