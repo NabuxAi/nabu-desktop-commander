@@ -134,6 +134,7 @@ func (g *Gateway) cloudCall(c cloudClaims, grant cloudGrant, name string, args j
  case "request_result":
   j:=g.state.Jobs[a["request_id"]]
   if len(a)!=1 || j==nil || j.CloudSubject!=c.Subject || !grant.permits(j.DeviceID) || g.state.Devices[j.DeviceID]==nil {return cloudError("request not found")}
+  if j.Operation==browserOperation&&(!grant.AllowBrowser||!hasCloudScope(c.Scope,"commander:control")||g.state.Devices[j.DeviceID].Owner!=c.Subject){return cloudError("browser request not found")}
   out:=cloudJobStatus(j);g.mobileAttachmentLink(j,out);return cloudText(out)
  case "desktop_action":
   d:=g.state.Devices[a["device_id"]]

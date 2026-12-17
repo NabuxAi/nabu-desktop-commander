@@ -13,6 +13,7 @@ import (
  "image/jpeg"
  "io"
  "net/url"
+ "net"
  "os"
  "os/exec"
  "path/filepath"
@@ -25,7 +26,36 @@ import (
 )
 
 const browserOperation = "browser_action"
-var browserActions = []string{"tabs","new_tab","navigate","close_tab","snapshot","click","fill","screenshot","console","network","performance","qa","stop"}
+var browserActions = []string{"tabs","new_tab","navigate","close_tab","snapshot","click","fill","screenshot","console","network","performance","qa","lighthouse","webmcp","stop"}
+var browserHostPattern=regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+package main
+
+import (
+ "bufio"
+ "bytes"
+ "context"
+ "crypto/sha256"
+ "encoding/base64"
+ "encoding/hex"
+ "encoding/json"
+ "errors"
+ "fmt"
+ "image/jpeg"
+ "io"
+ "net/url"
+ "os"
+ "os/exec"
+ "path/filepath"
+ "regexp"
+ "runtime"
+ "slices"
+ "strings"
+ "sync"
+ "time"
+)
+
+const browserOperation = "browser_action"
+var browserActions = []string{"tabs","new_tab","navigate","close_tab","snapshot","click","fill","screenshot","console","network","performance","qa","lighthouse","webmcp","stop"}
+)
 var browserUID=regexp.MustCompile("^[A-Za-z0-9_:-]{1,128}$")
 
 type BrowserCommand struct {
@@ -59,13 +89,26 @@ func browserURL(raw string)(*url.URL,error){
  u,e:=url.Parse(raw);if e!=nil||u.Hostname()==""||u.User!=nil||(u.Scheme!="https"&&u.Scheme!="http"){return nil,errors.New("HTTP(S) URL without credentials required")}
  return u,nil
 }
+// Only exact DNS host names; no wildcards, IP literals or local names.
+func browserPatterns(hosts []string)([]string,error){
+ if len(hosts)==0||len(hosts)>64{return nil,errors.New("configure 1–64 browser hosts")}
+ var patterns []string
+ for _,h:=range hosts{
+  h=strings.ToLower(strings.TrimSpace(h))
+  if len(h)>253||!browserHostPattern.MatchString(h)||net.ParseIP(h)!=nil||strings.HasSuffix(h,".local")||strings.HasSuffix(h,".localhost")||strings.HasSuffix(h,".internal")||strings.HasSuffix(h,".test"){return nil,errors.New("invalid public browser host")}
+  patterns=append(patterns,"https://"+h+"/*","http://"+h+"/*")
+ }
+ return patterns,nil
+}
 func browserHostAllowed(cfg Config,raw string)bool{
- u,e:=browserURL(raw);if e!=nil{return false}
+ u,e:=browserURL(raw);if e!=nil||u.Port()!=""&&(u.Scheme=="https"&&u.Port()!="443"||u.Scheme=="http"&&u.Port()!="80"){return false}
+ if _,e:=browserPatterns(cfg.BrowserAllowedHosts);e!=nil{return false}
  for _,host:=range cfg.BrowserAllowedHosts{if strings.EqualFold(u.Hostname(),strings.TrimSpace(host)){return true}}
  return false
 }
 func browserCapabilities(cfg Config)[]string{
  if !cfg.AllowBrowser||!slices.Contains([]string{"linux","darwin","windows"},runtime.GOOS)||!filepath.IsAbs(cfg.BrowserEntry)||len(cfg.BrowserAllowedHosts)==0{return nil}
+ if _,e:=browserPatterns(cfg.BrowserAllowedHosts);e!=nil{return nil}
  if st,e:=os.Stat(cfg.BrowserEntry);e!=nil||!st.Mode().IsRegular(){return nil}
  if _,e:=exec.LookPath("node");e!=nil{return nil}
  if runtime.GOOS=="linux"{if os.Getenv("DISPLAY")==""{return nil};if _,e:=exec.LookPath("zenity");e!=nil{return nil}}
@@ -118,14 +161,24 @@ func (g *Gateway) publicBrowserCall(owner string,raw json.RawMessage)(any,bool){
 type browserRPC struct{ cmd *exec.Cmd; in io.WriteCloser; replies chan []byte; done chan struct{}; closeOnce sync.Once; dir string; id int; key string }
 var browserMu sync.Mutex
 var browserSession *browserRPC
+var browserIdle *time.Timer
+var browserGeneration uint64
+const browserIdleTTL=5*time.Minute
+func touchBrowser(){
+ browserGeneration++;gen:=browserGeneration;if browserIdle!=nil{browserIdle.Stop()}
+ browserIdle=time.AfterFunc(browserIdleTTL,func(){browserMu.Lock();defer browserMu.Unlock();if gen==browserGeneration&&browserSession!=nil{browserSession.close();browserSession=nil}})
+}
 func (s *browserRPC) close(){
  s.closeOnce.Do(func(){close(s.done);_ = s.in.Close();if s.cmd.Process!=nil{_ = s.cmd.Process.Kill()};_ = s.cmd.Wait();_ = os.RemoveAll(s.dir)})
 }
-func closeBrowser(){browserMu.Lock();defer browserMu.Unlock();if browserSession!=nil{browserSession.close();browserSession=nil}}
+func closeBrowser(){browserMu.Lock();defer browserMu.Unlock();browserGeneration++;if browserIdle!=nil{browserIdle.Stop()};if browserSession!=nil{browserSession.close();browserSession=nil}}
 func startBrowser(ctx context.Context,cfg Config)(*browserRPC,error){
  dir,e:=os.MkdirTemp("","nabu-browser-");if e!=nil{return nil,e}
  cleanup:=true;defer func(){if cleanup{_ = os.RemoveAll(dir)}}()
- config:=filepath.Join(dir,"config.json");if e=os.WriteFile(config,[]byte("{}"),0600);e!=nil{return nil,e}
+ patterns,e:=browserPatterns(cfg.BrowserAllowedHosts);if e!=nil{return nil,e}
+ config:=filepath.Join(dir,"config.json")
+ settings,_:=json.Marshal(map[string]any{"allowedUrlPattern":patterns,"categoryExperimentalWebmcp":true,"chromeArg":[]string{"--enable-features=WebMCP","--disable-quic","--force-webrtc-ip-handling-policy=disable_non_proxied_udp"}})
+ if e=os.WriteFile(config,settings,0600);e!=nil{return nil,e}
  node,e:=exec.LookPath("node");if e!=nil{return nil,e}
  // No remote command, script, endpoint, path or browser profile is accepted.
  cmd:=exec.Command(node,cfg.BrowserEntry,"--config="+config,"--headless","--isolated","--no-usage-statistics","--no-performance-crux","--page-id-routing","--workspace="+dir)
@@ -175,6 +228,8 @@ func browserToolArgs(p BrowserCommand)(string,map[string]any){
  case "screenshot":a["format"]="jpeg";a["quality"]=60;return "take_screenshot",a
  case "console":a["pageSize"]=30;return "list_console_messages",a
  case "network":a["pageSize"]=30;return "list_network_requests",a
+ case "webmcp":return "list_webmcp_tools",a
+ case "lighthouse":a["mode"]="snapshot";return "lighthouse_audit",a
  case "performance":a["reload"]=true;a["autoStop"]=true;return "performance_start_trace",a
  };return "",a
 }
@@ -198,10 +253,11 @@ func executeBrowser(ctx context.Context,j *Job,cfg Config)Result{
  raw,_:=json.Marshal(p);approval,cancel:=context.WithTimeout(ctx,30*time.Second);e:=approveLocalMessage(approval,"Nabu Browser Commander — isolated Chrome request:\n"+string(raw));cancel();if e!=nil{return deny("local approval denied or unavailable")}
  ctx,cancel=context.WithTimeout(ctx,140*time.Second);defer cancel()
  browserMu.Lock();defer browserMu.Unlock()
- if p.Action=="stop"{if browserSession!=nil{browserSession.close();browserSession=nil};return Result{Stdout:"browser session closed"}}
- if browserSession!=nil&&browserSession.key!=cfg.DeviceID+"\x00"+cfg.BrowserEntry{browserSession.close();browserSession=nil}
+ if p.Action=="stop"{browserGeneration++;if browserIdle!=nil{browserIdle.Stop()};if browserSession!=nil{browserSession.close();browserSession=nil};return Result{Stdout:"browser session closed"}}
+ key:=cfg.DeviceID+"\x00"+cfg.BrowserEntry+"\x00"+j.Owner+"\x00"+strings.Join(cfg.BrowserAllowedHosts,",")
+ if browserSession!=nil&&browserSession.key!=key{browserSession.close();browserSession=nil}
  if browserSession==nil{browserSession,e=startBrowser(ctx,cfg);if e!=nil{return deny("could not start Chrome MCP: "+e.Error())}}
- s:=browserSession
+ s:=browserSession;s.key=key;touchBrowser();defer touchBrowser()
  fail:=func(e error)Result{s.close();browserSession=nil;return deny(e.Error())}
  if p.Action=="qa"{
   var out limited

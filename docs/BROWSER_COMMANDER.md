@@ -23,3 +23,11 @@ Call browser_action with device_id and action tabs. Then new_tab with an approve
 ## Verification
 
 Run go test ./..., go vet ./..., go build ./... in src. The existing three-platform CI exercises validation, dispatch and result mapping; real Chrome installation/handshake, per-OS approval dialogs, device switching and live website QA must additionally be tested on staging before enabling public mode. No production configuration is changed by this PR.
+
+## v0.2 preview
+
+Pin chrome-devtools-mcp 1.17.0 (reviewed upstream release); Chrome 150+ is required for experimental WebMCP discovery and Chrome 149+ for URL restrictions. The generated local config contains exact HTTP(S) hostname patterns with default ports; upstream documents enforcement for redirects and subresources. DNS rebinding, browser background traffic and OS egress isolation still require staging validation and host firewall policy. Never treat the URL restriction as a complete network sandbox. WebMCP is discovery-only; arbitrary website tool execution is not exposed. Lighthouse snapshot includes Agentic Browsing where supported by the page and installed Lighthouse.
+
+The signed-in cloud dashboard provides device and page selection, tab commands, approved JPEG preview refresh, diagnostics and a session-memory recorder of successful navigation/audit operations. Replay requires local approval for each action, uses the selected page ID (not stable selectors), and is not a full interaction recorder. No automatic continuous screen capture is implemented. The session closes after five idle minutes; screenshot bytes expire separately after ten minutes. Browser module remains opt-in and disabled by default.
+
+Real test: set NABU_BROWSER_LIVE_ENTRY to the absolute pinned MCP JS entry and run go test -run TestBrowserLiveMCP -v in src on a network-enabled machine with Chrome. Test skips without the variable. Staging must verify real Chrome, network denial, screenshot, account switching, local approvals and all desktop platforms before production rollout.

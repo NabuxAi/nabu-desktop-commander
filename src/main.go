@@ -243,6 +243,8 @@ func (g *Gateway) routes() http.Handler {
 	m.HandleFunc("GET /v1/workspace/jobs", workspaceOnly(g.jobs))
 	m.HandleFunc("POST /v1/workspace/jobs", workspaceOnly(g.submit))
 	m.HandleFunc("POST /v1/workspace/device-command", workspaceOnly(g.workspaceDeviceCommand))
+ m.HandleFunc("POST /v1/workspace/browser",workspaceOnly(g.workspaceBrowser))
+ m.HandleFunc("GET /v1/workspace/browser/{id}",workspaceOnly(g.workspaceBrowserResult))
 	m.HandleFunc("GET /v1/workspace/jobs/{id}", workspaceOnly(g.job))
 	m.HandleFunc("GET /v1/workspace/jobs/{id}/attachment", workspaceOnly(g.workspaceMobileAttachment))
 	m.HandleFunc("POST /v1/workspace/jobs/{id}/cancel", workspaceOnly(g.cancelJob))
