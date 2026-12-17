@@ -1,0 +1,140 @@
+package com.nabuxai.commander.android
+
+import android.Manifest
+import android.app.*
+import android.content.*
+import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.net.Uri
+import android.os.*
+import android.widget.*
+import org.json.JSONObject
+import org.json.JSONArray
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.SecureRandom
+import java.util.concurrent.Executors
+
+// Foreground, explicitly enrolled client. Each remote action is reviewed on the
+// device before execution. No boot receiver, background capture or shell.
+class MainActivity : Activity() {
+    private val root = "https://link.nabuxai.com"
+    private val worker = Executors.newSingleThreadExecutor()
+    private val prefs by lazy { getSharedPreferences("commander", MODE_PRIVATE) }
+    private lateinit var status: TextView
+    private lateinit var allowedApps: EditText
+    private lateinit var allowedTasks: EditText
+    private var visible = false
+    private var busy = false
+    private val rng = SecureRandom()
+    private fun randomHex(n: Int) = ByteArray(n).also(rng::nextBytes).joinToString("") { "%02x".format(it.toInt() and 255) }
+    private fun id() = prefs.getString("id", "")!!
+    private fun token() = prefs.getString("token", "")!!
+    private fun list(s: String) = s.lines().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    private fun call(path: String, body: JSONObject? = null): JSONObject? {
+        val connection = URL(root + path).openConnection() as HttpURLConnection
+        connection.instanceFollowRedirects = false
+        connection.requestMethod = "POST"
+        connection.connectTimeout = 8000
+        connection.readTimeout = 28000
+        connection.setRequestProperty("X-Device-ID", id())
+        connection.setRequestProperty("Authorization", "Bearer " + token())
+        connection.setRequestProperty("Content-Type", "application/json")
+        if (body != null) { connection.doOutput = true; connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) } }
+        try {
+            check(connection.responseCode in 200..299) { "Gateway HTTP " + connection.responseCode }
+            val text = connection.inputStream.bufferedReader().use { it.readText() }
+            return if (text.trim() == "null" || text.isBlank()) null else JSONObject(text)
+        } finally { connection.disconnect() }
+    }
+    private fun work(task: () -> Unit) {
+        if (busy) return
+        busy = true
+        worker.execute {
+            try { task() } catch (e: Exception) { runOnUiThread { status.text = "Not connected: " + (e.message ?: "request failed") } }
+            finally { runOnUiThread { busy = false } }
+        }
+    }
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32,32,32,32) }
+        status = TextView(this).apply { text = "Not connected" }
+        allowedApps = EditText(this).apply { hint = "Allowed app package names, one per line"; setText(prefs.getString("apps","")) }
+        allowedTasks = EditText(this).apply { hint = "Allowed Tasker task names, one per line"; setText(prefs.getString("tasks","")) }
+        fun button(label: String, f: () -> Unit) { layout.addView(Button(this).apply { text = label; setOnClickListener { f() } }) }
+        layout.addView(TextView(this).apply { text = "Nabu Android Commander — foreground approval mode"; textSize = 22f })
+        layout.addView(status); layout.addView(allowedApps); layout.addView(allowedTasks)
+        button("Save local permissions") { prefs.edit().putString("apps",allowedApps.text.toString()).putString("tasks",allowedTasks.text.toString()).apply(); status.text = "Local allowlists saved" }
+        button("Link device in NabuAuth") {
+            if(id().isEmpty()) prefs.edit().putString("id",randomHex(12)).putString("token",randomHex(32)).apply()
+            work {
+                val reply=call("/v1/agent/register",JSONObject().put("name",Build.MODEL))!!
+                val verify=reply.optString("verify")
+                runOnUiThread {
+                    if(!visible)return@runOnUiThread
+                    if(reply.optBoolean("linked")) status.text="Linked — check requests to connect"
+                    else if(verify.matches(Regex("[a-f0-9]{64}"))) startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(root+"/#verify="+verify)))
+                }
+            }
+        }
+        button("Check for approved requests") { checkRequest() }
+        button("Enable notifications") { if(Build.VERSION.SDK_INT>=33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),7) }
+        button("Disconnect locally") { prefs.edit().putBoolean("disabled",true).apply(); status.text="Disconnected" }
+        button("Reconnect") { prefs.edit().putBoolean("disabled",false).apply(); checkRequest() }
+        setContentView(ScrollView(this).apply { addView(layout) })
+    }
+    override fun onResume() { super.onResume(); visible=true }
+    override fun onPause() { visible=false; super.onPause() }
+    private fun capabilities(): List<String> {
+        val result=mutableListOf("status","open_url","volume","apps")
+        if(list(prefs.getString("apps","")!!).isNotEmpty())result.add("open_app")
+        if(list(prefs.getString("tasks","")!!).isNotEmpty() && checkSelfPermission("net.dinglisch.android.tasker.PERMISSION_RUN_TASKS")==PackageManager.PERMISSION_GRANTED)result.add("tasker_run")
+        if(Build.VERSION.SDK_INT<33||checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED)result.add("notification")
+        return result
+    }
+    private fun checkRequest() {
+        if(!visible||id().isEmpty()||prefs.getBoolean("disabled",false))return
+        work {
+            val linked=call("/v1/agent/link-status")?.optBoolean("linked")==true
+            check(linked){"Verify this device in the browser first"}
+            val hb=JSONObject().put("host",Build.MODEL).put("os","android").put("arch",Build.SUPPORTED_ABIS.firstOrNull()?:"unknown").put("desktop_actions",JSONArray(capabilities().map{"mobile:"+it}))
+            call("/v1/agent/heartbeat",hb)
+            val job=call("/v1/agent/poll")
+            runOnUiThread {
+                if(!visible||prefs.getBoolean("disabled",false)) { if(job!=null)report(job,false,"Device no longer accepting requests");return@runOnUiThread }
+                status.text="Gateway reachable — "+if(job==null)"no queued requests" else "request awaiting local approval"
+                if(job!=null)review(job)
+            }
+        }
+    }
+    private fun report(job: JSONObject,ok:Boolean,detail:String) {
+        worker.execute { try { call("/v1/agent/result/"+job.getString("id"),JSONObject().put("exit_code",if(ok)0 else 1).put("stdout",if(ok)detail else "").put("error",if(ok)"" else detail)) }
+        catch(_:Exception){runOnUiThread{status.text="Result delivery unavailable; do not repeat the action automatically"}} }
+    }
+    private fun review(job: JSONObject) {
+        if(job.optString("operation")!="mobile_action"||job.optString("device_id")!=id()){report(job,false,"Unsupported job");return}
+        val cmd=try{JSONObject(job.getString("path"))}catch(_:Exception){report(job,false,"Invalid action");return}
+        val action=cmd.optString("action");val target=cmd.optString("target")
+        if(action !in capabilities()){report(job,false,"Action not locally enabled");return}
+        val deadline=SystemClock.elapsedRealtime()+30_000
+        AlertDialog.Builder(this).setTitle("Approve Nabu request?").setMessage("$action\n$target").setNegativeButton("Deny"){_,_->report(job,false,"Denied locally")}
+            .setPositiveButton("Approve"){_,_->
+                if(!visible||prefs.getBoolean("disabled",false)||SystemClock.elapsedRealtime()>deadline){report(job,false,"Approval expired");return@setPositiveButton}
+                try { report(job,true,execute(action,target)) }catch(e:Exception){report(job,false,e.message?:"Action failed")}
+            }.setOnCancelListener{report(job,false,"Denied locally")}.show()
+    }
+    private fun execute(action:String,target:String):String {
+        check(action in capabilities()){"Action disabled"}
+        check(!(getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isDeviceLocked){"Unlock the device locally"}
+        return when(action) {
+            "status" -> "Android "+Build.VERSION.RELEASE+"; battery "+(getSystemService(BATTERY_SERVICE) as BatteryManager).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)+"%"
+            "apps" -> list(prefs.getString("apps","")!!).joinToString("\n").ifBlank{"No apps allowlisted"}
+            "open_url" -> { val u=Uri.parse(target);require(u.scheme in listOf("https","http")&&!u.host.isNullOrEmpty()&&u.userInfo==null);startActivity(Intent(Intent.ACTION_VIEW,u));"URL handed to Android; page outcome not verified" }
+            "open_app" -> { require(target in list(prefs.getString("apps","")!!));val i=packageManager.getLaunchIntentForPackage(target)?:error("App unavailable");startActivity(i);"App launch requested" }
+            "volume" -> { val percent=target.toInt();require(percent in 0..100);val a=getSystemService(AUDIO_SERVICE) as AudioManager;val max=a.getStreamMaxVolume(AudioManager.STREAM_MUSIC);a.setStreamVolume(AudioManager.STREAM_MUSIC,(max*percent+50)/100,0);"Media volume readback: "+a.getStreamVolume(AudioManager.STREAM_MUSIC)+"/"+max }
+            "notification" -> { require(target.length in 1..1024);val nm=getSystemService(NOTIFICATION_SERVICE) as NotificationManager;nm.createNotificationChannel(NotificationChannel("requests","Nabu requests",NotificationManager.IMPORTANCE_DEFAULT));nm.notify(9,Notification.Builder(this,"requests").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Nabu Commander").setContentText(target).build());"Notification posted" }
+            "tasker_run" -> { require(target in list(prefs.getString("tasks","")!!));sendBroadcast(Intent("net.dinglisch.android.tasker.ACTION_TASK").setPackage("net.dinglisch.android.taskerm").putExtra("task_name",target));"Tasker broadcast submitted; task completion NOT verified" }
+            else -> error("Unsupported action")
+        }
+    }
+}
