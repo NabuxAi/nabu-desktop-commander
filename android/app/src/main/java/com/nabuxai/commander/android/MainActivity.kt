@@ -84,6 +84,10 @@ class MainActivity : Activity() {
     private var selectedDocument:Uri?=null
     private lateinit var documentStatus:TextView
     private lateinit var shareDocument:Button
+    private var updateReady:AndroidUpdater.Ready?=null
+    private var checkingUpdate=false
+    private lateinit var updateStatus:TextView
+    private lateinit var installUpdate:Button
     @Volatile private var epoch = 0
     @Volatile private var active = false
     @Volatile private var resumed = false
@@ -126,6 +130,11 @@ class MainActivity : Activity() {
         shareDocument=button("Review and share selected file"){shareSelectedDocument()}
         shareDocument.isEnabled=false
         button("Clear selected file"){clearDocument()}
+        label("Software updates")
+        updateStatus=label(if(BuildConfig.ANDROID_OTA_PUBLIC_KEY.isEmpty())"OTA signing key not configured" else "Check for a signed APK update")
+        button("Check and download signed update"){checkUpdate()}
+        installUpdate=button("Install verified update"){installVerifiedUpdate()}
+        installUpdate.isEnabled=false
         setContentView(ScrollView(this).apply { addView(view) })
         profilePicker.onItemSelectedListener=object:AdapterView.OnItemSelectedListener{
             override fun onNothingSelected(parent:AdapterView<*>?){}
@@ -240,6 +249,39 @@ class MainActivity : Activity() {
         controls(true);status.text="Connecting…"
         try{startForegroundService(Intent(this,ConnectionService::class.java).setAction(ConnectionService.START).putExtra("profile",profileId))}
         catch(_:Exception){ConnectionService.starting=false;controls(false);status.text="Cannot start foreground connection"}
+    }
+    private fun checkUpdate(){
+        if(checkingUpdate||ConnectionService.active()||active){updateStatus.text="Disconnect before checking updates";return}
+        if(BuildConfig.ANDROID_OTA_PUBLIC_KEY.isEmpty()){updateStatus.text="OTA signing key not configured in this build";return}
+        checkingUpdate=true;updateReady=null;installUpdate.isEnabled=false;updateStatus.text="Checking signed release…"
+        Thread{
+            val ready=try{AndroidUpdater.fetch(this)}catch(_:Exception){null}
+            runOnUiThread{
+                checkingUpdate=false
+                if(isFinishing||isDestroyed)return@runOnUiThread
+                updateReady=ready;installUpdate.isEnabled=ready!=null
+                updateStatus.text=if(ready!=null)"Verified update "+ready.version+" ready" else "No verified update available or verification failed"
+            }
+        }.start()
+    }
+    private fun installVerifiedUpdate(){
+        val ready=updateReady?:return
+        if(ConnectionService.active()||active||!ready.file.isFile||System.currentTimeMillis()/1000>=ready.expires){updateStatus.text="Disconnect and check for updates again";return}
+        if(!packageManager.canRequestPackageInstalls()){
+            AlertDialog.Builder(this).setTitle("Allow APK installation?")
+                .setMessage("Android must permit this app to request an installation. Only enable it if you trust this distribution channel.")
+                .setPositiveButton("Open Android settings"){_,_->startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+packageName)))}
+                .setNegativeButton("Cancel",null).show();return
+        }
+        AlertDialog.Builder(this).setTitle("Install verified version "+ready.version+"?")
+            .setMessage("Android will ask for final installation confirmation.")
+            .setPositiveButton("Open installer"){_,_->
+                if(ConnectionService.active()||System.currentTimeMillis()/1000>=ready.expires)return@setPositiveButton
+                try{
+                    val uri=Uri.parse("content://"+packageName+".updates/verified-update.apk")
+                    startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                }catch(_:Exception){updateStatus.text="Android installer unavailable"}
+            }.setNegativeButton("Cancel",null).show()
     }
     private fun chooseDocument(){
         // ACTION_OPEN_DOCUMENT grants only the selected document, not a directory.
