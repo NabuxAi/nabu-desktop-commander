@@ -131,7 +131,7 @@ func (g *Gateway) cloudCall(c cloudClaims, grant cloudGrant, name string, args j
  case "request_result":
   j:=g.state.Jobs[a["request_id"]]
   if len(a)!=1 || j==nil || j.CloudSubject!=c.Subject || !grant.permits(j.DeviceID) || g.state.Devices[j.DeviceID]==nil {return cloudError("request not found")}
-  return cloudText(cloudJobStatus(j))
+  out:=cloudJobStatus(j);g.mobileAttachmentLink(j,out);return cloudText(out)
  case "desktop_action":
   d:=g.state.Devices[a["device_id"]]
   if !control || len(a)!=2 || a["action"]!="mute" || d==nil || !grant.permits(a["device_id"]) || d.OS!="darwin" || !d.ExecEnabled || !cloudOnline(d) {return cloudError("action unavailable or unauthorized")}
