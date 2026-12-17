@@ -255,6 +255,7 @@ func (g *Gateway) routes() http.Handler {
 	m.HandleFunc("GET /v1/jobs/{id}", g.adminOnly(g.job))
 	m.HandleFunc("POST /v1/agent/heartbeat", g.heartbeat)
 	m.HandleFunc("POST /v1/agent/poll", g.poll)
+	m.HandleFunc("POST /v1/agent/disconnect", g.mobileDisconnect)
 	m.HandleFunc("POST /v1/agent/result/{id}", g.result)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -543,6 +544,11 @@ func (g *Gateway) poll(w http.ResponseWriter, r *http.Request) {
 		if d == nil {
 			g.mu.Unlock()
 			fail(w, 401, "unauthorized")
+			return
+		}
+		if (d.OS == "android" || d.OS == "ios") && (d.LastSeen.IsZero() || len(d.DesktopActions)==0) {
+			g.mu.Unlock()
+			write(w, 200, nil)
 			return
 		}
 		d.LastSeen = time.Now().UTC()
