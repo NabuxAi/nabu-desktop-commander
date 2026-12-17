@@ -80,6 +80,7 @@ class MainActivity : Activity() {
     private lateinit var pair: Button
     private lateinit var stop: Button
     private lateinit var nativeEnabled: CheckBox
+    private lateinit var fileEnabled:CheckBox
     private var selectedDocument:Uri?=null
     private lateinit var documentStatus:TextView
     private lateinit var shareDocument:Button
@@ -113,6 +114,7 @@ class MainActivity : Activity() {
         label("Approved Tasker aliases, one per line. Every request requires your confirmation.")
         aliases = EditText(this).apply { setText(prefs.getString("aliases","")); minLines=3; view.addView(this) }
         nativeEnabled = CheckBox(this).apply { text="Allow battery and media volume requests (confirm each action)"; isChecked=prefs.getBoolean("native",false); view.addView(this) }
+        fileEnabled=CheckBox(this).apply{text="Allow selected-file requests (128 KiB; confirm each transfer)";isChecked=prefs.getBoolean("selected_file",false);view.addView(this)}
         button("Grant Tasker permission") { requestPermissions(arrayOf(TASKER_PERMISSION), 10) }
         pair=button("Link account in browser") { startPairing() }
         connect=button("Connect this phone") { startSession() }
@@ -136,7 +138,7 @@ class MainActivity : Activity() {
                 clearDocument()
                 persistProfiles()
                 aliases.setText(prefs.getString("aliases",""))
-                nativeEnabled.isChecked=prefs.getBoolean("native",false)
+                nativeEnabled.isChecked=prefs.getBoolean("native",false);fileEnabled.isChecked=prefs.getBoolean("selected_file",false)
                 status.text="Disconnected · select Link account or Connect"
             }
         }
@@ -154,7 +156,7 @@ class MainActivity : Activity() {
         val service=ConnectionService.current
         if(service!=null&&service.profile!=profileId){
             profileId=service.profile;clearDocument();persistProfiles();renderProfiles()
-            aliases.setText(prefs.getString("aliases",""));nativeEnabled.isChecked=prefs.getBoolean("native",false)
+            aliases.setText(prefs.getString("aliases",""));nativeEnabled.isChecked=prefs.getBoolean("native",false);fileEnabled.isChecked=prefs.getBoolean("selected_file",false)
         }
         if(ConnectionService.active()){
             controls(true)
@@ -169,7 +171,7 @@ class MainActivity : Activity() {
             if(pending!=null&&SystemClock.elapsedRealtime()<pending.expires&&resumed&&!(getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked)showApproval(service,pending)
         }
     }
-    private fun controls(running:Boolean){ connect.isEnabled=!running; pair.isEnabled=!running; aliases.isEnabled=!running; nativeEnabled.isEnabled=!running; profilePicker.isEnabled=!running; addAccount.isEnabled=!running&&profileList.size<10; stop.isEnabled=running }
+    private fun controls(running:Boolean){ connect.isEnabled=!running; pair.isEnabled=!running; aliases.isEnabled=!running; nativeEnabled.isEnabled=!running;fileEnabled.isEnabled=!running; profilePicker.isEnabled=!running; addAccount.isEnabled=!running&&profileList.size<10; stop.isEnabled=running }
     private fun randomHex(n:Int):String = ByteArray(n).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it.toInt() and 255) }
     private fun credentials():Pair<String,String>{
         val id=prefs.getString("id",null)
@@ -225,13 +227,13 @@ class MainActivity : Activity() {
     private fun startSession(){
         if(ConnectionService.active()||active||worker?.isAlive==true)return
         val tasks=allowedTasks()
-        if(tasks.size>50||tasks.any{!ALIAS.matches(it)||it in NATIVE_ACTIONS}){status.text="Use up to 50 valid aliases: letters, numbers, hyphen or underscore";return}
+        if(tasks.size>50||tasks.any{!ALIAS.matches(it)||it in NATIVE_ACTIONS||it=="selected_document"}){status.text="Use up to 50 valid aliases: letters, numbers, hyphen or underscore";return}
         if(tasks.isNotEmpty()&&!hasTaskerPermission()){status.text="Grant Tasker permission first";return}
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),11);status.text="Allow notifications, then tap Connect again";return
         }
         if(!getSystemService(NotificationManager::class.java).areNotificationsEnabled()){status.text="Enable connection notifications first";return}
-        if(!prefs.edit().putString("aliases",aliases.text.toString()).putBoolean("native",nativeEnabled.isChecked).commit()){status.text="Cannot save profile";return}
+        if(!prefs.edit().putString("aliases",aliases.text.toString()).putBoolean("native",nativeEnabled.isChecked).putBoolean("selected_file",fileEnabled.isChecked).commit()){status.text="Cannot save profile";return}
         credentials()
         ConnectionService.starting=true
         ConnectionService.lastStatus="Connecting"
@@ -310,9 +312,11 @@ class MainActivity : Activity() {
     }
     private fun showApproval(service:ConnectionService,request:ConnectionService.Request){
         shown=request
+        val approvedUri=if(request.op=="android_file")selectedDocument else null
+        if(request.op=="android_file"&&approvedUri==null){request.deny();status.text="Choose a file before requesting transfer";return}
         approval=AlertDialog.Builder(this)
             .setTitle("Approve device request?")
-            .setMessage((if(request.op=="android_tasker") "Run Tasker command nabu_"+request.task else "Execute "+request.task)+"\nOnly approve actions you recognize.")
+            .setMessage((if(request.op=="android_file") "Send "+documentStatus.text+" to your paired Commander workspace? Temporary server memory: 10 minutes." else if(request.op=="android_tasker") "Run Tasker command nabu_"+request.task else "Execute "+request.task)+"\nOnly approve actions you recognize.")
             .setPositiveButton("Run"){_,_->
                 if(resumed&&ConnectionService.current===service&&service.profile==profileId&&service.pending===request&&!(getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked&&getSystemService(NotificationManager::class.java).areNotificationsEnabled()){
                     request.decide{
@@ -321,7 +325,7 @@ class MainActivity : Activity() {
                             val intent=Intent().setClassName(TASKER,"com.joaomgcd.taskerm.command.ServiceSendCommand").putExtra("command",if(request.task.startsWith("ack_")) "nabu_"+request.task+"=:="+request.id+"=:="+request.prepareAck() else "nabu_"+request.task)
                             check(startForegroundService(intent)!=null)
                             "Handed off to Tasker; task completion not verified"
-                        }else if(request.op=="android_action")runNative(request.task) else null
+                        }else if(request.op=="android_action")runNative(request.task) else if(request.op=="android_file"&&approvedUri!=null&&selectedDocument==approvedUri){request.fileUri=approvedUri; "Selected file approved"}else null
                     }
                 }else request.deny()
             }.setNegativeButton("Deny"){_,_->request.deny()}
