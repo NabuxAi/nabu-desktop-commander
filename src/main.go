@@ -222,7 +222,13 @@ func (g *Gateway) routes() http.Handler {
 	m.HandleFunc("POST /v1/devices/{id}/pairing", g.adminOnly(g.pairingCode))
 	m.HandleFunc("GET /v1/jobs", g.adminOnly(g.jobs))
 	m.HandleFunc("POST /v1/jobs/{id}/cancel", g.adminOnly(g.cancelJob))
-	m.HandleFunc("POST /mcp", g.mcpHTTP)
+	m.HandleFunc("GET /.well-known/oauth-protected-resource/mcp", protectedResource)
+	m.HandleFunc("GET /.well-known/oauth-protected-resource", protectedResource)
+	if sso.enabled() {
+		m.HandleFunc("POST /mcp", g.cloudMCP)
+	} else {
+		m.HandleFunc("POST /mcp", g.mcpHTTP)
+	}
 	m.HandleFunc("GET /mcp", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(405) })
 	m.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) { write(w, 200, map[string]string{"status": "ok"}) })
 	m.HandleFunc("POST /v1/devices", g.adminOnly(g.enroll))
