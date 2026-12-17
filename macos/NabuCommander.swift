@@ -278,39 +278,82 @@ private struct AuroraButton: ButtonStyle {
             .animation(reduced ? nil : .spring(response:0.24,dampingFraction:0.75),value:configuration.isPressed)
     }
 }
+private struct AuroraStar: Shape {
+    func path(in rect: CGRect) -> Path {
+        let x = rect.midX, y = rect.midY, w = rect.width / 2, h = rect.height / 2
+        var p = Path()
+        p.move(to: CGPoint(x:x,y:y-h))
+        p.addQuadCurve(to:CGPoint(x:x+w,y:y),control:CGPoint(x:x+w*0.21,y:y-h*0.21))
+        p.addQuadCurve(to:CGPoint(x:x,y:y+h),control:CGPoint(x:x+w*0.21,y:y+h*0.21))
+        p.addQuadCurve(to:CGPoint(x:x-w,y:y),control:CGPoint(x:x-w*0.21,y:y+h*0.21))
+        p.addQuadCurve(to:CGPoint(x:x,y:y-h),control:CGPoint(x:x-w*0.21,y:y-h*0.21))
+        p.closeSubpath()
+        return p
+    }
+}
 private struct AuroraMark: View {
     var body: some View {
-        Image(systemName:"sparkle").resizable().scaledToFit()
-            .foregroundStyle(LinearGradient(colors:[.white,auroraCyan,auroraViolet],startPoint:.topLeading,endPoint:.bottomTrailing))
+        AuroraStar()
+            .fill(LinearGradient(colors:[.white,auroraCyan,auroraViolet,Color.purple],startPoint:.topLeading,endPoint:.bottomTrailing))
+            .overlay(AuroraStar().stroke(LinearGradient(colors:[.white,.white.opacity(0.1),auroraCyan.opacity(0.9)],startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:1.5))
+            .overlay(AuroraStar().fill(.white.opacity(0.16)).scaleEffect(0.65).rotationEffect(.degrees(12)))
             .shadow(color:auroraViolet.opacity(0.8),radius:9)
     }
 }
 private struct AuroraDevice: View {
     var online: Bool
     @Environment(\.accessibilityReduceMotion) private var reduced
-    @State private var floating = false
-    var body: some View {
-        ZStack {
-            Ellipse().fill(auroraViolet.opacity(0.3)).frame(width:310,height:75).blur(radius:30).offset(y:45)
-            ForEach(0..<3) { i in
-                Ellipse().stroke(LinearGradient(colors:[auroraCyan.opacity(0.9),auroraViolet.opacity(0.9),.white.opacity(0.65)],startPoint:.leading,endPoint:.trailing),lineWidth:i == 0 ? 2 : 0.7)
-                    .frame(width:CGFloat(310+i*29),height:CGFloat(64+i*16)).opacity(i == 0 ? 0.95 : 0.26).offset(y:50)
-            }
-            VStack(spacing:0) {
+    private let orbit = LinearGradient(colors:[auroraCyan,auroraViolet,.white.opacity(0.75)],startPoint:.leading,endPoint:.trailing)
+    private var hardware: some View {
+        VStack(spacing:0) {
+            ZStack {
+                RoundedRectangle(cornerRadius:10).fill(Color(red:0.04,green:0.035,blue:0.12))
                 ZStack {
-                    RoundedRectangle(cornerRadius:10).fill(Color(red:0.07,green:0.06,blue:0.17))
-                    RoundedRectangle(cornerRadius:6).fill(LinearGradient(colors:[Color(red:0.06,green:0.13,blue:0.36),auroraViolet.opacity(0.85),Color(red:0.12,green:0.09,blue:0.34)],startPoint:.topLeading,endPoint:.bottomTrailing)).padding(6)
-                    Ellipse().fill(auroraCyan.opacity(0.45)).frame(width:140,height:45).blur(radius:22).rotationEffect(.degrees(-23))
-                    AuroraMark().frame(width:63,height:63)
-                }.frame(width:212,height:130)
-                    .overlay(RoundedRectangle(cornerRadius:10).strokeBorder(LinearGradient(colors:[.white.opacity(0.95),auroraViolet,auroraCyan],startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:2))
-                RoundedRectangle(cornerRadius:5).fill(LinearGradient(colors:[.white,Color(red:0.54,green:0.52,blue:0.76),auroraCyan],startPoint:.top,endPoint:.bottom)).frame(width:252,height:10)
-            }.rotation3DEffect(.degrees(-8),axis:(x:0,y:1,z:0)).offset(y:floating ? -9 : 0)
-            .shadow(color:auroraViolet.opacity(0.5),radius:20,y:8)
-        }.frame(height:185).frame(maxWidth:.infinity)
-        .accessibilityHidden(true)
-        .onAppear { if !reduced { withAnimation(.easeInOut(duration:3).repeatForever(autoreverses:true)) { floating = true } } }
-        .onChange(of:reduced) { value in if value { withAnimation(nil) { floating = false } } else { withAnimation(.easeInOut(duration:3).repeatForever(autoreverses:true)) { floating = true } } }
+                    RoundedRectangle(cornerRadius:6).fill(LinearGradient(colors:[Color(red:0.03,green:0.13,blue:0.36),Color(red:0.22,green:0.06,blue:0.52),Color(red:0.09,green:0.07,blue:0.26)],startPoint:.topLeading,endPoint:.bottomTrailing))
+                    Ellipse().fill(auroraCyan.opacity(0.63)).frame(width:156,height:42).blur(radius:22).rotationEffect(.degrees(-23)).offset(x:-37,y:-34)
+                    Ellipse().fill(auroraViolet.opacity(0.83)).frame(width:180,height:55).blur(radius:23).rotationEffect(.degrees(-21)).offset(x:43,y:35)
+                    AuroraMark().frame(width:64,height:64)
+                    VStack { RoundedRectangle(cornerRadius:3).fill(.black.opacity(0.8)).frame(width:42,height:7); Spacer() }
+                }.clipShape(RoundedRectangle(cornerRadius:6)).padding(6)
+            }.frame(width:232,height:142)
+                .overlay(RoundedRectangle(cornerRadius:10).strokeBorder(LinearGradient(colors:[.white.opacity(0.95),auroraViolet,auroraCyan],startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:2))
+            ZStack {
+                RoundedRectangle(cornerRadius:5).fill(LinearGradient(colors:[.white,Color(red:0.56,green:0.50,blue:0.76),auroraCyan.opacity(0.8)],startPoint:.top,endPoint:.bottom))
+                VStack(spacing:1.5) {
+                    ForEach(0..<4) { _ in
+                        HStack(spacing:2) {
+                            ForEach(0..<12) { _ in RoundedRectangle(cornerRadius:1).fill(Color(red:0.10,green:0.08,blue:0.22)).frame(width:13,height:3) }
+                        }
+                    }
+                    RoundedRectangle(cornerRadius:2).strokeBorder(.white.opacity(0.5),lineWidth:0.7).frame(width:65,height:8)
+                }.padding(2)
+            }.frame(width:282,height:31).rotation3DEffect(.degrees(34),axis:(x:1,y:0,z:0),anchor:.top,perspective:0.35)
+        }.rotation3DEffect(.degrees(-10),axis:(x:0,y:1,z:0))
+            .shadow(color:auroraViolet.opacity(0.6),radius:19,y:9)
+    }
+    private func scene(at t: Double) -> some View {
+        let bob = reduced ? 0.0 : sin(t * .pi / 3) * 6
+        let light = reduced ? 0.8 : 0.72 + 0.20 * sin(t * .pi / 2)
+        return ZStack {
+            Ellipse().fill(auroraViolet.opacity(0.35)).frame(width:320,height:76).blur(radius:26).offset(y:52)
+            ForEach(0..<3) { i in
+                Ellipse().stroke(orbit,lineWidth:i == 0 ? 2.4 : 0.7)
+                    .frame(width:CGFloat(310+i*28),height:CGFloat(64+i*16)).opacity(i == 0 ? light : 0.28).offset(y:59)
+            }
+            hardware.offset(y:CGFloat(bob - 10))
+            Ellipse().trim(from:0.02,to:0.49).stroke(orbit,style:StrokeStyle(lineWidth:2.5,lineCap:.round))
+                .frame(width:338,height:80).offset(y:59).shadow(color:auroraCyan.opacity(0.9),radius:5)
+            if online {
+                Circle().fill(auroraCyan).frame(width:6,height:6)
+                    .shadow(color:auroraCyan,radius:6).offset(x:CGFloat(cos(reduced ? 0 : t * 0.8) * 169),y:59 + CGFloat(sin(reduced ? 0 : t * 0.8) * 40))
+            }
+        }
+    }
+    var body: some View {
+        Group {
+            if reduced { scene(at:0) }
+            else { TimelineView(.animation(minimumInterval:1.0/30.0)) { context in scene(at:context.date.timeIntervalSinceReferenceDate) } }
+        }.frame(height:205).frame(maxWidth:.infinity).accessibilityHidden(true)
     }
 }
 struct MainView: View {
