@@ -29,7 +29,7 @@ class MainActivity : Activity() {
     private lateinit var connect: Button
     private lateinit var pair: Button
     private lateinit var stop: Button
-    private var epoch = 0
+    @Volatile private var epoch = 0
     @Volatile private var active = false
     @Volatile private var resumed = false
     @Volatile private var connection: HttpsURLConnection? = null
@@ -144,7 +144,7 @@ class MainActivity : Activity() {
         }.also{it.start()}
     }
     private fun confirmAndDispatch(task:String,current:Int):Boolean{
-        val done=CountDownLatch(1);val accepted=AtomicBoolean(false)
+        val done=CountDownLatch(1);val accepted=AtomicBoolean(false);val deadline=android.os.SystemClock.elapsedRealtime()+45000
         runOnUiThread {
             if(!active||!resumed||epoch!=current){done.countDown();return@runOnUiThread}
             latch=done
@@ -152,7 +152,7 @@ class MainActivity : Activity() {
                 .setTitle("Approve Tasker request?")
                 .setMessage("Run your locally configured Tasker command: nabu_"+task+"\nOnly approve actions you recognize.")
                 .setPositiveButton("Run"){_,_->
-                    if(active&&resumed&&epoch==current&&hasTaskerPermission()){
+                    if(active&&resumed&&epoch==current&&hasTaskerPermission()&&android.os.SystemClock.elapsedRealtime()<deadline){
                         try {
                             val intent=Intent().setClassName(TASKER,"com.joaomgcd.taskerm.command.ServiceSendCommand")
                                 .putExtra("command","nabu_"+task)
