@@ -5,6 +5,8 @@ import android.app.*
 import android.content.*
 import android.content.pm.PackageManager
 import android.media.AudioManager
+import android.media.projection.MediaProjectionManager
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.*
 import android.provider.OpenableColumns
@@ -34,6 +36,9 @@ class MainActivity : Activity() {
     private var accepting = false
     private var fileJob: JSONObject? = null
     private var fileDeadline = 0L
+    private var screenJob:JSONObject?=null
+    private var screenDeadline=0L
+    private var pendingSnapshot:ByteArray?=null
     private var voice: TextToSpeech? = null
     @Volatile private var voiceReady = false
     private val timer = Handler(Looper.getMainLooper())
@@ -94,16 +99,16 @@ class MainActivity : Activity() {
         button("Check requests now") { checkRequest() }
         button("Enable touch control in Android settings") { startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         button("Enable notifications") { if(Build.VERSION.SDK_INT>=33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),7) }
-        button("Disconnect locally") { accepting=false; prefs.edit().putBoolean("disabled",true).apply(); voice?.stop(); status.text="Disconnected"; notifyOffline() }
+        button("Disconnect locally") { accepting=false; prefs.edit().putBoolean("disabled",true).apply(); voice?.stop(); stopService(Intent(this,ScreenSnapshotService::class.java)); screenJob?.let{report(it,false,"Capture cancelled locally")};screenJob=null;pendingSnapshot=null; status.text="Disconnected"; notifyOffline() }
         button("Reconnect") { accepting=true; prefs.edit().putBoolean("disabled",false).apply(); checkRequest() }
         setContentView(ScrollView(this).apply { addView(layout) })
     }
-    override fun onResume() { super.onResume(); visible=true; timer.removeCallbacks(tick);timer.post(tick) }
+    override fun onResume() { super.onResume(); visible=true; timer.removeCallbacks(tick);timer.post(tick);showSnapshotPreview() }
     override fun onPause() { visible=false;timer.removeCallbacks(tick);notifyOffline();super.onPause() }
     override fun onDestroy() { timer.removeCallbacks(tick);voice?.shutdown();super.onDestroy() }
     private fun notifyOffline() { if(id().isNotEmpty())worker.execute{try{call("/v1/agent/disconnect")}catch(_:Exception){}} }
     private fun capabilities(): List<String> {
-        val result=mutableListOf("status","open_url","volume","apps","file_info","file_share")
+        val result=mutableListOf("status","open_url","volume","apps","file_info","file_share","screen_snapshot")
         if(voiceReady)result.add("speak")
         if(list(prefs.getString("apps","")!!).isNotEmpty())result.add("open_app")
         if(list(prefs.getString("tasks","")!!).isNotEmpty() && checkSelfPermission("net.dinglisch.android.tasker.PERMISSION_RUN_TASKS")==PackageManager.PERMISSION_GRANTED)result.add("tasker_run")
@@ -149,7 +154,11 @@ class MainActivity : Activity() {
             .setPositiveButton("Approve"){_,_->
                 if(!visible||!accepting||prefs.getBoolean("disabled",false)||SystemClock.elapsedRealtime()>deadline){report(job,false,"Approval expired");return@setPositiveButton}
                 try {
-                    if(action=="file_info"||action=="file_share") {
+                    if(action=="screen_snapshot") {
+                        screenJob=job;screenDeadline=deadline
+                        val manager=getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                        startActivityForResult(manager.createScreenCaptureIntent(),52)
+                    } else if(action=="file_info"||action=="file_share") {
                         fileJob=job;fileDeadline=deadline
                         startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 51)
                     } else if(action in listOf("tap","swipe","type")) {
@@ -173,6 +182,21 @@ class MainActivity : Activity() {
     }
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode==52){
+            val job=screenJob?:return
+            if(resultCode!=RESULT_OK||data==null||!accepting||SystemClock.elapsedRealtime()>screenDeadline){screenJob=null;report(job,false,"Screen capture denied or expired");return}
+            try {
+                val receiver=object:ResultReceiver(timer){override fun onReceiveResult(code:Int, resultData:Bundle?){
+                    if(screenJob==null)return
+                    val bytes=resultData?.getByteArray("snapshot")
+                    if(code!=RESULT_OK||bytes==null||!accepting||SystemClock.elapsedRealtime()>screenDeadline){screenJob=null;report(job,false,"Screen capture cancelled or unavailable");return}
+                    pendingSnapshot=bytes;showSnapshotPreview()
+                }}
+                startForegroundService(Intent(this,ScreenSnapshotService::class.java).putExtra("receiver",receiver).putExtra("consent",data))
+            }catch(_:Exception){screenJob=null;report(job,false,"Unable to start approved capture")}
+            timer.postDelayed({if(screenJob===job){screenJob=null;pendingSnapshot=null;stopService(Intent(this,ScreenSnapshotService::class.java));report(job,false,"Screen request expired")}},maxOf(0L,screenDeadline-SystemClock.elapsedRealtime()))
+            return
+        }
         if(requestCode!=51)return
         val job=fileJob?:return
         fileJob=null
@@ -208,6 +232,27 @@ class MainActivity : Activity() {
                 }.setOnCancelListener{report(job,false,"File sharing denied")}.show()
             timer.postDelayed({if(confirmation.isShowing)confirmation.cancel()},maxOf(0L,fileDeadline-SystemClock.elapsedRealtime()))
         }catch(e:Exception){report(job,false,"File metadata unavailable")}
+    }
+    private fun showSnapshotPreview(){
+        val job=screenJob?:return
+        val bytes=pendingSnapshot?:return
+        if(!visible)return
+        pendingSnapshot=null
+        if(!accepting||SystemClock.elapsedRealtime()>screenDeadline){screenJob=null;report(job,false,"Screen approval expired");return}
+        val bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.size)
+        if(bitmap==null){screenJob=null;report(job,false,"Snapshot unavailable");return}
+        val image=ImageView(this).apply{setImageBitmap(bitmap);adjustViewBounds=true;maxHeight=720}
+        val dialog=AlertDialog.Builder(this).setTitle("Share this exact snapshot?")
+            .setMessage("Review the image. Your linked account can download it for 10 minutes. No audio or live stream.")
+            .setView(image)
+            .setNegativeButton("Discard"){_,_->if(screenJob===job){screenJob=null;report(job,false,"Snapshot discarded")}}
+            .setPositiveButton("Share"){_,_->
+                if(screenJob!==job)return@setPositiveButton
+                screenJob=null
+                if(!visible||!accepting||SystemClock.elapsedRealtime()>screenDeadline){report(job,false,"Snapshot sharing expired");return@setPositiveButton}
+                report(job,true,JSONObject().put("name","screen-snapshot.jpg").put("size_bytes",bytes.size).put("mime","image/jpeg").toString(),bytes)
+            }.setOnCancelListener{if(screenJob===job){screenJob=null;report(job,false,"Snapshot discarded")}}.show()
+        timer.postDelayed({if(dialog.isShowing)dialog.cancel()},maxOf(0L,screenDeadline-SystemClock.elapsedRealtime()))
     }
     private fun execute(action:String,target:String):String {
         check(action in capabilities()){"Action disabled"}
