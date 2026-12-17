@@ -318,7 +318,7 @@ class MainActivity : Activity() {
                     request.decide{
                         if(request.op=="android_tasker"){
                             check(hasTaskerPermission())
-                            val intent=Intent().setClassName(TASKER,"com.joaomgcd.taskerm.command.ServiceSendCommand").putExtra("command","nabu_"+request.task)
+                            val intent=Intent().setClassName(TASKER,"com.joaomgcd.taskerm.command.ServiceSendCommand").putExtra("command",if(request.task.startsWith("ack_")) "nabu_"+request.task+"=:="+request.id+"=:="+request.prepareAck() else "nabu_"+request.task)
                             check(startForegroundService(intent)!=null)
                             "Handed off to Tasker; task completion not verified"
                         }else if(request.op=="android_action")runNative(request.task) else null
