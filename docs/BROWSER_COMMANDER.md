@@ -10,7 +10,7 @@ Install Chrome Stable, Node.js LTS and a reviewed, pinned version of chrome-devt
     "browser_entry": "/absolute/path/to/package/bin-entry.js",
     "browser_allowed_hosts": ["example.org", "omanlindo.com"]
 
-Windows requires a Windows absolute path with escaped backslashes. Linux requires DISPLAY and zenity for local confirmation. Never expose a remote browser debugging port. Every action displays the full request and needs a local confirmation. The exact hostname allowlist applies to explicitly requested navigation, not redirects, subresources or clicks: use only trusted test sites, and use OS/network isolation for sensitive environments. Agent configuration and npm package must be writable only by the local administrator. Do not use this version for credentials or private sessions. Text commands and result text can be persisted in Gateway job history.
+Windows requires a Windows absolute path with escaped backslashes. Linux requires DISPLAY and zenity for local confirmation. Never expose a remote browser debugging port. Every action displays the full request and needs a local confirmation. The agent validates explicit navigation and v0.2 also configures the upstream network URL restrictions for redirects and subresources. Use only trusted test sites and OS/network isolation for sensitive environments. Agent configuration and npm package must be writable only by the local administrator. Do not use this version for credentials or private sessions. Text commands and result text can be persisted in Gateway job history.
 
 ## Gateway
 

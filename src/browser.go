@@ -248,7 +248,7 @@ func browserScreenshot(c []browserContent)(Result,error){
 func executeBrowser(ctx context.Context,j *Job,cfg Config)Result{
  deny:=func(s string)Result{return Result{ExitCode:1,Error:s}}
  var p BrowserCommand
- if decodeBrowser([]byte(j.Path),&p)!=nil||j.DeviceID!=cfg.DeviceID||p.DeviceID!=cfg.DeviceID||time.Since(j.Created)>=2*time.Minute||len(browserCapabilities(cfg))==0{return deny("invalid, expired or disabled browser action")}
+ if decodeBrowser([]byte(j.Path),&p)!=nil||j.DeviceID!=cfg.DeviceID||p.DeviceID!=cfg.DeviceID||j.Owner==""||time.Since(j.Created)>=2*time.Minute||len(browserCapabilities(cfg))==0{return deny("invalid, expired or disabled browser action")}
  if p.URL!=""&&!browserHostAllowed(cfg,p.URL){return deny("navigation host not locally allowlisted")}
  raw,_:=json.Marshal(p);approval,cancel:=context.WithTimeout(ctx,30*time.Second);e:=approveLocalMessage(approval,"Nabu Browser Commander — isolated Chrome request:\n"+string(raw));cancel();if e!=nil{return deny("local approval denied or unavailable")}
  ctx,cancel=context.WithTimeout(ctx,140*time.Second);defer cancel()

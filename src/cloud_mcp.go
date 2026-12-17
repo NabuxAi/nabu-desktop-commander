@@ -127,7 +127,7 @@ func (g *Gateway) cloudCall(c cloudClaims, grant cloudGrant, name string, args j
  case "recent_requests":
   if len(a)!=0 {return cloudError("unexpected arguments")}
   jobs:=[]*Job{}
-  for _,j:=range g.state.Jobs {if j.CloudSubject==c.Subject && grant.permits(j.DeviceID) && g.state.Devices[j.DeviceID]!=nil {jobs=append(jobs,j)}}
+  for _,j:=range g.state.Jobs {if j.CloudSubject==c.Subject && grant.permits(j.DeviceID) && g.state.Devices[j.DeviceID]!=nil {if j.Operation==browserOperation&&(!grant.AllowBrowser||!hasCloudScope(c.Scope,"commander:control")||g.state.Devices[j.DeviceID].Owner!=c.Subject){continue};jobs=append(jobs,j)}}
   sort.Slice(jobs,func(i,k int)bool{return jobs[i].Created.After(jobs[k].Created)})
   if len(jobs)>20 {jobs=jobs[:20]}
   out:=[]map[string]any{};for _,j:=range jobs {out=append(out,cloudJobStatus(j))};return cloudText(out)

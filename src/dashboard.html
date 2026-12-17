@@ -775,7 +775,7 @@ const bcMarkup="<section id=\"browserPanel\" class=\"card hidden\" style=\"margi
 $('app').insertAdjacentHTML('beforeend',bcMarkup);
 let bcBusy=false,bcRecording=false,bcSteps=[],bcImage='',bcDeviceID='';
 function bcReset(){bcRecording=false;bcSteps=[];bcBusy=false;bcDeviceID='';if(bcImage)URL.revokeObjectURL(bcImage);bcImage='';$('bcPreview').hidden=true;$('bcPreview').removeAttribute('src');$('bcOutput').textContent='';$('bcText').value='';$('bcURL').value='';$('bcUID').value='';$('bcStatus').textContent='Select a device.';$('bcRecord').textContent='Start recording';bcRender();}
-function bcRender(){$('bcWorkflow').textContent=JSON.stringify(bcSteps,null,2);$('bcReplay').disabled=bcBusy||!bcSteps.length;for(const b of document.querySelectorAll('[data-bc]'))b.disabled=bcBusy||!$('bcDevice').value;}
+function bcRender(){$('bcWorkflow').textContent=JSON.stringify(bcSteps,null,2);$('bcReplay').disabled=bcBusy||!bcSteps.length||!$('bcDevice').value;$('bcDevice').disabled=bcBusy;for(const b of document.querySelectorAll('[data-bc]'))b.disabled=bcBusy||!$('bcDevice').value;}
 function bcDevices(){
  $('browserPanel').classList.toggle('hidden',!cloud||!ssoSession);
  const prev=$('bcDevice').value;$('bcDevice').replaceChildren();
@@ -798,10 +798,10 @@ async function bcRun(p){
   const r=await fetch(path,{headers:{'X-Nabu-Account':activeAccount},cache:'no-store'});check();if(!r.ok)throw Error('Preview expired');const blob=await r.blob();check();
   if(bcImage)URL.revokeObjectURL(bcImage);bcImage=URL.createObjectURL(new Blob([blob],{type:'image/jpeg'}));$('bcPreview').src=bcImage;$('bcPreview').hidden=false;
  }
- if(bcRecording&&['new_tab','navigate','snapshot','console','network','performance','qa','lighthouse','webmcp'].includes(p.action)&&bcSteps.length<30){const s={action:p.action};if(p.url)s.url=p.url;bcSteps.push(s);}
+ if(bcRecording&&['new_tab','navigate','snapshot','console','network','performance','qa','lighthouse','webmcp'].includes(p.action)&&bcSteps.length<30){const s={action:p.action};if(p.url){const u=new URL(p.url);if(u.search||u.hash){$('bcStatus').textContent='Completed; URL with query or fragment not recorded';return;}s.url=p.url;}bcSteps.push(s);}
  $('bcStatus').textContent='Completed · '+p.action;
 }
-async function bcTask(fn){if(bcBusy)return;bcBusy=true;bcRender();try{await fn()}catch(e){$('bcStatus').textContent=e.message}finally{bcBusy=false;bcRender();}}
+async function bcTask(fn){if(bcBusy)return;const generation=epoch;bcBusy=true;bcRender();try{await fn()}catch(e){if(generation===epoch)$('bcStatus').textContent=e.message}finally{if(generation===epoch){bcBusy=false;bcRender();}}}
 for(const b of document.querySelectorAll('[data-bc]'))b.onclick=()=>bcTask(()=>bcRun(bcCommand(b.dataset.bc)));
 $('bcDevice').onchange=bcDevices;
 $('bcRecord').onclick=()=>{bcRecording=!bcRecording;$('bcRecord').textContent=bcRecording?'Stop recording':'Start recording';};
