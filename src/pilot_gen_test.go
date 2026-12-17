@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -112,12 +113,13 @@ type genState struct {
 type oracleStep func(s genState) (thought, call string, next bool)
 
 type oracle struct {
-	mu     sync.Mutex
-	state  string
-	w, h   int
-	steps  []oracleStep
-	at     int
-	budget int
+	observe bool // answer in the guiowl-observe dialect
+	mu      sync.Mutex
+	state   string
+	w, h    int
+	steps   []oracleStep
+	at      int
+	budget  int
 }
 
 func (o *oracle) point(b genBox) string {
@@ -150,7 +152,11 @@ func (o *oracle) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if next {
 		o.at++
 	}
-	content := "Action: " + thought + "\n<tool_call>\n{\"name\": \"computer_use\", \"arguments\": " + call + "}\n</tool_call>"
+	content := "Action: " + thought + "\n<tool_call>"
+	if o.observe {
+		content = "Observation: " + genObservation(s) + "\n" + content
+	}
+	content += "\n{\"name\": \"computer_use\", \"arguments\": " + call + "}\n</tool_call>"
 	json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]string{"content": content}}}})
 }
 
@@ -160,8 +166,102 @@ func (o *oracle) click(what string, box func(genState) genBox) oracleStep {
 	}
 }
 
+// genObservation says what the form shows, from its true state. Only what is
+// on the screen goes in: a selected row scrolled out of view is not mentioned,
+// and the list is left out while the Country menu covers it.
+func genObservation(s genState) string {
+	var parts []string
+	if s.Name == "" {
+		parts = append(parts, "the Name field is empty")
+	} else {
+		parts = append(parts, `the Name field contains "`+s.Name+`"`)
+	}
+	if s.Subscribe {
+		parts = append(parts, "the newsletter box is ticked")
+	} else {
+		parts = append(parts, "the newsletter box is not ticked")
+	}
+	if len(s.Geom.Menu) > 0 {
+		var opts []string
+		for name := range s.Geom.Menu {
+			opts = append(opts, name)
+		}
+		sort.Slice(opts, func(i, j int) bool { return s.Geom.Menu[opts[i]][1] < s.Geom.Menu[opts[j]][1] })
+		parts = append(parts, "the Country menu is open with "+strings.Join(opts, ", "))
+	} else {
+		parts = append(parts, `Country shows "`+s.Country+`"`)
+		first, last := 1<<30, 0
+		for name := range s.Geom.Rows {
+			v, _ := strconv.Atoi(strings.TrimPrefix(name, "Row "))
+			first, last = min(first, v), max(last, v)
+		}
+		if last > 0 {
+			list := fmt.Sprintf("the list shows Row %d to Row %d", first, last)
+			if _, visible := s.Geom.Rows[s.Selected]; visible && s.Selected != "" {
+				list += " with " + s.Selected + " selected"
+			}
+			parts = append(parts, list)
+		}
+	}
+	switch s.Button {
+	case "save":
+		parts = append(parts, `the status line says "Saved"`)
+	case "cancel":
+		parts = append(parts, `the status line says "Cancelled"`)
+	default:
+		parts = append(parts, "the status line is empty")
+	}
+	return "The form is open: " + strings.Join(parts, "; ") + "."
+}
+
 func oracleDone(genState) (string, string, bool) {
 	return "The form shows the requested result, so the task is complete.", `{"action": "terminate", "status": "success"}`, true
+}
+
+// listSteps scroll the list until row n is visible, select it, and then hand
+// over to after.
+func (o *oracle) listSteps(row string, n int, after oracleStep) []oracleStep {
+	return []oracleStep{
+		func(s genState) (string, string, bool) {
+			if _, visible := s.Geom.Rows[row]; visible {
+				return `Click on "` + row + `" in the list.`, `{"action": "left_click", "coordinate": ` + o.point(s.Geom.Rows[row]) + `}`, true
+			}
+			return "Move the mouse over the list of rows.", `{"action": "mouse_move", "coordinate": ` + o.point(s.Geom.List) + `}`, true
+		},
+		func(s genState) (string, string, bool) {
+			if s.Selected == row {
+				return after(s)
+			}
+			if b, visible := s.Geom.Rows[row]; visible {
+				return `Click on "` + row + `" in the list.`, `{"action": "left_click", "coordinate": ` + o.point(b) + `}`, false
+			}
+			first, last := 1<<30, 0
+			for name := range s.Geom.Rows {
+				v, _ := strconv.Atoi(strings.TrimPrefix(name, "Row "))
+				if v < first {
+					first = v
+				}
+				if v > last {
+					last = v
+				}
+			}
+			// One wheel step moves the list by five rows and six are
+			// visible, so single steps never skip a row; take two
+			// steps at a time only while the row is still far away.
+			if n < first {
+				amount := 1
+				if first-n > 10 {
+					amount = 2
+				}
+				return `Scroll up in the list to bring "` + row + `" into view.`, fmt.Sprintf(`{"action": "scroll", "pixels": %d}`, amount), false
+			}
+			amount := 1
+			if n-last > 10 {
+				amount = 2
+			}
+			return `Scroll down in the list to bring "` + row + `" into view.`, fmt.Sprintf(`{"action": "scroll", "pixels": %d}`, -amount), false
+		},
+	}
 }
 
 // TestLinuxFormDataGen writes correct, checked trajectories of form tasks for
@@ -197,6 +297,23 @@ func TestLinuxFormDataGen(t *testing.T) {
 		count = 20
 	}
 	seed, _ := strconv.ParseInt(os.Getenv("NABU_GEN_SEED"), 10, 64)
+	// Several generators can run side by side with different seeds, X
+	// display numbers and run names.
+	dialect := os.Getenv("NABU_GEN_DIALECT")
+	if dialect == "" {
+		dialect = "guiowl-observe"
+	}
+	if !owlDialect(dialect) {
+		t.Fatalf("NABU_GEN_DIALECT must be guiowl or guiowl-observe, not %q", dialect)
+	}
+	displayBase, e := strconv.Atoi(os.Getenv("NABU_GEN_DISPLAY"))
+	if e != nil {
+		displayBase = 90
+	}
+	prefix := os.Getenv("NABU_GEN_PREFIX")
+	if prefix == "" {
+		prefix = "traj"
+	}
 	rng := rand.New(rand.NewSource(seed + 1))
 	script := filepath.Join(t.TempDir(), "form.py")
 	os.WriteFile(script, []byte(tkGenForm), 0o600)
@@ -211,7 +328,7 @@ func TestLinuxFormDataGen(t *testing.T) {
 		scr := screens[n*len(screens)/count]
 		if n == 0 || scr != screens[(n-1)*len(screens)/count] {
 			// One X server per screen size.
-			display := fmt.Sprintf(":%d", 90+n*len(screens)/count)
+			display := fmt.Sprintf(":%d", displayBase+n*len(screens)/count)
 			x := exec.Command("Xvfb", display, "-screen", "0", fmt.Sprintf("%dx%dx24", scr[0], scr[1]), "-nolisten", "tcp")
 			if e := x.Start(); e != nil {
 				t.Fatal(e)
@@ -237,7 +354,7 @@ func TestLinuxFormDataGen(t *testing.T) {
 		opts := cfg["countries"].([]string)
 		fa := rng.Intn(2) == 0
 		lang := map[bool]string{true: "fa", false: "en"}[fa]
-		o := &oracle{w: scr[0], h: scr[1], budget: 14}
+		o := &oracle{w: scr[0], h: scr[1], budget: 16, observe: dialect == "guiowl-observe"}
 		say := func(en, fa []string, args ...any) string {
 			list := en
 			if lang == "fa" {
@@ -248,7 +365,20 @@ func TestLinuxFormDataGen(t *testing.T) {
 		save := o.click(`Click the "Save" button.`, func(s genState) genBox { return s.Geom.Save })
 		var task, kind string
 		var ok func(s genState) bool
-		switch kind = pick([]string{"button", "name", "check", "country", "list", "list", "name+check"}); kind {
+		tick := o.click(`Tick the "Subscribe to newsletter" checkbox.`, func(s genState) genBox { return s.Geom.Subscribe })
+		countrySteps := func(c string) []oracleStep {
+			return []oracleStep{
+				o.click(`Click the "Select" button next to the Country field.`, func(s genState) genBox { return s.Geom.Country }),
+				o.click(`Click on the "`+c+`" option in the Country dropdown menu.`, func(s genState) genBox { return s.Geom.Menu[c] })}
+		}
+		pickRow := func() (string, int) {
+			n := 2 + rng.Intn(rows-1)
+			if n == 25 {
+				n = 23 // Row 25 is kept for the evaluation
+			}
+			return fmt.Sprintf("Row %d", n), n
+		}
+		switch kind = pick([]string{"button", "name", "check", "country", "list", "list", "name+check", "name+country", "list+check"}); kind {
 		case "button":
 			which := pick([]string{"Save", "Cancel"})
 			task = say([]string{"Click the %s button.", "Press %s.", "Please click on %s."}, []string{"روی دکمهٔ %s کلیک کن.", "دکمهٔ %s را بزن.", "لطفاً %s را بزن."}, which)
@@ -286,64 +416,34 @@ func TestLinuxFormDataGen(t *testing.T) {
 			c := pick(opts)
 			task = say([]string{"Choose %s in the Country dropdown, then click Save.", "Set the country to %s and save the form."},
 				[]string{"از منوی Country گزینهٔ %s را انتخاب کن و Save را بزن.", "کشور را روی %s بگذار و فرم را ذخیره کن."}, c)
-			o.steps = []oracleStep{
-				o.click(`Click the "Select" button next to the Country field.`, func(s genState) genBox { return s.Geom.Country }),
-				o.click(`Click on the "`+c+`" option in the Country dropdown menu.`, func(s genState) genBox { return s.Geom.Menu[c] }),
-				save, oracleDone}
+			o.steps = append(countrySteps(c), save, oracleDone)
 			ok = func(s genState) bool { return s.Country == c && s.Button == "save" }
 		case "list":
-			n := 2 + rng.Intn(rows-1)
-			if n == 25 {
-				n = 23
-			}
-			row := fmt.Sprintf("Row %d", n)
+			row, n := pickRow()
 			task = say([]string{"In the list, select %s, then click Save.", "Find %s in the list, select it and save."},
 				[]string{"در لیست، %s را انتخاب کن و بعد Save را بزن.", "%s را در لیست پیدا و انتخاب کن و فرم را ذخیره کن."}, row)
-			o.steps = []oracleStep{
-				func(s genState) (string, string, bool) {
-					if _, visible := s.Geom.Rows[row]; visible {
-						return `Click on "` + row + `" in the list.`, `{"action": "left_click", "coordinate": ` + o.point(s.Geom.Rows[row]) + `}`, true
-					}
-					return "Move the mouse over the list of rows.", `{"action": "mouse_move", "coordinate": ` + o.point(s.Geom.List) + `}`, true
-				},
-				func(s genState) (string, string, bool) {
-					if s.Selected == row {
-						return save(s)
-					}
-					if b, visible := s.Geom.Rows[row]; visible {
-						return `Click on "` + row + `" in the list.`, `{"action": "left_click", "coordinate": ` + o.point(b) + `}`, false
-					}
-					first, last := 1<<30, 0
-					for name := range s.Geom.Rows {
-						v, _ := strconv.Atoi(strings.TrimPrefix(name, "Row "))
-						if v < first {
-							first = v
-						}
-						if v > last {
-							last = v
-						}
-					}
-					// One wheel step moves the list by five rows and six are
-					// visible, so single steps never skip a row; take two
-					// steps at a time only while the row is still far away.
-					if n < first {
-						amount := 1
-						if first-n > 10 {
-							amount = 2
-						}
-						return `Scroll up in the list to bring "` + row + `" into view.`, fmt.Sprintf(`{"action": "scroll", "pixels": %d}`, amount), false
-					}
-					amount := 1
-					if n-last > 10 {
-						amount = 2
-					}
-					return `Scroll down in the list to bring "` + row + `" into view.`, fmt.Sprintf(`{"action": "scroll", "pixels": %d}`, -amount), false
-				},
-				oracleDone}
+			o.steps = append(o.listSteps(row, n, save), oracleDone)
 			ok = func(s genState) bool { return s.Selected == row && s.Button == "save" }
+		case "list+check":
+			row, n := pickRow()
+			task = say([]string{"Select %s in the list, tick the newsletter checkbox and click Save.", "Pick %s from the list, subscribe to the newsletter, then save."},
+				[]string{"%s را در لیست انتخاب کن، تیک خبرنامه را بزن و Save را بزن.", "از لیست %s را انتخاب کن، عضو خبرنامه شو و فرم را ذخیره کن."}, row)
+			o.steps = append(o.listSteps(row, n, tick), save, oracleDone)
+			ok = func(s genState) bool { return s.Selected == row && s.Subscribe && s.Button == "save" }
+		case "name+country":
+			text, c := pick(names), pick(opts)
+			task = say([]string{"Type %s into the Name field, choose %s as the country and save.", "Enter the name %s, set Country to %s, then click Save."},
+				[]string{"در فیلد Name بنویس «%s»، کشور را %s انتخاب کن و ذخیره کن.", "اسم «%s» را وارد کن، از منوی Country گزینهٔ %s را بزن و Save را بزن."}, text, c)
+			o.steps = []oracleStep{
+				o.click("Click on the Name text field to activate it for text input.", func(s genState) genBox { return s.Geom.Name }),
+				func(genState) (string, string, bool) {
+					return `Type "` + text + `" into the active Name text field.`, `{"action": "type", "text": ` + owlText(text) + `}`, true
+				}}
+			o.steps = append(append(o.steps, countrySteps(c)...), save, oracleDone)
+			ok = func(s genState) bool { return s.Name == text && s.Country == c && s.Button == "save" }
 		}
 
-		run := filepath.Join(dir, fmt.Sprintf("traj%04d", n))
+		run := filepath.Join(dir, fmt.Sprintf("%s%04d", prefix, n))
 		os.RemoveAll(run)
 		o.state = filepath.Join(t.TempDir(), "state.json")
 		win := exec.Command(py, script, o.state, string(cfgJSON))
@@ -358,8 +458,8 @@ func TestLinuxFormDataGen(t *testing.T) {
 		}
 		time.Sleep(400 * time.Millisecond)
 		srv := httptest.NewServer(o)
-		res, e := runPilotLoop(context.Background(), sysDesktop{}, Config{}, pilotOptions{Task: task, Tier: nano, MaxSteps: 14, Out: io.Discard, LogDir: run,
-			Settle: 380 * time.Millisecond, Local: pilotEndpoint{URL: srv.URL, Dialect: "guiowl"}})
+		res, e := runPilotLoop(context.Background(), sysDesktop{}, Config{}, pilotOptions{Task: task, Tier: nano, MaxSteps: 16, Out: io.Discard, LogDir: run,
+			Settle: 380 * time.Millisecond, Local: pilotEndpoint{URL: srv.URL, Dialect: dialect}})
 		srv.Close()
 		time.Sleep(300 * time.Millisecond)
 		var s genState
@@ -374,7 +474,7 @@ func TestLinuxFormDataGen(t *testing.T) {
 			solved++
 		} else {
 			failed++
-			t.Logf("traj%04d NOT solved (%s, %s): %q %v state=%s", n, kind, lang, res, e, b)
+			t.Logf("%s%04d NOT solved (%s, %s): %q %v state=%s", prefix, n, kind, lang, res, e, b)
 		}
 	}
 	t.Logf("generated %d checked trajectories in %s, %d discarded", solved, dir, failed)

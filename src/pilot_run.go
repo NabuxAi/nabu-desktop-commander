@@ -71,7 +71,7 @@ func runPilotLoop(ctx context.Context, d Desktop, cfg Config, o pilotOptions) (s
 			ep.Model = t.Model
 		}
 		hud.Notify(hudMsg{State: "think", Tier: t.Name, Step: step, Max: o.MaxSteps, Detail: clip(o.Task, 60)})
-		s := PilotLogStep{Task: o.Task, OS: runtime.GOOS, Step: step, Width: w, Height: h, Tier: t.Name, Model: ep.Model, Time: time.Now().UTC()}
+		s := PilotLogStep{Task: o.Task, OS: runtime.GOOS, Step: step, Width: w, Height: h, Tier: t.Name, Dialect: ep.Dialect, Model: ep.Model, Time: time.Now().UTC()}
 		record := func() error {
 			if o.LogDir == "" {
 				return nil
@@ -115,6 +115,9 @@ func runPilotLoop(ctx context.Context, d Desktop, cfg Config, o pilotOptions) (s
 		s.Action = &a
 		b, _ := json.Marshal(a)
 		line := string(b)
+		if seen := owlObservation(out); seen != "" {
+			fmt.Fprintf(o.Out, "step %d [%s] seen: %s\n", step, t.Name, seen)
+		}
 		fmt.Fprintf(o.Out, "step %d [%s] %s\n", step, t.Name, line)
 		if last != nil && similarAction(*last, a) {
 			repeats++
@@ -227,7 +230,7 @@ func pilotRun(args []string) error {
 	task := f.String("task", "", "what to do, in plain words")
 	local := f.String("local", "http://127.0.0.1:8080", "local OpenAI-compatible model server")
 	localModel := f.String("local-model", "", "model name on the local server (default: the tier's name)")
-	localDialect := f.String("local-dialect", "guiowl", "how the local model talks: guiowl (GUI-Owl / Qwen-VL tool calls) or nabu (the Nabu JSON format)")
+	localDialect := f.String("local-dialect", "guiowl", "how the local model talks: guiowl (GUI-Owl / Qwen-VL tool calls), guiowl-observe (the same, each answer starting with what the model sees; the fine-tuned Nabu Pilot) or nabu (the Nabu JSON format)")
 	gate := f.String("gate", "https://gate.nabuxai.com", "NabuGate base URL; its key is read from NABUGATE_API_KEY")
 	online := f.Bool("online", true, "allow the NabuGate online model; screenshots are then sent to it")
 	tier := f.String("tier", "", "force a tier instead of probing: nano, small, base, large or online")
@@ -240,6 +243,14 @@ func pilotRun(args []string) error {
 	}
 	if strings.TrimSpace(*task) == "" || *max < 1 || *max > 100 {
 		return errors.New("--task is required and --max-steps must be 1-100")
+	}
+	dialect := *localDialect
+	switch dialect {
+	case "guiowl", "guiowl-observe":
+	case "nabu":
+		dialect = ""
+	default:
+		return errors.New("--local-dialect must be guiowl, guiowl-observe or nabu")
 	}
 	var cfg Config
 	if b, e := os.ReadFile(*path); e == nil {
@@ -298,7 +309,7 @@ func pilotRun(args []string) error {
 	result, e := runPilotLoop(ctx, sysDesktop{}, cfg, pilotOptions{
 		HUD:  hud,
 		Task: *task, Tier: t, Online: *online, MaxSteps: *max, DryRun: *dry, LogDir: *logDir,
-		Local: pilotEndpoint{URL: *local, Model: *localModel, Dialect: strings.TrimPrefix(*localDialect, "nabu")}, Gate: pilotEndpoint{URL: *gate, Key: key},
+		Local: pilotEndpoint{URL: *local, Model: *localModel, Dialect: dialect}, Gate: pilotEndpoint{URL: *gate, Key: key},
 		Settle: 800 * time.Millisecond, Out: os.Stderr,
 	})
 	if e != nil {

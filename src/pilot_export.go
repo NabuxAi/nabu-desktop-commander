@@ -80,7 +80,14 @@ func exportTrajectory(dir, base string) ([]exportExample, error) {
 		}
 		first := owlFirstKept(steps, func(owlStep) bool { return true })
 		text := exportPart{Type: "text", Text: guiOwlInstruction(s.Task, steps[:first])}
-		msgs := []exportMessage{{Role: "system", Content: []exportPart{{Type: "text", Text: guiOwlSystem}}}}
+		dialect := s.Dialect
+		if dialect == "" {
+			dialect = "guiowl" // logs written before the dialect was recorded
+		}
+		if !owlDialect(dialect) {
+			return nil, fmt.Errorf("step %d uses dialect %q, not a GUI-Owl one", s.Step, dialect)
+		}
+		msgs := []exportMessage{{Role: "system", Content: []exportPart{{Type: "text", Text: owlSystemFor(dialect)}}}}
 		for i, st := range steps[first:] {
 			content := []exportPart{image(shas[first+i])}
 			if i == 0 {

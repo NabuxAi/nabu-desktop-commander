@@ -188,18 +188,19 @@ func toPixel(n, size int) int {
 // PilotLogStep is one line of the trajectory log. The log is the audit trail of
 // what the model did on the machine and, once reviewed, the fine-tuning data.
 type PilotLogStep struct {
-	Task   string    `json:"task"`
-	OS     string    `json:"os"`
-	Step   int       `json:"step"`
-	Screen string    `json:"screen_sha256"`
-	Width  int       `json:"width"`
-	Height int       `json:"height"`
-	Tier   string    `json:"tier"`
-	Model  string    `json:"model"`
-	Output string    `json:"output"`
-	Action *Action   `json:"action,omitempty"`
-	Error  string    `json:"error,omitempty"`
-	Time   time.Time `json:"time"`
+	Task    string    `json:"task"`
+	OS      string    `json:"os"`
+	Step    int       `json:"step"`
+	Screen  string    `json:"screen_sha256"`
+	Width   int       `json:"width"`
+	Height  int       `json:"height"`
+	Tier    string    `json:"tier"`
+	Dialect string    `json:"dialect,omitempty"`
+	Model   string    `json:"model"`
+	Output  string    `json:"output"`
+	Action  *Action   `json:"action,omitempty"`
+	Error   string    `json:"error,omitempty"`
+	Time    time.Time `json:"time"`
 }
 
 // recordStep stores the screenshot once under its hash and appends the step.
@@ -251,8 +252,8 @@ var pilotModelTimeout = 120 * time.Second
 // and returns the raw model output for parsePilotOutput.
 func askPilot(ctx context.Context, ep pilotEndpoint, task string, history []string, steps []owlStep, png []byte) (string, error) {
 	var messages []any
-	if ep.Dialect == "guiowl" {
-		messages = guiOwlMessages(task, steps, png)
+	if owlDialect(ep.Dialect) {
+		messages = guiOwlMessages(owlSystemFor(ep.Dialect), task, steps, png)
 	} else {
 		text := "Task: " + task
 		if len(history) > 0 {
