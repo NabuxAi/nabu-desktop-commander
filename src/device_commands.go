@@ -19,7 +19,7 @@ type DeviceCommand struct {
  Target string `json:"target,omitempty"`
 }
 var deviceCommands = map[string][]string{
- "android": {"status","open_url","open_app","volume","notification","tasker_run","tap","swipe","type","back","home","apps"},
+ "android": {"status","open_url","open_app","volume","notification","tasker_run","tap","swipe","type","apps"},
  "ios": {"status","open_url","shortcut_run"},
 }
 func commandAllowed(d *Device,c DeviceCommand) bool {
@@ -33,10 +33,13 @@ func validateDeviceCommand(c DeviceCommand) error {
   u,e:=url.Parse(c.Target);if e!=nil||u.Hostname()==""||u.User!=nil||(u.Scheme!="https"&&u.Scheme!="http"){return errors.New("HTTP(S) URL required")}
  case "volume":
   n,e:=strconv.Atoi(c.Target);if e!=nil||n<0||n>100{return errors.New("volume must be 0–100")}
- case "open_app","tasker_run","shortcut_run","notification","type":
+ case "open_app","tasker_run","shortcut_run","notification":
   if strings.TrimSpace(c.Target)==""{return errors.New("target required")}
+ case "type":
+  app,data,ok:=strings.Cut(c.Target,"|");if !ok||app==""||strings.TrimSpace(data)==""||len(data)>512{return errors.New("type requires allowlisted package|text")}
  case "tap","swipe":
-  coords:=strings.Split(c.Target,",");want:=2;if c.Action=="swipe"{want=4};if len(coords)!=want{return errors.New("coordinates must be comma-separated, normalized 0–1000")}
+  app,data,ok:=strings.Cut(c.Target,"|");if !ok||app==""{return errors.New("gesture requires allowlisted package|coordinates")}
+  coords:=strings.Split(data,",");want:=2;if c.Action=="swipe"{want=4};if len(coords)!=want{return errors.New("coordinates must be comma-separated, normalized 0–1000")}
   for _,v:=range coords{n,e:=strconv.Atoi(strings.TrimSpace(v));if e!=nil||n<0||n>1000{return errors.New("coordinate outside 0–1000")}}
  default:return errors.New("unsupported action")
  }
@@ -70,7 +73,7 @@ func (g *Gateway) workspaceDeviceCommand(w http.ResponseWriter,r *http.Request){
 }
 func mobileToolDefinitions()[]map[string]any{
  return []map[string]any{
- cloudTool("mobile_action","Queue a locally approved Android/iOS action. Target is a URL, allowlisted app/task/shortcut, volume 0–100, notification text, or normalized coordinates for tap/swipe. iOS only supports status, HTTP(S) URL and an allowlisted Shortcut. The user must approve on the phone.",map[string]any{"device_id":map[string]string{"type":"string"},"action":map[string]any{"type":"string","enum":[]string{"status","open_url","open_app","volume","notification","tasker_run","tap","swipe","type","back","home","apps","shortcut_run"}},"target":map[string]string{"type":"string"}},[]string{"device_id","action"},false),
+ cloudTool("mobile_action","Queue a locally approved Android/iOS action. Target is a URL, allowlisted app/task/shortcut, volume 0–100, notification text, or package|normalized coordinates for tap/swipe, or package|text for type. iOS only supports status, HTTP(S) URL and an allowlisted Shortcut. The user must approve on the phone.",map[string]any{"device_id":map[string]string{"type":"string"},"action":map[string]any{"type":"string","enum":[]string{"status","open_url","open_app","volume","notification","tasker_run","tap","swipe","type","back","home","apps","shortcut_run"}},"target":map[string]string{"type":"string"}},[]string{"device_id","action"},false),
  cloudTool("desktop_input","Queue one locally approved macOS Pilot action. Requires native input opt-in for click/type. Coordinates are explicit main-display pixels. Actions: mouse_click, keyboard_text, set_mute, open_url.",map[string]any{"device_id":map[string]string{"type":"string"},"step":map[string]any{"type":"object","additionalProperties":false,"required":[]string{"action"},"properties":map[string]any{"action":map[string]any{"type":"string","enum":[]string{"mouse_click","keyboard_text","set_mute","open_url"}},"x":map[string]string{"type":"integer"},"y":map[string]string{"type":"integer"},"text":map[string]string{"type":"string"},"muted":map[string]string{"type":"boolean"},"url":map[string]string{"type":"string"}}}},[]string{"device_id","step"},false),
  }
 }
