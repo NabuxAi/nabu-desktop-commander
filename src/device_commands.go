@@ -19,8 +19,8 @@ type DeviceCommand struct {
  Target string `json:"target,omitempty"`
 }
 var deviceCommands = map[string][]string{
- "android": {"status","open_url","open_app","volume","notification","tasker_run","tap","swipe","type","apps"},
- "ios": {"status","open_url","shortcut_run"},
+ "android": {"status","open_url","open_app","volume","notification","tasker_run","tap","swipe","type","apps","speak","file_info"},
+ "ios": {"status","open_url","shortcut_run","speak","file_info"},
 }
 func commandAllowed(d *Device,c DeviceCommand) bool {
  return d!=nil && cloudOnline(d) && slices.Contains(deviceCommands[d.OS],c.Action) && slices.Contains(d.DesktopActions,"mobile:"+c.Action)
@@ -28,12 +28,12 @@ func commandAllowed(d *Device,c DeviceCommand) bool {
 func validateDeviceCommand(c DeviceCommand) error {
  if c.DeviceID==""||len(c.DeviceID)>128||len(c.Target)>1024||strings.ContainsRune(c.Target,0){return errors.New("invalid device or target")}
  switch c.Action{
- case "status","back","home","apps":if c.Target!=""{return errors.New("target must be empty")}
+ case "status","apps","file_info":if c.Target!=""{return errors.New("target must be empty")}
  case "open_url":
   u,e:=url.Parse(c.Target);if e!=nil||u.Hostname()==""||u.User!=nil||(u.Scheme!="https"&&u.Scheme!="http"){return errors.New("HTTP(S) URL required")}
  case "volume":
   n,e:=strconv.Atoi(c.Target);if e!=nil||n<0||n>100{return errors.New("volume must be 0–100")}
- case "open_app","tasker_run","shortcut_run","notification":
+ case "open_app","tasker_run","shortcut_run","notification","speak":
   if strings.TrimSpace(c.Target)==""{return errors.New("target required")}
  case "type":
   app,data,ok:=strings.Cut(c.Target,"|");if !ok||app==""||strings.TrimSpace(data)==""||len(data)>512{return errors.New("type requires allowlisted package|text")}
@@ -83,7 +83,7 @@ func (g *Gateway) workspaceDeviceCommand(w http.ResponseWriter,r *http.Request){
 }
 func mobileToolDefinitions()[]map[string]any{
  return []map[string]any{
- cloudTool("mobile_action","Queue a locally approved Android/iOS action. Target is a URL, allowlisted app/task/shortcut, volume 0–100, notification text, or package|normalized coordinates for tap/swipe, or package|text for type. iOS only supports status, HTTP(S) URL and an allowlisted Shortcut. The user must approve on the phone.",map[string]any{"device_id":map[string]string{"type":"string"},"action":map[string]any{"type":"string","enum":[]string{"status","open_url","open_app","volume","notification","tasker_run","tap","swipe","type","back","home","apps","shortcut_run"}},"target":map[string]string{"type":"string"}},[]string{"device_id","action"},false),
+ cloudTool("mobile_action","Queue a locally approved Android/iOS action. Target is a URL, allowlisted app/task/shortcut, volume 0–100, notification text, or package|normalized coordinates for tap/swipe, or package|text for type. Both platforms support approved speech playback and user-selected file metadata. iOS also supports status, HTTP(S) URL and an allowlisted Shortcut. The user must approve on the phone.",map[string]any{"device_id":map[string]string{"type":"string"},"action":map[string]any{"type":"string","enum":[]string{"status","open_url","open_app","volume","notification","tasker_run","tap","swipe","type","apps","shortcut_run","speak","file_info"}},"target":map[string]string{"type":"string"}},[]string{"device_id","action"},false),
  cloudTool("desktop_input","Queue one locally approved macOS Pilot action. Requires native input opt-in for click/type. Coordinates are explicit main-display pixels. Actions: mouse_click, keyboard_text, set_mute, open_url.",map[string]any{"device_id":map[string]string{"type":"string"},"step":map[string]any{"type":"object","additionalProperties":false,"required":[]string{"action"},"properties":map[string]any{"action":map[string]any{"type":"string","enum":[]string{"mouse_click","keyboard_text","set_mute","open_url"}},"x":map[string]string{"type":"integer"},"y":map[string]string{"type":"integer"},"text":map[string]string{"type":"string"},"muted":map[string]string{"type":"boolean"},"url":map[string]string{"type":"string"}}}},[]string{"device_id","step"},false),
  }
 }
@@ -104,4 +104,14 @@ func (g *Gateway) cloudDeviceCommand(c cloudClaims,grant cloudGrant,name string,
  for _,j:=range g.state.Jobs{if j.DeviceID==d.ID&&j.Operation=="pilot"&&(j.Status=="running"||(j.Status=="queued"&&time.Since(j.Created)<2*time.Minute)){return cloudError("Pilot task already active")}}
  j:=&Job{ID:token()[:24],DeviceID:d.ID,Operation:"pilot",PilotSteps:[]PilotStep{p.Step},Owner:c.Subject,CloudSubject:c.Subject,Timeout:90,Status:"queued",Created:time.Now().UTC()}
  if e:=g.persistScopedCommand(j);e!=nil{return cloudError(e.Error())};return cloudText(cloudJobStatus(j))
+}
+
+func (g *Gateway) mobileDisconnect(w http.ResponseWriter,r *http.Request){
+ g.mu.Lock();defer g.mu.Unlock()
+ d:=g.authDevice(r)
+ if d==nil||(d.OS!="android"&&d.OS!="ios"){fail(w,401,"mobile authorization required");return}
+ d.LastSeen=time.Time{}
+ d.DesktopActions=nil
+ if g.notify!=nil{g.signal()}
+ write(w,200,map[string]string{"status":"offline"})
 }
