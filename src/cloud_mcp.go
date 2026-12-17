@@ -95,7 +95,7 @@ func cloudError(msg string) map[string]any {r:=cloudText(map[string]string{"erro
 func cloudOnline(d *Device) bool {return !d.LastSeen.IsZero() && time.Since(d.LastSeen)<45*time.Second}
 func cloudJobStatus(j *Job) map[string]any {
  status:=j.Status
- if status=="queued" && time.Since(j.Created)>=time.Hour { status="expired" }
+ if status=="queued" && (time.Since(j.Created)>=time.Hour || ((j.Operation=="mobile_action"||j.Operation=="pilot")&&time.Since(j.Created)>=2*time.Minute)) { status="expired" }
  if status=="running" && time.Since(j.Started)>time.Duration(j.Timeout+60)*time.Second { status="unknown" }
  out:=map[string]any{"request_id":j.ID,"device_id":j.DeviceID,"status":status,"created":j.Created}
  if j.Result!=nil {out["exit_code"]=j.Result.ExitCode;if j.Operation=="mobile_action"||j.Operation=="pilot"{out["detail"]=j.Result.Stdout;out["error"]=j.Result.Error};out["mute_verified"]=status=="completed" && strings.TrimSpace(j.Result.Stdout)=="true"}
