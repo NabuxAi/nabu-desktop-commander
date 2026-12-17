@@ -1,0 +1,160 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"time"
+)
+
+const cloudClient = "nabu-commander-chatgpt"
+
+func protectedResource(w http.ResponseWriter, r *http.Request) {
+	write(w, 200, map[string]any{"resource": nabuOrigin + "/mcp", "authorization_servers": []string{nabuIssuer}, "scopes_supported": []string{"openid", "profile"}, "bearer_methods_supported": []string{"header"}})
+}
+
+func cloudOwner(r *http.Request) string {
+	access := bearer(r)
+	if !sso.enabled() || len(access) < 32 || len(access) > 16384 {
+		return ""
+	}
+	form := url.Values{"client_id": {nabuClient}, "client_secret": {sso.secret}, "token": {access}}
+	req, err := http.NewRequestWithContext(r.Context(), "POST", nabuIssuer+"/oauth/introspect", strings.NewReader(form.Encode()))
+	if err != nil {
+		return ""
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	response, err := sso.client.Do(req)
+	if err != nil {
+		return ""
+	}
+	var claims struct {
+		Active bool
+		Sub    string
+		Aud    string
+		Client string `json:"client_id"`
+		Use    string `json:"token_use"`
+		Exp    int64
+	}
+	if nabuDecode(response, &claims) != nil || !claims.Active || claims.Client != cloudClient || claims.Aud != cloudClient || claims.Use != "access" || claims.Exp <= time.Now().Unix() || !sso.permits(claims.Sub) || strings.HasPrefix(claims.Sub, "client:") {
+		return ""
+	}
+	return claims.Sub
+}
+
+func cloudTools() []any {
+	tools := []any{}
+	add := func(name, description string, fields map[string]any, required []string, read bool) {
+		schema := map[string]any{"type": "object", "properties": fields, "additionalProperties": false}
+		if len(required) > 0 {
+			schema["required"] = required
+		}
+		schemes := []map[string]any{{"type": "oauth2", "scopes": []string{"openid", "profile"}}}
+		tools = append(tools, map[string]any{"name": name, "description": description, "inputSchema": schema, "securitySchemes": schemes, "_meta": map[string]any{"securitySchemes": schemes}, "annotations": map[string]bool{"readOnlyHint": read, "destructiveHint": false, "openWorldHint": !read, "idempotentHint": read}})
+	}
+	add("device_status", "List my linked computers, last contact, online status and enabled desktop actions.", map[string]any{}, nil, true)
+	add("recent_requests", "Show my recent desktop requests and their status.", map[string]any{}, nil, true)
+	add("request_result", "Read the result of one of my requests.", map[string]any{"id": map[string]string{"type": "string"}}, []string{"id"}, true)
+	add("desktop_action", "Open a web address, search Google, open a configured app or a workspace folder on a selected online computer.", map[string]any{
+		"device_id": map[string]string{"type": "string"},
+		"operation": map[string]any{"type": "string", "enum": []string{"open_url", "search_web", "open_app", "open_folder"}},
+		"path":      map[string]string{"type": "string", "description": "HTTP(S) URL, search terms, approved app name, or folder path."},
+	}, []string{"device_id", "operation", "path"}, false)
+	return tools
+}
+
+func (g *Gateway) cloudCall(r *http.Request, owner string, params json.RawMessage) any {
+	var call struct {
+		Name      string
+		Arguments struct {
+			ID        string
+			Device    string `json:"device_id"`
+			Operation string
+			Path      string
+		}
+	}
+	reply := func(message string, bad bool) any {
+		return map[string]any{"isError": bad, "content": []map[string]string{{"type": "text", "text": message}}}
+	}
+	if json.Unmarshal(params, &call) != nil {
+		return reply("Invalid arguments", true)
+	}
+	a := call.Arguments
+	ctx := context.WithValue(r.Context(), workspaceSubjectKey{}, owner)
+	request := r.WithContext(ctx)
+	recorder := httptest.NewRecorder()
+	switch call.Name {
+	case "device_status":
+		g.devices(recorder, request)
+	case "recent_requests":
+		g.jobs(recorder, request)
+	case "request_result":
+		request.SetPathValue("id", a.ID)
+		g.job(recorder, request)
+	case "desktop_action":
+		if !isDesktopOperation(a.Operation) {
+			return reply("Unsupported desktop action", true)
+		}
+		body, _ := json.Marshal(map[string]any{"device_id": a.Device, "operation": a.Operation, "path": a.Path, "timeout_seconds": 20})
+		request.Body = io.NopCloser(bytes.NewReader(body))
+		g.submit(recorder, request)
+	default:
+		return reply("Unknown tool", true)
+	}
+	return reply(recorder.Body.String(), recorder.Code >= 400)
+}
+
+func (g *Gateway) cloudMCP(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("Origin") != "" {
+		fail(w, 403, "Unsupported origin")
+		return
+	}
+	var req rpcRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	if req.JSONRPC != "2.0" {
+		fail(w, 400, "invalid JSON-RPC")
+		return
+	}
+	// Schema discovery is public. No account data or action is public.
+	owner := ""
+	if req.Method == "tools/call" {
+		owner = cloudOwner(r)
+		if owner == "" {
+			w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="https://link.nabuxai.com/.well-known/oauth-protected-resource/mcp", scope="openid profile"`)
+			fail(w, 401, "Connect your Nabu account")
+			return
+		}
+	}
+	if len(req.ID) == 0 || string(req.ID) == "null" {
+		w.WriteHeader(202)
+		return
+	}
+	response := map[string]any{"jsonrpc": "2.0", "id": req.ID}
+	switch req.Method {
+	case "initialize":
+		var p struct{ ProtocolVersion string }
+		json.Unmarshal(req.Params, &p)
+		switch p.ProtocolVersion {
+		case "2025-03-26", "2025-06-18", "2025-11-25":
+		default:
+			p.ProtocolVersion = "2025-06-18"
+		}
+		response["result"] = map[string]any{"protocolVersion": p.ProtocolVersion, "serverInfo": map[string]string{"name": "nabu-commander-cloud", "version": version}, "capabilities": map[string]any{"tools": map[string]any{}}}
+	case "ping":
+		response["result"] = map[string]any{}
+	case "tools/list":
+		response["result"] = map[string]any{"tools": cloudTools()}
+	case "tools/call":
+		response["result"] = g.cloudCall(r, owner, req.Params)
+	default:
+		response["error"] = map[string]any{"code": -32601, "message": "Method not found"}
+	}
+	write(w, 200, response)
+}

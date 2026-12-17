@@ -3,9 +3,13 @@ set -euo pipefail
 cd "$(dirname "$0")"
 out="${1:-$PWD/dist}"
 mkdir -p "$out"
+out=$(cd "$out" && pwd)
+mkdir -p "$out"
 app="$out/Nabu Desktop Commander.app"
 mkdir -p "$app/Contents/MacOS"
+(cd ../src && go build -trimpath -ldflags "-X main.version=${NABU_RELEASE_VERSION:-0.6.0} -X main.updatePublicKey=${OTA_PUBLIC_KEY:-}" -o "$app/Contents/MacOS/nabu-commander" .)
 cp Info.plist "$app/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${NABU_RELEASE_VERSION:-0.6.0}" "$app/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist"
 xcrun swiftc -swift-version 5 -parse-as-library -O -target "$(uname -m)-apple-macos13.0" NabuCommander.swift -o "$app/Contents/MacOS/NabuCommander"
 mkdir -p "$app/Contents/Resources"
@@ -22,6 +26,7 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns "$tmp/Commander.iconset" -o "$app/Contents/Resources/Commander.icns"
 identity="${SIGN_IDENTITY:--}"
+codesign --force --sign "$identity" "$app/Contents/MacOS/nabu-commander"
 if [ "$identity" = "-" ]; then
   codesign --force --sign - "$app"
 else
