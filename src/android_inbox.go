@@ -4,6 +4,7 @@ import (
  "crypto/sha256"
  "encoding/base64"
  "encoding/hex"
+ "encoding/json"
  "net/http"
  "slices"
  "strings"
@@ -63,7 +64,7 @@ func(g *Gateway) androidInboxRequest(w http.ResponseWriter,r *http.Request){
  if d==nil||d.OS!="android"||d.Owner==""||!slices.Contains(d.DesktopActions,"android_file"){fail(w,401,"Android file authorization required");return}
  g.pruneAndroidInbox(time.Now())
  item:=g.androidInbox[d.ID]
- if item==nil{write(w,200,nil);return}
+ if item==nil{write(w,200,json.RawMessage("null"));return}
  id:=r.PathValue("id")
  if id!=""&&id!=item.ID{fail(w,404,"file unavailable");return}
  if action:=r.PathValue("action");action!=""&&action!="ack"{fail(w,404,"unsupported action");return}
