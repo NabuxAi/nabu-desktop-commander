@@ -30,6 +30,8 @@ Dashboard or admin REST API: `POST /v1/jobs` with `device_id`, `operation: downl
 
 ## MCP and NabuDev integration
 
+Cloud MCP (`POST /mcp` without a static token): anonymous `initialize` and `tools/list` return schemas only, and every `tools/call` needs a NabuAuth access token checked by introspection, bound to the resource `https://link.nabuxai.com/mcp`, plus an explicit subject-to-device grant in `NABU_MCP_SUBJECT_GRANTS`. Mute on macOS also needs the `commander:control` scope. This needs the NabuAuth side (NabuAuth PR #33) deployed together with the gateway; see `docs/cloud-mcp-rollout.md`.
+
 Remote read-only MCP preview: set an independent random `NABU_MCP_READ_TOKEN`, different from the administrator token. `POST /mcp` via the HTTPS gateway accepts JSON-RPC initialize, ping, tools/list and tools/call (`device_status`). JSON responses, stateless, no SSE, no browser Origins. Advertises MCP protocol 2025-03-26; interoperability with external clients not verified. Example curl:
 
 ```sh

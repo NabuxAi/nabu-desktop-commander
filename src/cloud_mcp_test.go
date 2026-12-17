@@ -1,63 +1,40 @@
 package main
 
 import (
-	"io"
-	"net/http"
-	"net/http/httptest"
-	"strings"
-	"testing"
+ "encoding/json"
+ "net/http/httptest"
+ "strings"
+ "testing"
+ "time"
 )
 
-type mockIntrospection string
-
-func (m mockIntrospection) RoundTrip(r *http.Request) (*http.Response, error) {
-	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(string(m)))}, nil
+func TestCloudClaims(t *testing.T) {
+ now:=time.Now()
+ c:=cloudClaims{Active:true,Subject:"u",Audience:cloudResource,ClientID:cloudClient,Scope:"openid profile",Exp:now.Add(time.Hour).Unix(),TokenUse:"access"}
+ if !c.valid(now) {t.Fatal("valid claims rejected")}
+ c.TokenUse="id";if c.valid(now){t.Fatal("ID token accepted")}
+ c.TokenUse="access";c.Audience="other";if c.valid(now){t.Fatal("wrong audience accepted")}
+ c.Audience=cloudResource;c.Exp=now.Unix();if c.valid(now){t.Fatal("expired token accepted")}
 }
-func TestCloudDevices(t *testing.T) {
-	old := sso
-	defer func() { sso = old }()
-	sso = newNabuSSO()
-	sso.allowed = nil
-	sso.secret = token()
-	g := &Gateway{state: State{Devices: map[string]*Device{"a": {Name: "mine", Owner: "alice"}, "b": {Name: "other", Owner: "bob"}}}}
-	h := g.routes()
-	call := func(client string) *httptest.ResponseRecorder {
-		sso.client.Transport = mockIntrospection(`{"active":true,"sub":"alice","exp":4102444800,"token_use":"access","aud":"nabu-commander-chatgpt","client_id":"` + client + `"}`)
-		req := httptest.NewRequest("POST", "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"device_status","arguments":{}}}`))
-		req.Header.Set("Authorization", "Bearer "+token())
-		res := httptest.NewRecorder()
-		h.ServeHTTP(res, req)
-		return res
-	}
-	if call("another-client").Code != 401 {
-		t.Fatal("accepted unrelated token")
-	}
-	res := call(cloudClient)
-	if res.Code != 200 || !strings.Contains(res.Body.String(), "mine") || strings.Contains(res.Body.String(), "other") {
-		t.Fatal(res.Body.String())
-	}
+func TestCloudDiscovery(t *testing.T) {
+ g:=&Gateway{}
+ w:=httptest.NewRecorder()
+ g.routes().ServeHTTP(w,httptest.NewRequest("GET","/.well-known/oauth-protected-resource/mcp",nil))
+ if w.Code!=200 || !strings.Contains(w.Body.String(),cloudResource) {t.Fatal(w.Code,w.Body.String())}
+ w=httptest.NewRecorder()
+ g.routes().ServeHTTP(w,httptest.NewRequest("POST","/mcp",strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"device_status","arguments":{}}}`)))
+ if w.Code!=401 || !strings.Contains(w.Header().Get("WWW-Authenticate"),cloudMetadata) {t.Fatal(w.Code,w.Header())}
+ w=httptest.NewRecorder()
+ g.routes().ServeHTTP(w,httptest.NewRequest("POST","/mcp",strings.NewReader(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`)))
+ if w.Code!=200 || !strings.Contains(w.Body.String(),"desktop_action") || !strings.Contains(w.Body.String(),"securitySchemes") {t.Fatal(w.Code,w.Body.String())}
 }
-
-func TestCloudPublicDiscovery(t *testing.T) {
-	old := sso
-	defer func() { sso = old }()
-	sso = newNabuSSO()
-	sso.secret = token()
-	g := &Gateway{}
-	h := g.routes()
-	for _, method := range []string{"initialize", "tools/list", "tools/call"} {
-		req := httptest.NewRequest("POST", "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"`+method+`","params":{"name":"device_status","arguments":{}}}`))
-		res := httptest.NewRecorder()
-		h.ServeHTTP(res, req)
-		if method == "tools/call" {
-			if res.Code != 401 {
-				t.Fatal(res.Code, res.Body.String())
-			}
-		} else if res.Code != 200 {
-			t.Fatal(res.Code, res.Body.String())
-		}
-		if method == "tools/list" && (!strings.Contains(res.Body.String(), "desktop_action") || !strings.Contains(res.Body.String(), "securitySchemes")) {
-			t.Fatal(res.Body.String())
-		}
-	}
+func TestCloudIsolation(t *testing.T) {
+ g:=&Gateway{state:State{Devices:map[string]*Device{"mine":{ID:"mine",Name:"allowed",OS:"darwin",ExecEnabled:true,LastSeen:time.Now()},"other":{ID:"other",Name:"private"}},Jobs:map[string]*Job{"private-job":{ID:"private-job",DeviceID:"mine",CloudSubject:"other"}}}}
+ grant:=cloudGrant{Devices:[]string{"mine"}}
+ c:=cloudClaims{Subject:"me",Scope:"openid"}
+ b,_:=json.Marshal(g.cloudCall(c,grant,"device_status",nil))
+ if !strings.Contains(string(b),"allowed") || strings.Contains(string(b),"private"){t.Fatal(string(b))}
+ if g.cloudCall(c,grant,"request_result",json.RawMessage(`{"request_id":"private-job"}`))["isError"]!=true {t.Fatal("another subject's request exposed")}
+ if g.cloudCall(c,grant,"desktop_action",json.RawMessage(`{"device_id":"mine","action":"mute"}`))["isError"]!=true {t.Fatal("read grant allowed write")}
+ if len(cloudTools(false))!=3 || len(cloudTools(true))!=4 {t.Fatal("incorrect tool availability")}
 }

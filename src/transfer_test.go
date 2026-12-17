@@ -48,7 +48,7 @@ func TestMCPHTTP(t *testing.T) {
 	for _, x := range []struct {
 		secret, origin string
 		status         int
-	}{{"", "", 401}, {g.admin, "", 401}, {secret, "https://wrong.example", 403}, {secret, "", 200}} {
+	}{{"", "", 200}, {g.admin, "", 401}, {secret, "https://wrong.example", 403}, {secret, "", 200}} {
 		r := httptest.NewRequest("POST", "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
 		r.Header.Set("Authorization", "Bearer "+x.secret)
 		r.Header.Set("Origin", x.origin)

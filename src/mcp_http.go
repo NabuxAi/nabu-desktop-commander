@@ -14,7 +14,7 @@ func (g *Gateway) mcpHTTP(w http.ResponseWriter, r *http.Request) {
 	pilotOK := len(pilotSecret)>=32 && !equal(pilotSecret,g.admin) && !equal(pilotSecret,secret) && equal(pilotSecret,bearer(r))
 	readOK := len(secret)>=32 && !equal(secret,g.admin) && equal(secret,bearer(r))
 	if !readOK && !pilotOK {
-		fail(w, 401, "unauthorized")
+		g.cloudMCP(w, r) // not a static token: OAuth cloud MCP (public discovery, OAuth for every call)
 		return
 	}
 	if r.Header.Get("Origin") != "" {
