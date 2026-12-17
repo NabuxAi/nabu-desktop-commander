@@ -89,6 +89,8 @@ class MainActivity : Activity() {
     private lateinit var updateStatus:TextView
     private lateinit var installUpdate:Button
     private var captureProfile:String?=null
+    private var liveProfile:String?=null
+    private var liveConnection:ConnectionService?=null
     private var savingPreview:ScreenSnapshotService.Preview?=null
     private data class Incoming(val profile:String,val service:ConnectionService,val client:AndroidInbox,val item:AndroidInbox.Item)
     private var incoming:Incoming?=null
@@ -140,6 +142,9 @@ class MainActivity : Activity() {
         button("Capture with Android consent"){requestSnapshot()}
         button("Preview or save snapshot"){previewSnapshot()}
         button("Discard snapshot"){ScreenSnapshotService.clear();savingPreview=null}
+        label("Live preview · your paired account only · 60 seconds")
+        button("Start live preview with consent"){requestLivePreview()}
+        button("Stop live preview"){stopService(Intent(this,LivePreviewService::class.java))}
         label("Software updates")
         updateStatus=label(if(BuildConfig.ANDROID_OTA_PUBLIC_KEY.isEmpty())"OTA signing key not configured" else "Check for a signed APK update")
         button("Check and download signed update"){checkUpdate()}
@@ -235,6 +240,7 @@ class MainActivity : Activity() {
     }
     private fun stopSession(){
         incoming=null
+        liveProfile=null;liveConnection=null;stopService(Intent(this,LivePreviewService::class.java))
         ++epoch;active=false
         approval?.dismiss();approval=null;shown=null
         connection?.disconnect()
@@ -307,8 +313,20 @@ class MainActivity : Activity() {
             finally{runOnUiThread{inboxBusy=false}}
         }.start()
     }
+    private fun requestLivePreview(){
+        val service=ConnectionService.current?:run{status.text="Connect this phone first";return}
+        if(service.profile!=profileId||!inboxAllowed()||LivePreviewService.running||ScreenSnapshotService.running||!ConnectionService.lastStatus.startsWith("Connected"))return
+        AlertDialog.Builder(this).setTitle("Share your screen for 60 seconds?")
+            .setMessage("Anyone signed into this paired account can view the preview. Choose the app to share in the Android system dialog. Avoid private information. A visible notification lets you stop. No audio or recording.")
+            .setPositiveButton("Continue to Android consent"){_,_->
+                if(!inboxAllowed()||ConnectionService.current!==service||service.profile!=profileId)return@setPositiveButton
+                liveProfile=profileId;liveConnection=service
+                try{startActivityForResult(getSystemService(android.media.projection.MediaProjectionManager::class.java).createScreenCaptureIntent(),48)}
+                catch(_:Exception){liveProfile=null;liveConnection=null;status.text="Live preview unavailable"}
+            }.setNegativeButton("Cancel",null).show()
+    }
     private fun requestSnapshot(){
-        if(ScreenSnapshotService.running){status.text="Screen capture already running";return}
+        if(ScreenSnapshotService.running||LivePreviewService.running){status.text="Screen capture already running";return}
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),11);return
         }
@@ -371,6 +389,14 @@ class MainActivity : Activity() {
     @Deprecated("Legacy activity result API retained for minimal native preview")
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
         super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode==48){
+            val selected=liveProfile;val service=liveConnection;liveProfile=null;liveConnection=null
+            if(resultCode==RESULT_OK&&data!=null&&selected==profileId&&service!=null&&ConnectionService.current===service&&!(getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked&&!LivePreviewService.running&&!ScreenSnapshotService.running){
+                try{startForegroundService(Intent(this,LivePreviewService::class.java).setAction("START").putExtra("profile",profileId).putExtra("consent",data))}
+                catch(_:Exception){status.text="Unable to start live preview"}
+            }
+            return
+        }
         if(requestCode==47){saveInbox(data,resultCode);return}
         if(requestCode==45){
             val chosen=captureProfile;captureProfile=null
