@@ -10,7 +10,10 @@ import (
 // Stateless, JSON-only MCP preview. Separate read-only credential, never the device/admin token.
 func (g *Gateway) mcpHTTP(w http.ResponseWriter, r *http.Request) {
 	secret := os.Getenv("NABU_MCP_READ_TOKEN")
-	if len(secret) < 32 || equal(secret, g.admin) || !equal(secret, bearer(r)) {
+	pilotSecret := os.Getenv("NABU_MCP_PILOT_TOKEN")
+	pilotOK := len(pilotSecret)>=32 && !equal(pilotSecret,g.admin) && !equal(pilotSecret,secret) && equal(pilotSecret,bearer(r))
+	readOK := len(secret)>=32 && !equal(secret,g.admin) && equal(secret,bearer(r))
+	if !readOK && !pilotOK {
 		fail(w, 401, "unauthorized")
 		return
 	}
@@ -38,10 +41,17 @@ func (g *Gateway) mcpHTTP(w http.ResponseWriter, r *http.Request) {
 	case "ping":
 		result = map[string]any{}
 	case "tools/list":
-		result = map[string]any{"tools": []any{map[string]any{"name": "device_status", "description": "Read enrolled device health only", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{}, "additionalProperties": false}}}}
+		tools := []any{map[string]any{"name": "device_status", "description": "Read enrolled device health only", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{}, "additionalProperties": false}}}
+		if pilotOK { tools=append(tools,pilotToolDefinitions()...) }
+		result = map[string]any{"tools":tools}
 	case "tools/call":
 		var p struct {
 			Name string `json:"name"`
+			Arguments json.RawMessage `json:"arguments"`
+		}
+		if json.Unmarshal(req.Params, &p) == nil && pilotOK && (p.Name=="task_submit" || p.Name=="task_status" || p.Name=="task_cancel") {
+			result=g.pilotToolCall(p.Name,p.Arguments)
+			break
 		}
 		if json.Unmarshal(req.Params, &p) != nil || p.Name != "device_status" {
 			resp["error"] = map[string]any{"code": -32602, "message": "unknown tool"}
@@ -51,7 +61,7 @@ func (g *Gateway) mcpHTTP(w http.ResponseWriter, r *http.Request) {
 		g.mu.Lock()
 		devices := []map[string]any{}
 		for _, d := range g.state.Devices {
-			devices = append(devices, map[string]any{"id": d.ID, "name": d.Name, "os": d.OS, "arch": d.Arch, "online": !d.LastSeen.IsZero() && time.Since(d.LastSeen) < 45*time.Second})
+			devices = append(devices, map[string]any{"id": d.ID, "name": d.Name, "os": d.OS, "arch": d.Arch, "pilot_enabled":d.PilotEnabled, "online": !d.LastSeen.IsZero() && time.Since(d.LastSeen) < 45*time.Second})
 		}
 		g.mu.Unlock()
 		b, _ := json.Marshal(devices)
