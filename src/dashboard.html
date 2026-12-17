@@ -2,6 +2,466 @@
 :root{color-scheme:dark;--bg:#0a101c;--panel:#131d2e;--line:#26334a;--muted:#94a5bd;--accent:#63e8bb;--text:#eaf0fa}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px system-ui,sans-serif}header{display:flex;justify-content:space-between;align-items:center;padding:20px 30px;border-bottom:1px solid var(--line)}.brand{display:flex;align-items:center;gap:12px;font-weight:700;font-size:19px}.logo{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--accent);color:#10271e;font:700 22px monospace}small,.muted{color:var(--muted)}main{max-width:1400px;margin:auto;padding:28px;display:grid;gap:18px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;min-width:0}h1{font-size:28px;margin:0 0 8px}h2{font-size:17px;margin:0 0 16px}h3{font-size:14px;margin:0 0 8px}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.metric{font-size:30px;font-weight:650;margin-top:8px}.layout{display:grid;grid-template-columns:1fr 1fr;gap:18px}.stack{display:grid;gap:12px}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row input{flex:1}input,select,textarea,button{font:inherit;border-radius:9px;border:1px solid var(--line);padding:10px 12px}input,select,textarea{background:#0a1220;color:var(--text);min-width:0;width:100%}button{cursor:pointer;background:#223149;color:var(--text);white-space:nowrap}button.primary{background:var(--accent);color:#10271e;font-weight:700;border-color:transparent}button:disabled{opacity:.5;cursor:default}label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px}.device,.job{display:flex;gap:12px;justify-content:space-between;align-items:center;padding:14px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.device:last-child,.job:last-child{border:0}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#6b7280;margin-right:7px}.online{background:var(--accent)}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#080e17;padding:14px;border-radius:10px;max-height:350px;overflow:auto;color:#b8f4dd;margin:0;font:12px ui-monospace,monospace}.status{color:var(--accent)}.error{color:#ffafaa}.pill{font-size:11px;padding:3px 8px;border:1px solid var(--line);border-radius:30px;color:var(--muted)}.hidden{display:none!important}#auth{max-width:680px;margin:auto;width:100%}#notice{min-height:20px;overflow-wrap:anywhere}footer{padding:0 28px 24px;color:var(--muted)}@media(max-width:800px){.layout{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(3,1fr)}main{padding:14px}header{padding:15px}.brand{font-size:15px}.panel{padding:15px}.metric{font-size:25px}}
 </style><style>
 :root{--bg:#0b0e14;--panel:#151a24;--line:#293140;--accent:#87e9c0;--muted:#a4b0c3;--text:#f0f4fa}body{background:var(--bg)}header{position:sticky;top:0;z-index:5;background:#10141c;height:72px;padding:12px 24px}.logo{background:linear-gradient(140deg,#b4f7d9,#55cba3)}.shell{display:grid;grid-template-columns:210px minmax(0,1fr);min-height:calc(100vh - 72px)}aside{position:sticky;top:72px;height:calc(100vh - 72px);padding:22px 12px;background:#10141c;border-right:1px solid var(--line)}aside small{display:block;padding:10px;letter-spacing:1.4px;text-transform:uppercase;font-size:10px}aside a{display:block;color:#b4bfd0;text-decoration:none;padding:13px 12px;border-radius:8px;margin:4px 0;font-weight:550}aside a:hover{background:#26313c;color:var(--accent)}main{width:100%;max-width:1480px;padding:30px}.panel{border-radius:12px;box-shadow:0 5px 20px #0002}.metrics .panel{background:linear-gradient(145deg,#1b2935,#151a24)}h1{letter-spacing:-1px;font-size:32px}.eyebrow{color:var(--accent);letter-spacing:1.7px;font-size:11px;font-weight:650;text-transform:uppercase;margin-bottom:10px}.hero{max-width:760px;width:100%;margin:24px auto;padding:32px;background:radial-gradient(ellipse at 95% 0%,#254940,transparent 55%),var(--panel);border:1px solid var(--line);border-radius:18px}.hero p{line-height:1.7}.hero .row{margin-top:22px}.features{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:24px}.features div{background:#0c121b;border:1px solid var(--line);padding:14px;border-radius:9px}.features strong{display:block;margin-bottom:7px;font-size:12px}.screen{display:grid;place-items:center;min-height:260px;background:radial-gradient(ellipse at center,#222d3b,#0b0f16 75%);border:1px dashed #3b4658;border-radius:10px;text-align:center;padding:28px}.screen p{max-width:430px;color:var(--muted);line-height:1.6}.screen-icon{font-size:44px;color:#96a9bf}.panel-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}.panel-head h2{margin:0}.pill{border-radius:6px}.terminal-label{background:#10151e;padding:10px 12px;color:var(--muted);font:11px monospace;border-radius:8px 8px 0 0}pre{border:1px solid var(--line);background:#080c12;min-height:80px}button,input,select,textarea{min-height:40px}button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}section[id]{scroll-margin-top:90px}.stack{gap:18px}footer{border-top:1px solid var(--line);padding:20px 28px}#notice:empty{display:none}@media(max-width:850px){.shell{grid-template-columns:1fr}aside{position:static;height:auto;display:flex;overflow:auto;padding:6px;border-bottom:1px solid var(--line)}aside small{display:none}aside a{white-space:nowrap;padding:9px}main{padding:15px}.hero{padding:20px;margin:0}.features{grid-template-columns:1fr}.hero h1{font-size:26px}}
-</style><header><div class="brand"><div class="logo">&gt;_</div><div>Nabu Desktop Commander<br><small>Remote operations · v0.3.0</small></div></div><button id="logout" class="hidden">Disconnect session</button></header><div class="shell"><aside aria-label="Workspace"><small>Workspace</small><a href="#overview">◫ Overview</a><a href="#device-panel">▣ Devices</a><a href="#screen-panel">◎ Screen sessions</a><a href="#command-panel">❯_ Commands</a><a href="#history-panel">◷ History</a><a href="https://github.com/NabuxAi/nabu-desktop-commander/releases" target="_blank" rel="noopener">↓ Downloads</a></aside><div><main><section class="hero" id="auth"><div class="eyebrow">Nabu / Private workspace</div><h1>Your computers. One command center.</h1><p class="muted">Manage enrolled devices, inspect files and review approved operations. Sign in with your Nabu account when single sign-on is configured. A local administrator token is available as a separate operator access method.</p><div class="row"><input type="password" id="token" placeholder="Administrator token" autocomplete="off"><button class="primary" id="login">Connect workspace</button></div><div id="ssoBox" class="hidden" style="margin-top:14px"><a href="/auth/nabu/login" style="display:inline-block;background:#263a35;color:#b5f5d9;padding:12px 16px;border-radius:8px;text-decoration:none;font-weight:650">Sign in with NabuAuth ↗</a><p class="muted">Authorized accounts have read-only device and history access in this preview.</p></div><div class="features"><div><strong>Cross-platform</strong><small>Windows · macOS · Linux</small></div><div><strong>Command workspace</strong><small>Queued jobs and results</small></div><div><strong>Private access</strong><small>Device enrollment required</small></div></div></section><div id="app" class="stack hidden"><div id="overview"><div class="eyebrow">Operations workspace</div><h1>Device overview</h1><span class="muted">Manage authorized devices, workspaces and command history.</span></div><section class="metrics"><div class="panel"><small>Devices</small><div class="metric" id="total">—</div></div><div class="panel"><small>Online</small><div class="metric status" id="online">—</div></div><div class="panel"><small>Recent jobs</small><div class="metric" id="count">—</div></div></section><div class="layout"><section class="panel" id="device-panel"><div class="row"><h2 style="flex:1;margin:0">Connected devices</h2><button id="refresh">Refresh</button></div><div id="devices" class="muted">No devices yet</div><hr style="border:0;border-top:1px solid var(--line);margin:18px 0"><h3>Enroll a device</h3><div class="row"><input id="name" placeholder="e.g. Mac Studio"><button id="enroll">Create credentials</button></div><pre id="pair" class="hidden"></pre><button id="clearPair" class="hidden">Clear credentials</button></section><section class="panel stack" id="command-panel"><h2>Command center</h2><div><label for="target">Device</label><select id="target"></select></div><div><label for="op">Operation</label><select id="op"><option value="exec">Run command (local opt-in)</option><option value="list">List directory</option><option value="read">Read text file</option><option value="download">Download file (up to 512 KiB)</option><option value="edit">Replace file (local opt-in)</option></select></div><div id="argsRow"><label for="argv">Arguments as JSON array (no implicit shell)</label><textarea id="argv" rows="2">["git", "status"]</textarea></div><div><label for="path" id="pathLabel">Working directory (optional)</label><input id="path" placeholder="Approved workspace path"></div><div id="editRow" class="hidden"><label for="editFile">Replacement file (max 512 KiB)</label><input id="editFile" type="file"><label for="expected">Current SHA-256 (from download result)</label><input id="expected" maxlength="64"></div><div><label for="timeout">Timeout in seconds (1–900)</label><input type="number" id="timeout" value="60" min="1" max="900"></div><button class="primary" id="submit">Queue operation</button><small>Commands run as the enrolled device user. Use a dedicated restricted account.</small></section></div><section class="panel" id="screen-panel"><div class="panel-head"><h2>Screen sessions</h2><span class="pill">Not implemented</span></div><div class="screen"><div><div class="screen-icon">▣</div><h3>No live screen session</h3><p>Desktop streaming and mouse or keyboard control are not available in this build. Future sessions require device authorization, operating system permissions and a visible sharing indicator.</p></div></div></section><div class="layout"><section class="panel" id="history-panel"><h2>Operation history</h2><div id="jobs" class="muted">No jobs yet</div></section><section class="panel stack"><h2>Operation result</h2><div id="resultLabel" class="muted">Select an operation to inspect its result.</div><div><div class="terminal-label">OUTPUT / queued operation — not a live terminal</div><pre id="output">—</pre></div><button id="download" class="hidden">Save downloaded file</button><button id="cancel" class="hidden">Cancel queued operation</button></section></div></div><div id="notice" role="status"></div></main><footer>Nabu Desktop Commander · Only connect machines you own or are authorized to administer.</footer></div></div><script>
+</style><style>
+/* NabuXUI shared tokens, vendored from NabuxAi/NabuXUI packages/core/src/css/tokens.css (blob 33f6a4a9b05f6a98f6486d37c6687f4dba5663c5). */
+/* Generated from src/js/tokens.ts by scripts/build.mjs — edit the source, not this file. */
+@layer nx.tokens {
+  :root {
+    color-scheme: light dark;
+    --nx-lapis-50: #eef0ff;
+    --nx-lapis-100: #e0e3ff;
+    --nx-lapis-200: #c6cbff;
+    --nx-lapis-300: #a3a8ff;
+    --nx-lapis-400: #8482fb;
+    --nx-lapis-500: #6a63f4;
+    --nx-lapis-600: #5647e6;
+    --nx-lapis-700: #4739ca;
+    --nx-lapis-800: #3b31a3;
+    --nx-lapis-900: #322d80;
+    --nx-lapis-950: #1e1a4a;
+    --nx-violet-300: #c4b5fd;
+    --nx-violet-400: #a78bfa;
+    --nx-violet-500: #8b5cf6;
+    --nx-violet-600: #7c3aed;
+    --nx-violet-700: #6d28d9;
+    --nx-cyan-300: #7df3ff;
+    --nx-cyan-400: #2ee6fb;
+    --nx-cyan-500: #06c7e3;
+    --nx-cyan-600: #0aa0bb;
+    --nx-cyan-700: #0b7288;
+    --nx-gold-200: #ffe7b8;
+    --nx-gold-300: #ffd68a;
+    --nx-gold-400: #ffc462;
+    --nx-gold-500: #f4a93c;
+    --nx-gold-600: #d98a1c;
+    --nx-gold-700: #9a5b0f;
+    --nx-ink-50: #f7f7fa;
+    --nx-ink-100: #eeeff4;
+    --nx-ink-200: #dfe0e8;
+    --nx-ink-300: #c3c5d3;
+    --nx-ink-400: #9a9db3;
+    --nx-ink-500: #6c7088;
+    --nx-ink-600: #555a70;
+    --nx-ink-700: #3f4258;
+    --nx-ink-800: #2a2d40;
+    --nx-ink-850: #1d2031;
+    --nx-ink-900: #141726;
+    --nx-ink-950: #0a0c17;
+    --nx-clay-50: #fcfbf8;
+    --nx-clay-100: #f7f5ef;
+    --nx-clay-200: #eeeae0;
+    --nx-clay-300: #e0dacb;
+    --nx-green-400: #3ddc97;
+    --nx-green-500: #10b981;
+    --nx-green-600: #059669;
+    --nx-green-700: #047857;
+    --nx-amber-400: #fbbf24;
+    --nx-amber-500: #f59e0b;
+    --nx-amber-600: #d97706;
+    --nx-amber-700: #a45207;
+    --nx-red-400: #ff7a7a;
+    --nx-red-500: #ef4444;
+    --nx-red-600: #dc2626;
+    --nx-red-700: #c02424;
+
+    --nx-font-sans: "Inter", "Vazirmatn", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --nx-font-display: "Bricolage Grotesque", "Vazirmatn", "Inter", ui-sans-serif, system-ui, sans-serif;
+    --nx-font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+    --nx-text-xs: 0.75rem;
+    --nx-text-sm: 0.875rem;
+    --nx-text-md: 1rem;
+    --nx-text-lg: 1.125rem;
+    --nx-text-xl: 1.25rem;
+    --nx-text-2xl: 1.5rem;
+    --nx-text-3xl: 1.875rem;
+    --nx-text-4xl: clamp(1.875rem, 1.4rem + 1.6vw, 2.5rem);
+    --nx-text-5xl: clamp(2.25rem, 1.5rem + 3vw, 3.5rem);
+    --nx-text-display: clamp(2.6rem, 1.4rem + 5vw, 5rem);
+    --nx-space-1: 0.25rem;
+    --nx-space-2: 0.5rem;
+    --nx-space-3: 0.75rem;
+    --nx-space-4: 1rem;
+    --nx-space-5: 1.25rem;
+    --nx-space-6: 1.5rem;
+    --nx-space-8: 2rem;
+    --nx-space-10: 2.5rem;
+    --nx-space-12: 3rem;
+    --nx-space-16: 4rem;
+    --nx-space-24: 6rem;
+    --nx-tracking-tightest: -0.035em;
+    --nx-tracking-tighter: -0.025em;
+    --nx-tracking-tight: -0.01em;
+    --nx-tracking-wide: 0.02em;
+    --nx-tracking-wider: 0.08em;
+    --nx-radius-xs: 6px;
+    --nx-radius-sm: 8px;
+    --nx-radius-md: 12px;
+    --nx-radius-lg: 16px;
+    --nx-radius-xl: 22px;
+    --nx-radius-2xl: 28px;
+    --nx-radius-full: 999px;
+    --nx-z-sticky: 40;
+    --nx-z-dropdown: 50;
+    --nx-z-overlay: 60;
+    --nx-z-toast: 70;
+    --nx-z-tooltip: 80;
+    --nx-dur-instant: 90ms;
+    --nx-dur-fast: 150ms;
+    --nx-dur-base: 220ms;
+    --nx-dur-slow: 380ms;
+    --nx-dur-slower: 600ms;
+    --nx-stagger: 55ms;
+    --nx-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --nx-ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+    --nx-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+    --nx-ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+    --nx-motion: 1;
+
+    --nx-spring-snappy: linear(0, 0.006 1.3%, 0.021 2.5%, 0.054 4.2%, 0.097 5.8%, 0.19 8.8%, 0.427 15.4%, 0.526 18.3%, 0.627 21.7%, 0.704 24.6%, 0.77 27.5%, 0.833 30.8%, 0.882 34.2%, 0.921 37.5%, 0.953 41.3%, 0.978 45.4%, 0.994 50%, 1.005 55.4%, 1.009 66.3%, 1);
+    --nx-spring-snappy-duration: 425ms;
+    --nx-spring-gentle: linear(0, 0.007 1.3%, 0.027 2.5%, 0.058 3.8%, 0.111 5.4%, 0.209 7.9%, 0.465 13.8%, 0.57 16.3%, 0.679 19.2%, 0.773 22.1%, 0.84 24.6%, 0.903 27.5%, 0.95 30.4%, 0.985 33.3%, 1.006 35.8%, 1.022 38.8%, 1.032 42.1%, 1.035 45.4%, 1.032 50.8%, 1.012 65%, 1.003 73.8%, 0.999 85.4%, 1);
+    --nx-spring-gentle-duration: 763ms;
+    --nx-spring-bouncy: linear(0, 0.003 0.4%, 0.011 0.8%, 0.042 1.7%, 0.09 2.5%, 0.153 3.3%, 0.227 4.2%, 0.31 5%, 0.399 5.8%, 0.722 8.8%, 0.852 10%, 0.968 11.3%, 1.068 12.5%, 1.149 13.8%, 1.211 15%, 1.253 16.3%, 1.277 17.5%, 1.283 18.3%, 1.283 19.2%, 1.277 20%, 1.258 21.3%, 1.207 23.3%, 1.053 28.3%, 0.989 30.8%, 0.964 32.1%, 0.945 33.3%, 0.931 34.6%, 0.921 36.3%, 0.92 37.9%, 0.927 40%, 1.001 49.2%, 1.014 51.7%, 1.022 54.6%, 1.021 58.8%, 1 67.9%, 0.994 72.9%, 1.002 90.4%, 1);
+    --nx-spring-bouncy-duration: 1122ms;
+    --nx-spring-soft: linear(0, 0.003 0.8%, 0.019 2.1%, 0.046 3.3%, 0.079 4.6%, 0.161 7.1%, 0.356 12.5%, 0.455 15.4%, 0.556 18.8%, 0.633 21.7%, 0.706 25%, 0.767 28.3%, 0.821 32.1%, 0.864 35.8%, 0.9 40%, 0.931 45%, 0.954 50.4%, 0.972 57.1%, 0.984 64.2%, 0.992 72.5%, 1);
+    --nx-spring-soft-duration: 702ms;
+
+    --nx-bg: #fcfbf8;
+    --nx-bg-subtle: #f7f5ef;
+    --nx-surface: #ffffff;
+    --nx-surface-2: #f4f3ef;
+    --nx-surface-3: #eae8e1;
+    --nx-surface-inverse: #0a0c17;
+    --nx-text-inverse: #f5f6fb;
+    --nx-border: #e7e4dc;
+    --nx-border-strong: #8f93a9;
+    --nx-text: #12141f;
+    --nx-text-muted: #555a70;
+    --nx-text-subtle: #6c7088;
+    --nx-accent: #5647e6;
+    --nx-accent-hover: #4739ca;
+    --nx-accent-text: #4a3dd6;
+    --nx-accent-contrast: #ffffff;
+    --nx-accent-soft: color-mix(in oklab, #5647e6 12%, transparent);
+    --nx-accent-border: color-mix(in oklab, #5647e6 35%, transparent);
+    --nx-gold: #f4a93c;
+    --nx-gold-text: #9a5b0f;
+    --nx-gold-contrast: #1a1206;
+    --nx-gold-soft: color-mix(in oklab, #f4a93c 18%, transparent);
+    --nx-glow: #06c7e3;
+    --nx-success: #059669;
+    --nx-success-text: #047857;
+    --nx-success-soft: color-mix(in oklab, #10b981 14%, transparent);
+    --nx-warning: #f59e0b;
+    --nx-warning-text: #a45207;
+    --nx-warning-soft: color-mix(in oklab, #f59e0b 16%, transparent);
+    --nx-danger: #dc2626;
+    --nx-danger-hover: #c02424;
+    --nx-danger-text: #c02424;
+    --nx-danger-soft: color-mix(in oklab, #ef4444 12%, transparent);
+    --nx-info: #0aa0bb;
+    --nx-info-text: #0b7288;
+    --nx-info-soft: color-mix(in oklab, #06c7e3 14%, transparent);
+    --nx-ring: #5647e6;
+    --nx-backdrop: rgb(10 12 23 / 0.42);
+    --nx-glass: rgb(255 255 255 / 0.72);
+    --nx-glass-border: rgb(255 255 255 / 0.6);
+    --nx-glass-tint: rgb(255 255 255 / 0.26);
+    --nx-glass-tint-hover: rgb(255 255 255 / 0.4);
+    --nx-glass-rim: rgb(255 255 255 / 0.95);
+    --nx-glass-rim-soft: rgb(255 255 255 / 0.5);
+    --nx-glass-edge: rgb(17 19 31 / 0.1);
+    --nx-glass-shade: rgb(17 19 31 / 0.16);
+    --nx-glass-sheen: rgb(255 255 255 / 0.5);
+    --nx-skeleton: #ebe9e2;
+    --nx-skeleton-shine: rgb(255 255 255 / 0.75);
+    --nx-highlight: rgb(255 255 255 / 0.9);
+    --nx-backdrop-intensity: 0.28;
+    --nx-star: #8482fb;
+    --nx-shadow-xs: 0 1px 2px rgb(17 19 31 / 0.06);
+    --nx-shadow-sm: 0 1px 2px rgb(17 19 31 / 0.06), 0 2px 8px -2px rgb(17 19 31 / 0.08);
+    --nx-shadow-md: 0 2px 4px rgb(17 19 31 / 0.04), 0 10px 24px -6px rgb(17 19 31 / 0.12);
+    --nx-shadow-lg: 0 4px 8px rgb(17 19 31 / 0.04), 0 24px 48px -12px rgb(17 19 31 / 0.2);
+    --nx-shadow-xl: 0 8px 16px rgb(17 19 31 / 0.05), 0 40px 80px -20px rgb(17 19 31 / 0.3);
+    --nx-shadow-glow: 0 0 0 1px color-mix(in oklab, #5647e6 25%, transparent), 0 10px 32px -8px color-mix(in oklab, #5647e6 55%, transparent);
+    --nx-chart-1: #5647e6;
+    --nx-chart-2: #d6428a;
+    --nx-chart-3: #b8870b;
+    --nx-chart-4: #0f9fb4;
+    --nx-chart-5: #e07a12;
+    --nx-chart-6: #9a6bf0;
+    --nx-chart-7: #1f9d57;
+    --nx-chart-grid: #ebe9e3;
+    --nx-gradient-brand: linear-gradient(135deg, #6a63f4, #7c3aed);
+    --nx-gradient-text: linear-gradient(100deg, #4739ca, #7c3aed 45%, #0aa0bb);
+    --nx-gradient-gold: linear-gradient(100deg, #f4a93c, #d98a1c);
+    --nx-gradient-aurora: conic-gradient(from 210deg, #6a63f4, #8b5cf6, #2ee6fb, #ffc462, #6a63f4);
+  }
+
+  /* The system says dark and the page has not pinned light. */
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"], .light) {
+      --nx-bg: #070812;
+      --nx-bg-subtle: #0b0d19;
+      --nx-surface: #0f1120;
+      --nx-surface-2: #161a2c;
+      --nx-surface-3: #1f2338;
+      --nx-surface-inverse: #f5f6fb;
+      --nx-text-inverse: #0a0c17;
+      --nx-border: #23273f;
+      --nx-border-strong: #5b6083;
+      --nx-text: #eef0f8;
+      --nx-text-muted: #a4a8bf;
+      --nx-text-subtle: #80859e;
+      --nx-accent: #6259f0;
+      --nx-accent-hover: #8482fb;
+      --nx-accent-text: #aeb1ff;
+      --nx-accent-contrast: #ffffff;
+      --nx-accent-soft: color-mix(in oklab, #6a63f4 20%, transparent);
+      --nx-accent-border: color-mix(in oklab, #8482fb 40%, transparent);
+      --nx-gold: #ffc462;
+      --nx-gold-text: #ffcf7a;
+      --nx-gold-contrast: #1a1206;
+      --nx-gold-soft: color-mix(in oklab, #ffc462 16%, transparent);
+      --nx-glow: #2ee6fb;
+      --nx-success: #10b981;
+      --nx-success-text: #3ddc97;
+      --nx-success-soft: color-mix(in oklab, #10b981 18%, transparent);
+      --nx-warning: #fbbf24;
+      --nx-warning-text: #fbbf24;
+      --nx-warning-soft: color-mix(in oklab, #fbbf24 16%, transparent);
+      --nx-danger: #dc2626;
+      --nx-danger-hover: #ef4444;
+      --nx-danger-text: #ff7a7a;
+      --nx-danger-soft: color-mix(in oklab, #ef4444 18%, transparent);
+      --nx-info: #2ee6fb;
+      --nx-info-text: #40e0f5;
+      --nx-info-soft: color-mix(in oklab, #2ee6fb 16%, transparent);
+      --nx-ring: #aeb1ff;
+      --nx-backdrop: rgb(2 3 8 / 0.62);
+      --nx-glass: rgb(18 21 36 / 0.62);
+      --nx-glass-border: rgb(255 255 255 / 0.08);
+      --nx-glass-tint: rgb(255 255 255 / 0.06);
+      --nx-glass-tint-hover: rgb(255 255 255 / 0.11);
+      --nx-glass-rim: rgb(255 255 255 / 0.62);
+      --nx-glass-rim-soft: rgb(255 255 255 / 0.14);
+      --nx-glass-edge: rgb(0 0 0 / 0.55);
+      --nx-glass-shade: rgb(0 0 0 / 0.5);
+      --nx-glass-sheen: rgb(255 255 255 / 0.12);
+      --nx-skeleton: #191c2e;
+      --nx-skeleton-shine: rgb(255 255 255 / 0.06);
+      --nx-highlight: rgb(255 255 255 / 0.07);
+      --nx-backdrop-intensity: 0.45;
+      --nx-star: #ffffff;
+      --nx-shadow-xs: 0 1px 2px rgb(0 0 0 / 0.4);
+      --nx-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4), 0 2px 8px -2px rgb(0 0 0 / 0.45);
+      --nx-shadow-md: 0 2px 4px rgb(0 0 0 / 0.35), 0 12px 28px -6px rgb(0 0 0 / 0.55);
+      --nx-shadow-lg: 0 4px 8px rgb(0 0 0 / 0.35), 0 28px 56px -12px rgb(0 0 0 / 0.65);
+      --nx-shadow-xl: 0 8px 16px rgb(0 0 0 / 0.4), 0 44px 88px -20px rgb(0 0 0 / 0.75);
+      --nx-shadow-glow: 0 0 0 1px color-mix(in oklab, #8482fb 30%, transparent), 0 12px 40px -8px color-mix(in oklab, #6a63f4 70%, transparent);
+      --nx-chart-1: #7c78f6;
+      --nx-chart-2: #d9508f;
+      --nx-chart-3: #b08812;
+      --nx-chart-4: #159fb3;
+      --nx-chart-5: #d27421;
+      --nx-chart-6: #9270ea;
+      --nx-chart-7: #27a05f;
+      --nx-chart-grid: #20243a;
+      --nx-gradient-brand: linear-gradient(135deg, #6a63f4, #7c3aed);
+      --nx-gradient-text: linear-gradient(100deg, #a3a8ff, #c4b5fd 45%, #7df3ff);
+      --nx-gradient-gold: linear-gradient(100deg, #ffd68a, #f4a93c);
+      --nx-gradient-aurora: conic-gradient(from 210deg, #6a63f4, #8b5cf6, #2ee6fb, #ffc462, #6a63f4);
+    }
+  }
+
+  /* Pinned dark: the page (html.dark, as the Nabu Livewire apps set it) or any subtree. */
+  [data-theme="dark"], .dark {
+    color-scheme: dark;
+    --nx-bg: #070812;
+    --nx-bg-subtle: #0b0d19;
+    --nx-surface: #0f1120;
+    --nx-surface-2: #161a2c;
+    --nx-surface-3: #1f2338;
+    --nx-surface-inverse: #f5f6fb;
+    --nx-text-inverse: #0a0c17;
+    --nx-border: #23273f;
+    --nx-border-strong: #5b6083;
+    --nx-text: #eef0f8;
+    --nx-text-muted: #a4a8bf;
+    --nx-text-subtle: #80859e;
+    --nx-accent: #6259f0;
+    --nx-accent-hover: #8482fb;
+    --nx-accent-text: #aeb1ff;
+    --nx-accent-contrast: #ffffff;
+    --nx-accent-soft: color-mix(in oklab, #6a63f4 20%, transparent);
+    --nx-accent-border: color-mix(in oklab, #8482fb 40%, transparent);
+    --nx-gold: #ffc462;
+    --nx-gold-text: #ffcf7a;
+    --nx-gold-contrast: #1a1206;
+    --nx-gold-soft: color-mix(in oklab, #ffc462 16%, transparent);
+    --nx-glow: #2ee6fb;
+    --nx-success: #10b981;
+    --nx-success-text: #3ddc97;
+    --nx-success-soft: color-mix(in oklab, #10b981 18%, transparent);
+    --nx-warning: #fbbf24;
+    --nx-warning-text: #fbbf24;
+    --nx-warning-soft: color-mix(in oklab, #fbbf24 16%, transparent);
+    --nx-danger: #dc2626;
+    --nx-danger-hover: #ef4444;
+    --nx-danger-text: #ff7a7a;
+    --nx-danger-soft: color-mix(in oklab, #ef4444 18%, transparent);
+    --nx-info: #2ee6fb;
+    --nx-info-text: #40e0f5;
+    --nx-info-soft: color-mix(in oklab, #2ee6fb 16%, transparent);
+    --nx-ring: #aeb1ff;
+    --nx-backdrop: rgb(2 3 8 / 0.62);
+    --nx-glass: rgb(18 21 36 / 0.62);
+    --nx-glass-border: rgb(255 255 255 / 0.08);
+    --nx-glass-tint: rgb(255 255 255 / 0.06);
+    --nx-glass-tint-hover: rgb(255 255 255 / 0.11);
+    --nx-glass-rim: rgb(255 255 255 / 0.62);
+    --nx-glass-rim-soft: rgb(255 255 255 / 0.14);
+    --nx-glass-edge: rgb(0 0 0 / 0.55);
+    --nx-glass-shade: rgb(0 0 0 / 0.5);
+    --nx-glass-sheen: rgb(255 255 255 / 0.12);
+    --nx-skeleton: #191c2e;
+    --nx-skeleton-shine: rgb(255 255 255 / 0.06);
+    --nx-highlight: rgb(255 255 255 / 0.07);
+    --nx-backdrop-intensity: 0.45;
+    --nx-star: #ffffff;
+    --nx-shadow-xs: 0 1px 2px rgb(0 0 0 / 0.4);
+    --nx-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4), 0 2px 8px -2px rgb(0 0 0 / 0.45);
+    --nx-shadow-md: 0 2px 4px rgb(0 0 0 / 0.35), 0 12px 28px -6px rgb(0 0 0 / 0.55);
+    --nx-shadow-lg: 0 4px 8px rgb(0 0 0 / 0.35), 0 28px 56px -12px rgb(0 0 0 / 0.65);
+    --nx-shadow-xl: 0 8px 16px rgb(0 0 0 / 0.4), 0 44px 88px -20px rgb(0 0 0 / 0.75);
+    --nx-shadow-glow: 0 0 0 1px color-mix(in oklab, #8482fb 30%, transparent), 0 12px 40px -8px color-mix(in oklab, #6a63f4 70%, transparent);
+    --nx-chart-1: #7c78f6;
+    --nx-chart-2: #d9508f;
+    --nx-chart-3: #b08812;
+    --nx-chart-4: #159fb3;
+    --nx-chart-5: #d27421;
+    --nx-chart-6: #9270ea;
+    --nx-chart-7: #27a05f;
+    --nx-chart-grid: #20243a;
+    --nx-gradient-brand: linear-gradient(135deg, #6a63f4, #7c3aed);
+    --nx-gradient-text: linear-gradient(100deg, #a3a8ff, #c4b5fd 45%, #7df3ff);
+    --nx-gradient-gold: linear-gradient(100deg, #ffd68a, #f4a93c);
+    --nx-gradient-aurora: conic-gradient(from 210deg, #6a63f4, #8b5cf6, #2ee6fb, #ffc462, #6a63f4);
+  }
+
+  /* Pinned light, after dark so a light island inside a dark page wins. */
+  [data-theme="light"], .light {
+    color-scheme: light;
+    --nx-bg: #fcfbf8;
+    --nx-bg-subtle: #f7f5ef;
+    --nx-surface: #ffffff;
+    --nx-surface-2: #f4f3ef;
+    --nx-surface-3: #eae8e1;
+    --nx-surface-inverse: #0a0c17;
+    --nx-text-inverse: #f5f6fb;
+    --nx-border: #e7e4dc;
+    --nx-border-strong: #8f93a9;
+    --nx-text: #12141f;
+    --nx-text-muted: #555a70;
+    --nx-text-subtle: #6c7088;
+    --nx-accent: #5647e6;
+    --nx-accent-hover: #4739ca;
+    --nx-accent-text: #4a3dd6;
+    --nx-accent-contrast: #ffffff;
+    --nx-accent-soft: color-mix(in oklab, #5647e6 12%, transparent);
+    --nx-accent-border: color-mix(in oklab, #5647e6 35%, transparent);
+    --nx-gold: #f4a93c;
+    --nx-gold-text: #9a5b0f;
+    --nx-gold-contrast: #1a1206;
+    --nx-gold-soft: color-mix(in oklab, #f4a93c 18%, transparent);
+    --nx-glow: #06c7e3;
+    --nx-success: #059669;
+    --nx-success-text: #047857;
+    --nx-success-soft: color-mix(in oklab, #10b981 14%, transparent);
+    --nx-warning: #f59e0b;
+    --nx-warning-text: #a45207;
+    --nx-warning-soft: color-mix(in oklab, #f59e0b 16%, transparent);
+    --nx-danger: #dc2626;
+    --nx-danger-hover: #c02424;
+    --nx-danger-text: #c02424;
+    --nx-danger-soft: color-mix(in oklab, #ef4444 12%, transparent);
+    --nx-info: #0aa0bb;
+    --nx-info-text: #0b7288;
+    --nx-info-soft: color-mix(in oklab, #06c7e3 14%, transparent);
+    --nx-ring: #5647e6;
+    --nx-backdrop: rgb(10 12 23 / 0.42);
+    --nx-glass: rgb(255 255 255 / 0.72);
+    --nx-glass-border: rgb(255 255 255 / 0.6);
+    --nx-glass-tint: rgb(255 255 255 / 0.26);
+    --nx-glass-tint-hover: rgb(255 255 255 / 0.4);
+    --nx-glass-rim: rgb(255 255 255 / 0.95);
+    --nx-glass-rim-soft: rgb(255 255 255 / 0.5);
+    --nx-glass-edge: rgb(17 19 31 / 0.1);
+    --nx-glass-shade: rgb(17 19 31 / 0.16);
+    --nx-glass-sheen: rgb(255 255 255 / 0.5);
+    --nx-skeleton: #ebe9e2;
+    --nx-skeleton-shine: rgb(255 255 255 / 0.75);
+    --nx-highlight: rgb(255 255 255 / 0.9);
+    --nx-backdrop-intensity: 0.28;
+    --nx-star: #8482fb;
+    --nx-shadow-xs: 0 1px 2px rgb(17 19 31 / 0.06);
+    --nx-shadow-sm: 0 1px 2px rgb(17 19 31 / 0.06), 0 2px 8px -2px rgb(17 19 31 / 0.08);
+    --nx-shadow-md: 0 2px 4px rgb(17 19 31 / 0.04), 0 10px 24px -6px rgb(17 19 31 / 0.12);
+    --nx-shadow-lg: 0 4px 8px rgb(17 19 31 / 0.04), 0 24px 48px -12px rgb(17 19 31 / 0.2);
+    --nx-shadow-xl: 0 8px 16px rgb(17 19 31 / 0.05), 0 40px 80px -20px rgb(17 19 31 / 0.3);
+    --nx-shadow-glow: 0 0 0 1px color-mix(in oklab, #5647e6 25%, transparent), 0 10px 32px -8px color-mix(in oklab, #5647e6 55%, transparent);
+    --nx-chart-1: #5647e6;
+    --nx-chart-2: #d6428a;
+    --nx-chart-3: #b8870b;
+    --nx-chart-4: #0f9fb4;
+    --nx-chart-5: #e07a12;
+    --nx-chart-6: #9a6bf0;
+    --nx-chart-7: #1f9d57;
+    --nx-chart-grid: #ebe9e3;
+    --nx-gradient-brand: linear-gradient(135deg, #6a63f4, #7c3aed);
+    --nx-gradient-text: linear-gradient(100deg, #4739ca, #7c3aed 45%, #0aa0bb);
+    --nx-gradient-gold: linear-gradient(100deg, #f4a93c, #d98a1c);
+    --nx-gradient-aurora: conic-gradient(from 210deg, #6a63f4, #8b5cf6, #2ee6fb, #ffc462, #6a63f4);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --nx-motion: 0;
+      --nx-dur-slow: 160ms;
+      --nx-dur-slower: 200ms;
+      --nx-spring-snappy: cubic-bezier(0.16, 1, 0.3, 1);
+      --nx-spring-snappy-duration: 180ms;
+      --nx-spring-gentle: cubic-bezier(0.16, 1, 0.3, 1);
+      --nx-spring-gentle-duration: 180ms;
+      --nx-spring-bouncy: cubic-bezier(0.16, 1, 0.3, 1);
+      --nx-spring-bouncy-duration: 180ms;
+      --nx-spring-soft: cubic-bezier(0.16, 1, 0.3, 1);
+      --nx-spring-soft-duration: 180ms;
+    }
+  }
+}
+
+:root{--bg:var(--nx-bg);--panel:var(--nx-surface);--line:var(--nx-border);--muted:var(--nx-text-muted);--text:var(--nx-text);--accent:var(--nx-accent-text)}
+body{font:var(--nx-text-sm)/1.6 var(--nx-font-sans);background:var(--nx-bg);color:var(--nx-text)}
+header{height:auto;min-height:72px;background:var(--nx-glass);backdrop-filter:blur(18px);border-color:var(--nx-border);padding:var(--nx-space-3) var(--nx-space-6);gap:12px;flex-wrap:wrap}
+.logo{background:var(--nx-gradient-brand);color:var(--nx-accent-contrast);border-radius:var(--nx-radius-md)}
+.shell{grid-template-columns:236px minmax(0,1fr)}aside{background:var(--nx-bg-subtle);border-color:var(--nx-border);padding:var(--nx-space-5) var(--nx-space-3);height:calc(100dvh - 72px)}aside a{color:var(--nx-text-muted);border-radius:var(--nx-radius-sm);padding:12px;min-height:44px}aside a:hover,aside a[aria-current="location"]{background:var(--nx-accent-soft);color:var(--nx-accent-text)}
+main{max-width:1240px;padding:var(--nx-space-8);gap:var(--nx-space-5)}.panel,.hero{background:var(--nx-surface);border-color:var(--nx-border);border-radius:var(--nx-radius-lg);box-shadow:var(--nx-shadow-sm)}.hero{background:var(--nx-surface);max-width:700px}.metrics .panel{background:var(--nx-surface)}.metric{font-variant-numeric:tabular-nums}.eyebrow{color:var(--nx-accent-text)}.status{color:var(--nx-success-text)}.error{color:var(--nx-danger-text)}.online{background:var(--nx-success)}.dot:not(.online){background:var(--nx-text-subtle)}
+input,select,textarea,button{background:var(--nx-surface-2);color:var(--nx-text);border:1px solid var(--nx-border);border-radius:var(--nx-radius-sm);min-height:44px}button{font-weight:600;transition:background var(--nx-dur-fast),scale var(--nx-dur-fast)}button:hover{background:var(--nx-surface-3)}button:active{scale:calc(1 - .04 * var(--nx-motion))}button.primary{background:var(--nx-accent);color:var(--nx-accent-contrast)}button.primary:hover{background:var(--nx-accent-hover)}:is(button,a,input,select,textarea):focus-visible{outline:2px solid var(--nx-ring);outline-offset:2px}
+.features div,.screen,.terminal-label,pre{background:var(--nx-surface-2);border-color:var(--nx-border);color:var(--nx-text)}pre{font-family:var(--nx-font-mono);font-size:var(--nx-text-xs);min-height:0}.screen-icon{color:var(--nx-text-subtle)}.pill{background:var(--nx-surface-2);color:var(--nx-text-muted)}.pill[data-state="ready"]{background:var(--nx-success-soft);color:var(--nx-success-text)}.pill[data-state="warning"]{background:var(--nx-warning-soft);color:var(--nx-warning-text)}
+#theme{width:auto;max-width:130px}.mcp-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:var(--nx-space-4)}.mcp-box{border:1px solid var(--nx-border);border-radius:var(--nx-radius-md);padding:var(--nx-space-4);min-width:0}.mcp-box p{margin:6px 0 12px;color:var(--nx-text-muted)}.mcp-box code{overflow-wrap:anywhere;font-family:var(--nx-font-mono);font-size:var(--nx-text-xs)}.endpoint-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.endpoint-row input{flex:1;min-width:150px;font-family:var(--nx-font-mono);font-size:var(--nx-text-xs)}.tool-row{display:grid;gap:4px;border-block-start:1px solid var(--nx-border);padding-block:12px}.mcp-note{margin-block-start:16px;border:1px solid var(--nx-border);background:var(--nx-bg-subtle);border-radius:var(--nx-radius-md);padding:14px}.mcp-note p{margin:6px 0}.nx-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.nx-actions label{margin:0}#mcp-panel .panel-head{flex-wrap:wrap}
+@media(max-width:850px){.shell{grid-template-columns:1fr}aside{height:auto;position:static;display:flex;overflow-x:auto;max-width:100vw;padding:8px}aside a{flex-shrink:0}main{padding:var(--nx-space-4)}header{padding:12px}.mcp-grid{grid-template-columns:1fr}.metric{font-size:var(--nx-text-2xl)}.metrics .panel{padding:10px}.brand{font-size:var(--nx-text-sm)}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+</style><header><div class="brand"><div class="logo">&gt;_</div><div>Nabu Desktop Commander<br><small>Remote operations · v0.3.0</small></div></div><div class="nx-actions"><label for="theme">Theme</label><select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select><button id="logout" class="hidden">Disconnect session</button></div></header><div class="shell"><aside aria-label="Workspace"><small>Workspace</small><a href="#overview">◫ Overview</a><a href="#device-panel">▣ Devices</a><a href="#mcp-panel">Connect to AI / MCP</a><a href="#screen-panel">◎ Screen sessions</a><a href="#command-panel">❯_ Commands</a><a href="#history-panel">◷ History</a><a href="https://github.com/NabuxAi/nabu-desktop-commander/releases" target="_blank" rel="noopener">↓ Downloads</a></aside><div><main><section class="hero" id="auth"><div class="eyebrow">Nabu / Private workspace</div><h1>Your computers. One command center.</h1><p class="muted">Manage enrolled devices, inspect files and review approved operations. Sign in with your Nabu account when single sign-on is configured. A local administrator token is available as a separate operator access method.</p><div class="row"><input type="password" id="token" placeholder="Administrator token" autocomplete="off"><button class="primary" id="login">Connect workspace</button></div><div id="ssoBox" class="hidden" style="margin-top:14px"><a href="/auth/nabu/login" style="display:inline-block;background:#263a35;color:#b5f5d9;padding:12px 16px;border-radius:8px;text-decoration:none;font-weight:650">Sign in with NabuAuth ↗</a><p class="muted">Authorized accounts have read-only device and history access in this preview.</p></div><div class="features"><div><strong>Cross-platform</strong><small>Windows · macOS · Linux</small></div><div><strong>Command workspace</strong><small>Queued jobs and results</small></div><div><strong>Private access</strong><small>Device enrollment required</small></div></div></section><div id="app" class="stack hidden"><div id="overview"><div class="eyebrow">Operations workspace</div><h1>Device overview</h1><span class="muted">Manage authorized devices, workspaces and command history.</span></div><section class="metrics"><div class="panel"><small>Devices</small><div class="metric" id="total">—</div></div><div class="panel"><small>Online</small><div class="metric status" id="online">—</div></div><div class="panel"><small>Recent jobs</small><div class="metric" id="count">—</div></div></section><div class="layout"><section class="panel" id="device-panel"><div class="row"><h2 style="flex:1;margin:0">Connected devices</h2><button id="refresh">Refresh</button></div><div id="devices" class="muted">No devices yet</div><hr style="border:0;border-top:1px solid var(--line);margin:18px 0"><h3>Enroll a device</h3><div class="row"><input id="name" placeholder="e.g. Mac Studio"><button id="enroll">Create credentials</button></div><pre id="pair" class="hidden"></pre><button id="clearPair" class="hidden">Clear credentials</button></section><section class="panel stack" id="command-panel"><h2>Command center</h2><div><label for="target">Device</label><select id="target"></select></div><div><label for="op">Operation</label><select id="op"><option value="exec">Run command (local opt-in)</option><option value="list">List directory</option><option value="read">Read text file</option><option value="download">Download file (up to 512 KiB)</option><option value="edit">Replace file (local opt-in)</option></select></div><div id="argsRow"><label for="argv">Arguments as JSON array (no implicit shell)</label><textarea id="argv" rows="2">["git", "status"]</textarea></div><div><label for="path" id="pathLabel">Working directory (optional)</label><input id="path" placeholder="Approved workspace path"></div><div id="editRow" class="hidden"><label for="editFile">Replacement file (max 512 KiB)</label><input id="editFile" type="file"><label for="expected">Current SHA-256 (from download result)</label><input id="expected" maxlength="64"></div><div><label for="timeout">Timeout in seconds (1–900)</label><input type="number" id="timeout" value="60" min="1" max="900"></div><button class="primary" id="submit">Queue operation</button><small>Commands run as the enrolled device user. Use a dedicated restricted account.</small></section></div><section class="panel" id="mcp-panel" aria-labelledby="mcp-heading"><div class="panel-head"><div><div class="eyebrow">Nabu Commander / integrations</div><h2 id="mcp-heading">Connect to AI · MCP</h2></div><div class="nx-actions"><span class="pill" id="mcp-status" role="status">Not checked</span><button id="mcp-refresh">Check configuration</button></div></div><p class="muted">Connect supported AI clients to this gateway. Connection configuration is not proof that an AI client has authenticated.</p><div class="mcp-grid"><div class="mcp-box"><h3>Server endpoint</h3><label for="mcp-url">Streamable HTTP · JSON-RPC</label><div class="endpoint-row"><input id="mcp-url" readonly dir="ltr"><button id="mcp-copy">Copy URL</button></div><p id="mcp-auth">Authentication mode: not checked.</p><h3>Client configuration</h3><p>For a client that supports remote HTTP and Bearer headers, configure the endpoint and an independently issued read credential. Never use an admin or device token.</p><pre id="mcp-config" dir="ltr"></pre></div><div class="mcp-box"><h3>Available tools</h3><p>Capabilities reported by this gateway build; an authenticated MCP tools/list handshake must still be verified in the client.</p><div id="mcp-tools" role="status">Check configuration to see server capabilities.</div><div class="mcp-note"><h3>ChatGPT / Claude / Cursor</h3><p>ChatGPT OAuth is not implemented by this gateway build. The read-only endpoint can be used by compatible clients with a separately configured credential. Desktop actions, including mute, are not exposed through this MCP build.</p><a href="https://github.com/NabuxAi/nabu-desktop-commander#gateway" target="_blank" rel="noopener">Gateway setup documentation</a></div></div></div></section><section class="panel" id="screen-panel"><div class="panel-head"><h2>Screen sessions</h2><span class="pill">Not implemented</span></div><div class="screen"><div><div class="screen-icon">▣</div><h3>No live screen session</h3><p>Desktop streaming and mouse or keyboard control are not available in this build. Future sessions require device authorization, operating system permissions and a visible sharing indicator.</p></div></div></section><div class="layout"><section class="panel" id="history-panel"><h2>Operation history</h2><div id="jobs" class="muted">No jobs yet</div></section><section class="panel stack"><h2>Operation result</h2><div id="resultLabel" class="muted">Select an operation to inspect its result.</div><div><div class="terminal-label">OUTPUT / queued operation — not a live terminal</div><pre id="output">—</pre></div><button id="download" class="hidden">Save downloaded file</button><button id="cancel" class="hidden">Cancel queued operation</button></section></div></div><div id="notice" role="status"></div></main><footer>Nabu Desktop Commander · Only connect machines you own or are authorized to administer.</footer></div></div><script>
 'use strict';const $=id=>document.getElementById(id);let secret='',selected='',busy=false,epoch=0,ssoSession=false;function notice(s,bad=false){$('notice').textContent=s;$('notice').className=bad?'error':'status'}function el(tag,text,cls){const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x}async function api(path,method='GET',body){if(ssoSession&&method!=='GET')throw Error('NabuAuth session is read-only');const e=epoch;const r=await fetch(path,{method,headers:{Authorization:'Bearer '+secret,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});if(e!==epoch)throw Error('Session changed');const data=await r.json();if(!r.ok)throw Error(data.error||r.status);return data}function btn(label,fn){const b=el('button',label);b.onclick=()=>safe(fn);return b}async function safe(fn){try{await fn()}catch(e){notice(e.message,true)}}async function refresh(){if((!secret&&!ssoSession)||busy)return;busy=true;try{const [devices,jobs]=await Promise.all([api('/v1/devices'),api('/v1/jobs')]);$('total').textContent=devices.length;$('online').textContent=devices.filter(d=>d.online).length;$('count').textContent=jobs.length;const prev=$('target').value;$('target').replaceChildren();$('devices').replaceChildren();for(const {device:d,online} of devices){const line=el('div',undefined,'device');const left=el('div');const label=el('strong',d.name);const dot=el('span',undefined,'dot'+(online?' online':''));left.append(dot,label,el('div',`${d.os||'unpaired'} ${d.arch||''} · ${d.host||d.id} · ${d.exec_enabled?'exec enabled':'exec off'} · ${d.file_enabled?'files enabled':'files off'}`,'muted'));line.append(left,btn('Revoke',async()=>{if(confirm('Revoke this device? New operations will stop.')){await api('/v1/devices/'+d.id,'DELETE');await refresh();notice('Device revoked')}}));$('devices').append(line);const opt=el('option',d.name+(online?' · online':' · offline'));opt.value=d.id;$('target').append(opt)}if(devices.some(x=>x.device.id===prev))$('target').value=prev;if(!devices.length)$('devices').textContent='No enrolled devices.';$('jobs').replaceChildren();for(const j of jobs){const line=el('div',undefined,'job');const left=el('div');left.append(el('strong',j.operation==='exec'||!j.operation?(j.argv||[]).join(' '):`${j.operation} ${j.path||'.'}`),el('div',`${j.status} · ${new Date(j.created).toLocaleString()}`,'muted'));line.append(left,btn('Inspect',()=>inspect(j.id)));$('jobs').append(line)}if(!jobs.length)$('jobs').textContent='No queued operations.';if(selected)await inspect(selected)}finally{busy=false}}async function inspect(id){selected=id;const j=await api('/v1/jobs/'+id);$('resultLabel').textContent=`${j.status} · ${j.id}`;$('output').textContent=j.result?`Exit: ${j.result.exit_code}\n${j.result.error||''}\n${j.result.stdout||''}\n${j.result.stderr||''}${j.result.truncated?'\n[truncated]':''}`:JSON.stringify(j,null,2);$('cancel').classList.toggle('hidden',j.status!=='queued');$('download').classList.toggle('hidden',!(j.operation==='download'&&j.result&&j.result.exit_code===0));if(j.result&&j.result.sha256)$('output').textContent+='\nSHA-256: '+j.result.sha256;$('download').onclick=()=>{if((!secret&&!ssoSession)||!j.result)return;const b=Uint8Array.from(atob(j.result.data_base64||''),c=>c.charCodeAt(0));const u=URL.createObjectURL(new Blob([b]));const a=document.createElement('a');a.href=u;a.download=(j.path||'download').split(/[\\/]/).pop();a.click();URL.revokeObjectURL(u)}}$('login').onclick=()=>safe(async()=>{secret=$('token').value.trim();$('token').value='';try{await api('/v1/devices')}catch(e){secret='';throw e}$('auth').classList.add('hidden');$('app').classList.remove('hidden');$('logout').classList.remove('hidden');notice('Connected');await refresh()});$('logout').onclick=()=>safe(async()=>{if(ssoSession){const r=await fetch('/auth/nabu/logout',{method:'POST'});if(!r.ok)throw Error('Sign-out failed');ssoSession=false}epoch++;secret='';selected='';$('pair').textContent='';$('output').textContent='—';$('download').onclick=null;$('download').classList.add('hidden');$('editFile').value='';$('expected').value='';$('devices').replaceChildren();$('jobs').replaceChildren();$('target').replaceChildren();$('app').classList.add('hidden');$('logout').classList.add('hidden');$('auth').classList.remove('hidden');notice('Disconnected')});$('refresh').onclick=()=>safe(refresh);$('enroll').onclick=()=>safe(async()=>{const d=await api('/v1/devices','POST',{name:$('name').value});$('pair').textContent=JSON.stringify({server:location.origin,...d,allow_exec:false,allowed_executables:[],workspace_root:'',file_root:''},null,2);$('pair').classList.remove('hidden');$('clearPair').classList.remove('hidden');$('name').value='';await refresh();notice('Copy these credentials securely to the enrolled device.')});$('clearPair').onclick=()=>{$('pair').textContent='';$('pair').classList.add('hidden');$('clearPair').classList.add('hidden')};$('op').onchange=()=>{const exec=$('op').value==='exec';$('argsRow').classList.toggle('hidden',!exec);$('editRow').classList.toggle('hidden',$('op').value!=='edit');$('pathLabel').textContent=exec?'Working directory (optional)':'Path relative to configured file root'};$('submit').onclick=()=>safe(async()=>{const op=$('op').value;if(!$('target').value)throw Error('Enroll a device first');const body={device_id:$('target').value,operation:op,timeout_seconds:Number($('timeout').value)};if(op==='exec'){body.argv=JSON.parse($('argv').value);body.cwd=$('path').value;if(!Array.isArray(body.argv)||!body.argv.every(x=>typeof x==='string'))throw Error('Arguments must be a JSON string array')}else body.path=$('path').value;if(op==='edit'){const f=$('editFile').files[0];if(!f||f.size>524288)throw Error('Choose a file up to 512 KiB');body.data_base64=btoa(Array.from(new Uint8Array(await f.arrayBuffer()),x=>String.fromCharCode(x)).join(''));body.expected_sha256=$('expected').value.trim()}const j=await api('/v1/jobs','POST',body);selected=j.id;await refresh();notice('Operation queued')});$('cancel').onclick=()=>safe(async()=>{await api('/v1/jobs/'+selected+'/cancel','POST');await refresh()});async function restoreSSO(){const r=await fetch('/auth/nabu/status',{cache:'no-store'});if(!r.ok)return;const d=await r.json();$('ssoBox').classList.toggle('hidden',!d.enabled);if(d.authenticated){ssoSession=true;$('auth').classList.add('hidden');$('app').classList.remove('hidden');$('logout').classList.remove('hidden');$('submit').disabled=true;$('enroll').disabled=true;notice('NabuAuth · read-only session');await refresh()}}$('login').addEventListener('click',()=>{ssoSession=false;$('submit').disabled=false;$('enroll').disabled=false});safe(restoreSSO);setInterval(()=>{if(secret||ssoSession)safe(refresh)},5000);
+
+// Shared NabuXUI theme preference (no credentials persisted).
+function applyTheme(value){if(value==='light'||value==='dark'){document.documentElement.dataset.theme=value;document.documentElement.classList.toggle('dark',value==='dark')}else{delete document.documentElement.dataset.theme;document.documentElement.classList.remove('dark')}document.documentElement.style.colorScheme=value==='system'?'light dark':value;$('theme').value=value}
+let savedTheme='system';try{savedTheme=localStorage.getItem('nabu.theme')||'system'}catch(_){}applyTheme(['light','dark'].includes(savedTheme)?savedTheme:'system');$('theme').onchange=()=>{const value=$('theme').value;applyTheme(value);try{if(value==='system')localStorage.removeItem('nabu.theme');else localStorage.setItem('nabu.theme',value)}catch(_){}};
+const mcpURL=location.origin+'/mcp';$('mcp-url').value=mcpURL;$('mcp-config').textContent=JSON.stringify({mcpServers:{'nabu-cloud':{type:'streamable-http',url:mcpURL,headers:{Authorization:'Bearer <READ_ONLY_TOKEN>'}}}},null,2);
+$('mcp-copy').onclick=()=>safe(async()=>{if(!navigator.clipboard){$('mcp-url').select();notice('Select and copy the endpoint');return}await navigator.clipboard.writeText(mcpURL);notice('MCP endpoint copied')});
+function resetMCP(){$('mcp-status').textContent='Not checked';$('mcp-status').removeAttribute('data-state');$('mcp-auth').textContent='Authentication mode: not checked.';$('mcp-tools').textContent='Check configuration to see server capabilities.'}
+async function checkMCP(){const status=$('mcp-status');status.textContent='Checking…';status.removeAttribute('data-state');try{const d=await api('/v1/mcp/status');status.textContent=d.configured?'Read credential configured':'Read credential missing';status.dataset.state=d.configured?'ready':'warning';$('mcp-auth').textContent='Authentication: '+d.auth+' · OAuth '+(d.oauth?'enabled':'not implemented')+' · Protocol '+d.protocol;$('mcp-tools').replaceChildren();for(const tool of d.tools||[]){const row=el('div',undefined,'tool-row');row.append(el('code',tool.name),el('small',tool.description));$('mcp-tools').append(row)}if(!d.tools?.length)$('mcp-tools').textContent='No tools reported.'}catch(e){status.textContent='Check failed';status.dataset.state='warning';throw e}}
+$('mcp-refresh').onclick=()=>safe(checkMCP);$('logout').addEventListener('click',resetMCP);
+document.querySelectorAll('aside a[href^="#"]').forEach(a=>a.addEventListener('click',()=>{document.querySelectorAll('aside a[aria-current]').forEach(x=>x.removeAttribute('aria-current'));a.setAttribute('aria-current','location');if(a.hash==='#mcp-panel'&&(secret||ssoSession))safe(checkMCP)}));
 </script></html>
