@@ -12,6 +12,8 @@ cp Info.plist "$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${NABU_RELEASE_VERSION:-0.6.0}" "$app/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist"
 xcrun swiftc -swift-version 5 -parse-as-library -O -target "$(uname -m)-apple-macos13.0" NabuCommander.swift -o "$app/Contents/MacOS/NabuCommander"
+# Pilot overlay helper, inside the bundle.
+xcrun swiftc -swift-version 5 -parse-as-library -O -target "$(uname -m)-apple-macos13.0" NabuPilotHUD.swift -o "$app/Contents/MacOS/nabu-pilot-hud"
 mkdir -p "$app/Contents/Resources"
 tmp=$(mktemp -d)
 trap 'rm -r "$tmp"' EXIT
@@ -34,7 +36,12 @@ else
     "Developer ID Application:"*) ;;
     *) echo "Use a Developer ID Application signing identity for distribution." >&2; exit 1 ;;
   esac
+  # A second executable in the bundle is signed on its own first; the bundle
+  # signature then seals it. It needs no entitlements.
+  codesign --force --options runtime --timestamp --sign "$identity" "$app/Contents/MacOS/nabu-pilot-hud"
   codesign --force --options runtime --timestamp --entitlements Entitlements.plist --sign "$identity" "$app"
 fi
+# A signed copy beside the bundle, for an agent binary that runs outside it.
+cp "$app/Contents/MacOS/nabu-pilot-hud" "$out/nabu-pilot-hud"
 codesign --verify --strict "$app"
 echo "Built: $app"

@@ -10,5 +10,6 @@
   "file_root": "/absolute/path/to/workspace",
   "allow_file_write": false,
   "allow_desktop_navigation": false,
-  "desktop_apps": {}
+  "desktop_apps": {},
+  "allow_desktop_control": false
 }

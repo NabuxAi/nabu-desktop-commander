@@ -101,6 +101,7 @@ type Config struct {
 	AllowFileWrite         bool              `json:"allow_file_write"`
 	AllowDesktopNavigation bool              `json:"allow_desktop_navigation"`
 	DesktopApps            map[string]string `json:"desktop_apps,omitempty"`
+	AllowDesktop           bool              `json:"allow_desktop_control"`
 }
 type Heartbeat struct {
 	PilotInputEnabled bool `json:"pilot_input_enabled,omitempty"`
@@ -900,6 +901,8 @@ func main() {
 		e = agent(os.Args[2:])
 	case "admin":
 		e = admin(os.Args[2:])
+	case "pilot":
+		e = pilot(os.Args[2:])
 	case "token":
 		fmt.Println(token())
 	default:
