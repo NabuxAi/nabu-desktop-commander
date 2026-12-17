@@ -75,7 +75,7 @@ func cloudTools() []any {
 		"operation": map[string]any{"type": "string", "enum": []string{"open_url", "search_web", "open_app", "open_folder"}},
 		"path":      map[string]string{"type": "string", "description": "HTTP(S) URL, search terms, approved app name, or folder path."},
 	}, []string{"device_id", "operation", "path"}, false)
-	return tools
+	return append(tools, commanderProfileTool())
 }
 
 func (g *Gateway) cloudCall(r *http.Request, owner string, params json.RawMessage) any {
@@ -157,6 +157,7 @@ func (g *Gateway) cloudMCP(w http.ResponseWriter, r *http.Request) {
 	// Schema discovery is public. No account data or action is public.
 	owner := ""
 	if req.Method == "tools/call" {
+		w.Header().Set("Cache-Control", "no-store")
 		owner = cloudOwner(r)
 		if owner == "" {
 			w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="https://link.nabuxai.com/.well-known/oauth-protected-resource/mcp", scope="openid profile"`)
@@ -184,6 +185,29 @@ func (g *Gateway) cloudMCP(w http.ResponseWriter, r *http.Request) {
 	case "tools/list":
 		response["result"] = map[string]any{"tools": cloudTools()}
 	case "tools/call":
+		var call struct {
+			Name      string
+			Arguments json.RawMessage
+		}
+		if json.Unmarshal(req.Params, &call) == nil && call.Name == "get_profile" {
+			var args map[string]json.RawMessage
+			if len(call.Arguments) > 0 && (json.Unmarshal(call.Arguments, &args) != nil || args == nil || len(args) != 0) {
+				response["error"] = map[string]any{"code": -32602, "message": "get_profile takes no arguments"}
+				break
+			}
+			profile, status := commanderProfile(r, owner)
+			if status == http.StatusUnauthorized {
+				w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="https://link.nabuxai.com/.well-known/oauth-protected-resource/mcp", scope="openid profile"`)
+				fail(w, status, "Reconnect your Nabu account")
+				return
+			}
+			if status != http.StatusOK {
+				response["error"] = map[string]any{"code": -32603, "message": "Nabu profile temporarily unavailable"}
+				break
+			}
+			response["result"] = profile
+			break
+		}
 		response["result"] = g.cloudCall(r, owner, req.Params)
 	default:
 		response["error"] = map[string]any{"code": -32601, "message": "Method not found"}

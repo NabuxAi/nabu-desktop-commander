@@ -469,14 +469,49 @@ input,select,textarea,button{background:var(--nx-surface-2);color:var(--nx-text)
 #theme{width:auto;max-width:130px}.mcp-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:var(--nx-space-4)}.mcp-box{border:1px solid var(--nx-border);border-radius:var(--nx-radius-md);padding:var(--nx-space-4);min-width:0}.mcp-box p{margin:6px 0 12px;color:var(--nx-text-muted)}.mcp-box code{overflow-wrap:anywhere;font-family:var(--nx-font-mono);font-size:var(--nx-text-xs)}.endpoint-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.endpoint-row input{flex:1;min-width:150px;font-family:var(--nx-font-mono);font-size:var(--nx-text-xs)}.tool-row{display:grid;gap:4px;border-block-start:1px solid var(--nx-border);padding-block:12px}.mcp-note{margin-block-start:16px;border:1px solid var(--nx-border);background:var(--nx-bg-subtle);border-radius:var(--nx-radius-md);padding:14px}.mcp-note p{margin:6px 0}.nx-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.nx-actions label{margin:0}#mcp-panel .panel-head{flex-wrap:wrap}
 @media(max-width:850px){.shell{grid-template-columns:1fr}aside{height:auto;position:static;display:flex;overflow-x:auto;max-width:100vw;padding:8px}aside a{flex-shrink:0}main{padding:var(--nx-space-4)}header{padding:12px}.mcp-grid{grid-template-columns:1fr}.metric{font-size:var(--nx-text-2xl)}.metrics .panel{padding:10px}.brand{font-size:var(--nx-text-sm)}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
-.cloud-only#billing-panel{background:linear-gradient(145deg,#bba4ff12,#80e3dc0d);border-color:#ab96dc55;backdrop-filter:blur(18px);box-shadow:inset 0 1px 1px #ffffff14,0 12px 35px #0002}</style><header><div class="brand"><div class="logo">&gt;_</div><div>Nabu Desktop Commander<br><small>Remote operations</small></div></div><div class="row"><span id="liveConnection" class="muted" role="status">Not connected</span><div id="accountControls" class="row hidden"><select id="accountPicker" aria-label="Active Nabu account" style="width:auto;max-width:220px"></select><a href="/auth/nabu/login?add=1">Add account</a></div><label for="theme">Theme</label><select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select><button id="logout" class="hidden">Sign out</button></div></header><div class="shell"><aside aria-label="Workspace"><small>Workspace</small><a href="#overview">◫ Overview</a><a href="#device-panel">▣ Devices</a><a href="#mcp-panel">Connect to AI / MCP</a><a href="#pilot-panel">Nabu Pilot</a><a href="#screen-panel">◎ Screen sessions</a><a href="#command-panel">❯_ Commands</a><a href="#history-panel">◷ History</a><a class="cloud-only" href="#billing-panel">◇ Billing</a><a class="cloud-only" href="/#pricing">Pricing</a><a href="https://github.com/NabuxAi/nabu-desktop-commander/releases" target="_blank" rel="noopener">↓ Downloads</a></aside><div><main><section class="hero" id="auth"><div class="eyebrow">Nabu Desktop Commander</div><h1>Your devices, in one place</h1>
+.cloud-only#billing-panel{background:linear-gradient(145deg,#bba4ff12,#80e3dc0d);border-color:#ab96dc55;backdrop-filter:blur(18px);box-shadow:inset 0 1px 1px #ffffff14,0 12px 35px #0002}
+/* Keep dashboard sessions separate from the connections managed by ChatGPT. */
+#accounts{scroll-margin-top:110px;min-width:0}
+#accounts h2{margin-bottom:6px}
+#accounts p{margin:0 0 14px;line-height:1.5}
+.account-item{display:flex;align-items:center;gap:12px;border-top:1px solid var(--line);padding:14px 0;min-width:0}
+.account-avatar{width:38px;height:38px;flex:none;border-radius:50%;display:grid;place-items:center;background:#2a65d9;color:white;font-size:14px;font-weight:650}
+.account-name{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:600}
+.account-badge{color:var(--accent);display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600}
+.account-badge:before{content:"";width:7px;height:7px;background:currentColor;border-radius:50%}
+.account-add{display:flex;max-width:100%;align-items:center;gap:12px;border-top:1px solid var(--line);min-height:48px;text-decoration:none;color:var(--text);font-weight:600;padding-top:8px}
+.account-add:hover,.account-link:hover{text-decoration:underline}
+.account-plus{font-size:23px;text-align:center;width:38px;color:var(--muted);font-weight:400}
+.account-link{display:inline-flex;gap:8px;align-items:center;color:var(--accent);text-decoration:none;min-height:44px;font-weight:600}
+#auth .sign-in-link{background:#235ed3;color:white;max-width:100%;text-align:center}
+#auth .sign-in-link:hover{background:#174ba9}
+#auth .account-link{display:flex;width:fit-content;margin-top:5px}
+#accountControls select{max-width:min(220px,60vw)}
+html[data-interface=cloud] .shell>div,html[data-interface=cloud] #app{min-width:0}
+html[data-interface=cloud] #app{grid-template-columns:minmax(0,1fr)}
+@media(max-width:850px){
+ html[data-interface=cloud] header{flex-wrap:wrap;gap:12px;height:auto;position:static}
+ html[data-interface=cloud] header>.row{min-width:0;max-width:100%;flex-wrap:wrap}
+ html[data-interface=cloud] #accounts{scroll-margin-top:12px}
+ html[data-interface=cloud] main{padding:14px;grid-template-columns:minmax(0,1fr)}
+ html[data-interface=cloud] .shell{grid-template-columns:minmax(0,1fr)}
+ .account-item{gap:9px}
+ .account-item button{min-height:44px}
+}
+</style><header><div class="brand"><div class="logo">&gt;_</div><div>Nabu Desktop Commander<br><small>Remote operations</small></div></div><div class="row"><span id="liveConnection" class="muted" role="status">Not connected</span><div id="accountControls" class="row hidden"><select id="accountPicker" aria-label="Active Nabu account" style="width:auto"></select><a href="#accounts" class="account-link">Accounts</a></div><label for="theme">Theme</label><select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select><button id="logout" class="hidden">Sign out</button></div></header><div class="shell"><aside aria-label="Workspace"><small>Workspace</small><a href="#overview">◫ Overview</a><a href="#device-panel">▣ Devices</a><a href="#mcp-panel">Connect to AI / MCP</a><a href="#pilot-panel">Nabu Pilot</a><a href="#screen-panel">◎ Screen sessions</a><a href="#command-panel">❯_ Commands</a><a href="#history-panel">◷ History</a><a class="cloud-only" href="#billing-panel">◇ Billing</a><a class="cloud-only" href="/#pricing">Pricing</a><a href="https://github.com/NabuxAi/nabu-desktop-commander/releases" target="_blank" rel="noopener">↓ Downloads</a></aside><div><main><section class="hero" id="auth"><div class="eyebrow">Nabu Desktop Commander</div><h1>Your devices, in one place</h1>
 <p class="muted">See which devices are connected, send commands, and track their results.</p>
 <div class="row private-only"><input type="password" id="token" placeholder="Administrator token" autocomplete="off"><button class="primary" id="login">Connect workspace</button></div>
-<div class="cloud-only"><a id="ssoBox" class="sign-in-link hidden" href="/auth/nabu/login">Sign in with NabuAuth</a><p id="authStatus" class="muted auth-status" role="status">Checking sign-in…</p></div>
+<div class="cloud-only"><a id="ssoBox" class="sign-in-link hidden" href="/auth/nabu/login">Sign in with NabuAuth</a><a id="alternateSignIn" class="account-link hidden" href="/auth/nabu/login?add=1">Sign in with another account</a><p id="authStatus" class="muted auth-status" role="status">Checking sign-in…</p></div>
 </section><div id="app" class="stack hidden"><section class="panel stack hidden" id="verification" role="region" aria-label="Verify computer">
 <h2 id="verifyName">Link this computer</h2>
 <p id="verifyInfo" role="status">Checking device…</p>
 <div class="row"><button class="primary" disabled id="verifyButton">Verify</button><button id="dismissVerify">Cancel</button></div>
+</section><section class="panel cloud-only" id="accounts" aria-labelledby="accountHeading">
+  <h2 id="accountHeading">Connected accounts</h2>
+  <p class="muted">Choose the account to use on this dashboard. Manage ChatGPT connections separately in Settings → Plugins.</p>
+  <div id="accountList" role="list" aria-label="Nabu accounts"></div>
+  <a class="account-add" href="/auth/nabu/login?add=1"><span aria-hidden="true" class="account-plus">+</span>Connect another account</a>
+  <p id="accountFeedback" role="status" class="muted" hidden></p>
 </section><div id="overview"><div class="eyebrow">Operations workspace</div><h1>Device overview</h1><span class="muted">Manage authorized devices, workspaces and command history.</span></div><section class="metrics"><div class="panel"><small>Devices</small><div class="metric" id="total">—</div></div><div class="panel"><small>Online</small><div class="metric status" id="online">—</div></div><div class="panel"><small>Requests</small><div class="metric" id="count">—</div></div><div class="panel"><small>Latest request</small><div id="lastRequest">—</div><small id="lastRequestTime"></small></div></section><section class="panel cloud-only" id="billing-panel"><div class="panel-head"><h2>Monthly usage &amp; subscription</h2><span class="pill" id="billingPlan">Free</span></div><div class="row"><div style="flex:1"><small id="billingUsage">Loading monthly allowance…</small><div style="height:8px;border-radius:20px;background:#ffffff20;margin:10px 0"><div id="billingBar" style="height:8px;width:0;border-radius:20px;background:linear-gradient(90deg,#ba9dff,#8be5d4)"></div></div></div><button id="billingRefresh">Refresh</button></div><p class="muted" id="billingState">Recurring checkout is managed by NabuPay.</p><div class="row"><button class="primary" id="billingUpgrade" disabled>Subscribe — $20/month</button><button id="billingCancel" disabled>Cancel renewal</button></div><small>Free: 10,000 accepted cloud requests per UTC calendar month. Pro: no monthly quota; technical limits apply. PayPal approval is required before any charge.</small></section><div class="layout"><section class="panel" id="device-panel"><div class="row"><h2 style="flex:1;margin:0">Enrolled devices</h2><button id="refresh">Refresh</button></div><div id="devices" class="muted">No devices yet</div><a class="cloud-only" href="https://github.com/NabuxAi/nabu-desktop-commander/releases/tag/v0.5.1">Download Commander to link a computer</a><details class="private-only"><summary>Enroll a new device</summary><div class="row"><label class="sr-only" for="name">Device name</label><input id="name" placeholder="e.g. Mac Studio" maxlength="100"><button id="enroll">Create credentials</button></div><pre id="pair" class="hidden"></pre><button id="savePair" class="hidden">Save agent.json</button><button id="clearPair" class="hidden">Clear credentials</button></details></section><section class="panel stack" id="command-panel"><h2>Command center</h2><div><label for="target">Device</label><select id="target"></select></div>
 <form id="desktopForm" class="desktop-form stack">
   <div><h3>Desktop commands</h3><p class="muted" id="desktopHelp"></p></div>
@@ -502,10 +537,35 @@ function clearLiveStatus(message){
 }
 function showAccounts(identity){
   activeAccount=identity.active_account||"";
-  $("accountPicker").replaceChildren();
-  for(const account of identity.accounts||[]){const opt=el("option",account.label);opt.value=account.id;$("accountPicker").append(opt)}
-  $("accountPicker").value=activeAccount;
+  const picker=$("accountPicker"),list=$("accountList");
+  picker.replaceChildren();
+  list.replaceChildren();
+  const accounts=[...(identity.accounts||[])];
+  accounts.sort((a,b)=>Number(b.id===activeAccount)-Number(a.id===activeAccount));
+  for(const account of accounts){
+    const label=account.label||account.id;
+    const opt=el("option",label);
+    opt.value=account.id;
+    picker.append(opt);
+    const row=el("div",undefined,"account-item");
+    row.setAttribute("role","listitem");
+    const initials=label.split(" · ")[0].trim().split(/\s+/).slice(0,2).map(word=>Array.from(word)[0]).join("").toUpperCase();
+    const avatar=el("span",initials,"account-avatar");
+    avatar.setAttribute("aria-hidden","true");
+    const name=el("bdi",label,"account-name");
+    row.append(avatar,name);
+    if(account.id===activeAccount){
+      row.append(el("span","Active","account-badge"));
+    }else{
+      const use=btn("Switch",()=>switchAccount(account.id));
+      use.setAttribute("aria-label","Switch to "+label);
+      row.append(use);
+    }
+    list.append(row);
+  }
+  picker.value=activeAccount;
   $("accountControls").classList.toggle("hidden",!activeAccount);
+  $("logout").textContent=accounts.length>1?"Sign out of all accounts":"Sign out";
 }
 
 'use strict';const $=id=>document.getElementById(id);const cloud=document.documentElement.dataset.interface==='cloud';let desktopDevices=[],desktopJobID=null,desktopPending=false;let secret='',selected='',busy=false,epoch=0,ssoSession=false;
@@ -605,6 +665,9 @@ function resetSession(){
   ssoSession=false;
   activeAccount='';
   $('accountControls').classList.add('hidden');
+  $('accountPicker').replaceChildren();
+  $('accountList').replaceChildren();
+  $('accountFeedback').hidden=true;
   clearLiveStatus('Not connected');
   secret='';
   selected='';
@@ -635,10 +698,15 @@ $('logout').onclick=()=>safe(async()=>{
   if(cloud)$('authStatus').textContent='';
   notice('Signed out');
 });
-$('accountPicker').onchange=()=>safe(async()=>{
-  const account=$('accountPicker').value;
-  if(!account||account===activeAccount)return;
+$('accountPicker').onchange=()=>safe(()=>switchAccount($('accountPicker').value));
+async function switchAccount(account){
+  if(!account||account===activeAccount||$('accountPicker').disabled)return;
+  const feedback=$('accountFeedback');
+  const buttons=$('accountList').querySelectorAll('button');
+  for(const b of buttons)b.disabled=true;
   $('accountPicker').disabled=true;
+  feedback.hidden=false;
+  feedback.textContent='Switching accounts…';
   try {
     const response=await fetch('/auth/nabu/switch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({account}),cache:'no-store',signal:AbortSignal.timeout(8000)});
     if(!response.ok)throw Error('Account switch failed. Please sign in again.');
@@ -646,8 +714,15 @@ $('accountPicker').onchange=()=>safe(async()=>{
     resetSession();
     if(pendingVerify)sessionStorage.setItem(verificationKey,pendingVerify);
     location.reload();
-  } finally { $('accountPicker').disabled=false;$('accountPicker').value=activeAccount; }
-});
+  } catch(error) {
+    feedback.textContent='Could not switch accounts. Refresh the page and try again.';
+    throw error;
+  } finally {
+    for(const b of buttons)b.disabled=false;
+    $('accountPicker').disabled=false;
+    $('accountPicker').value=activeAccount;
+  }
+}
 $('refresh').onclick=()=>safe(refresh);
 $('enroll').onclick=()=>safe(async()=>{
   $('enroll').disabled=true;
@@ -708,6 +783,7 @@ $('op').onchange=()=>{const exec=$('op').value==='exec';$('argsRow').classList.t
     if(!response.ok)throw Error('Sign-in status unavailable');
     const identity=await response.json();
     $('ssoBox').classList.toggle('hidden',!identity.enabled);
+    $('alternateSignIn').classList.toggle('hidden',!identity.enabled);
     $('authStatus').textContent=identity.enabled?'':'NabuAuth sign-in is unavailable.';
     const verify=sessionStorage.getItem(verificationKey);
     if(!identity.authenticated){
