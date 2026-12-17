@@ -141,6 +141,32 @@ func (g *Gateway) cloudCall(r *http.Request, owner string, params json.RawMessag
 	return reply(recorder.Body.String(), recorder.Code >= 400)
 }
 
+// A tool invocation with no credentials can start ChatGPT's account-linking
+// UI. Never dispatch the tool, including when a rejected token is supplied.
+func cloudLoginRequired(w http.ResponseWriter, id json.RawMessage, rejected bool) {
+	const challenge = `Bearer resource_metadata="https://link.nabuxai.com/.well-known/oauth-protected-resource/mcp", scope="openid profile", error="invalid_token", error_description="Sign in to Nabu Commander Cloud to continue"`
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("WWW-Authenticate", challenge)
+	if len(id) == 0 || string(id) == "null" {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	// Preserve transport-level rejection of invalid bearer credentials.
+	status := http.StatusOK
+	if rejected {
+		status = http.StatusUnauthorized
+	}
+	write(w, status, map[string]any{
+		"jsonrpc": "2.0",
+		"id":      id,
+		"result": map[string]any{
+			"isError": true,
+			"content": []map[string]string{{"type": "text", "text": "Sign in to Nabu Commander Cloud to continue."}},
+			"_meta":   map[string]any{"mcp/www_authenticate": []string{challenge}},
+		},
+	})
+}
+
 func (g *Gateway) cloudMCP(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("Origin") != "" {
 		fail(w, 403, "Unsupported origin")
@@ -160,8 +186,7 @@ func (g *Gateway) cloudMCP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		owner = cloudOwner(r)
 		if owner == "" {
-			w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="https://link.nabuxai.com/.well-known/oauth-protected-resource/mcp", scope="openid profile"`)
-			fail(w, 401, "Connect your Nabu account")
+			cloudLoginRequired(w, req.ID, r.Header.Get("Authorization") != "")
 			return
 		}
 	}
@@ -197,8 +222,7 @@ func (g *Gateway) cloudMCP(w http.ResponseWriter, r *http.Request) {
 			}
 			profile, status := commanderProfile(r, owner)
 			if status == http.StatusUnauthorized {
-				w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="https://link.nabuxai.com/.well-known/oauth-protected-resource/mcp", scope="openid profile"`)
-				fail(w, status, "Reconnect your Nabu account")
+				cloudLoginRequired(w, req.ID, true)
 				return
 			}
 			if status != http.StatusOK {

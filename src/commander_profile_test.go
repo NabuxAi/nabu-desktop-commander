@@ -76,7 +76,9 @@ func TestCommanderProfileConnection(t *testing.T) {
 	if strings.Count(list, `"openai/profile":true`) != 1 || !strings.Contains(list, `"outputSchema"`) || !strings.Contains(list, `"name":"get_profile"`) {
 		t.Fatal("profile discovery failed")
 	}
-	call("tools/call", "{}", false, 401)
+	if !strings.Contains(call("tools/call", "{}", false, 200), `"mcp/www_authenticate"`) {
+		t.Fatal("missing sign-in prompt")
+	}
 	for _, args := range []string{`{"account":"202"}`, `null`, `[]`} {
 		if !strings.Contains(call("tools/call", args, true, 200), "-32602") {
 			t.Fatal("accepted a selector or invalid input")
