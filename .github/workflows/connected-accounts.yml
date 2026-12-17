@@ -1,0 +1,30 @@
+name: Commander account UI
+on:
+  pull_request:
+    paths:
+      - 'src/dashboard.html'
+      - 'tests/connected*'
+      - '.github/workflows/connected-accounts.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dashboard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node --test tests/connected-accounts.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.54.0
+      - run: python tests/connected_accounts_browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dashboard-accounts
+          path: accounts-*.png
+          if-no-files-found: ignore

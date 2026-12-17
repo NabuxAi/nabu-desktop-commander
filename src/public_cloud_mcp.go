@@ -75,7 +75,7 @@ func publicCloudTools() []any {
 		"operation": map[string]any{"type": "string", "enum": []string{"open_url", "search_web", "open_app", "open_folder"}},
 		"path":      map[string]string{"type": "string", "description": "HTTP(S) URL, search terms, approved app name, or folder path."},
 	}, []string{"device_id", "operation", "path"}, false)
-	return tools
+	return append(tools, commanderProfileTool())
 }
 
 func (g *Gateway) publicCloudCall(r *http.Request, owner string, params json.RawMessage) any {
@@ -141,6 +141,32 @@ func (g *Gateway) publicCloudCall(r *http.Request, owner string, params json.Raw
 	return reply(recorder.Body.String(), recorder.Code >= 400)
 }
 
+// A tool invocation with no credentials can start ChatGPT's account-linking
+// UI. Never dispatch the tool, including when a rejected token is supplied.
+func publicLoginRequired(w http.ResponseWriter, id json.RawMessage, rejected bool) {
+	const challenge = `Bearer resource_metadata="https://link.nabuxai.com/.well-known/oauth-protected-resource/mcp", scope="openid profile", error="invalid_token", error_description="Sign in to Nabu Commander Cloud to continue"`
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("WWW-Authenticate", challenge)
+	if len(id) == 0 || string(id) == "null" {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	// Preserve transport-level rejection of invalid bearer credentials.
+	status := http.StatusOK
+	if rejected {
+		status = http.StatusUnauthorized
+	}
+	write(w, status, map[string]any{
+		"jsonrpc": "2.0",
+		"id":      id,
+		"result": map[string]any{
+			"isError": true,
+			"content": []map[string]string{{"type": "text", "text": "Sign in to Nabu Commander Cloud to continue."}},
+			"_meta":   map[string]any{"mcp/www_authenticate": []string{challenge}},
+		},
+	})
+}
+
 func (g *Gateway) publicCloudMCP(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("Origin") != "" {
 		fail(w, 403, "Unsupported origin")
@@ -157,10 +183,10 @@ func (g *Gateway) publicCloudMCP(w http.ResponseWriter, r *http.Request) {
 	// Schema discovery is public. No account data or action is public.
 	owner := ""
 	if req.Method == "tools/call" {
+		w.Header().Set("Cache-Control", "no-store")
 		owner = publicCloudOwner(r)
 		if owner == "" {
-			w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="https://link.nabuxai.com/.well-known/oauth-protected-resource/mcp", scope="openid profile"`)
-			fail(w, 401, "Connect your Nabu account")
+			publicLoginRequired(w, req.ID, r.Header.Get("Authorization") != "")
 			return
 		}
 	}
@@ -184,6 +210,28 @@ func (g *Gateway) publicCloudMCP(w http.ResponseWriter, r *http.Request) {
 	case "tools/list":
 		response["result"] = map[string]any{"tools": publicCloudTools()}
 	case "tools/call":
+		var call struct {
+			Name      string
+			Arguments json.RawMessage
+		}
+		if json.Unmarshal(req.Params, &call) == nil && call.Name == "get_profile" {
+			var args map[string]json.RawMessage
+			if len(call.Arguments) > 0 && (json.Unmarshal(call.Arguments, &args) != nil || args == nil || len(args) != 0) {
+				response["error"] = map[string]any{"code": -32602, "message": "get_profile takes no arguments"}
+				break
+			}
+			profile, status := commanderProfile(r, owner)
+			if status == http.StatusUnauthorized {
+				publicLoginRequired(w, req.ID, true)
+				return
+			}
+			if status != http.StatusOK {
+				response["error"] = map[string]any{"code": -32603, "message": "Nabu profile temporarily unavailable"}
+				break
+			}
+			response["result"] = profile
+			break
+		}
 		response["result"] = g.publicCloudCall(r, owner, req.Params)
 	default:
 		response["error"] = map[string]any{"code": -32601, "message": "Method not found"}
@@ -191,7 +239,7 @@ func (g *Gateway) publicCloudMCP(w http.ResponseWriter, r *http.Request) {
 	write(w, 200, response)
 }
 
- // Public connector history excludes advanced commands, attachments and private operator jobs.
+// Public connector history excludes advanced commands, attachments and private operator jobs.
 func (g *Gateway) publicNavigationJobs(w http.ResponseWriter,r *http.Request) {
  g.mu.Lock(); defer g.mu.Unlock()
  out:=[]Job{}

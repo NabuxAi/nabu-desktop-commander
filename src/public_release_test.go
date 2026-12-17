@@ -133,6 +133,6 @@ func TestPublicModeSchemaIsolated(t *testing.T){
  w:=httptest.NewRecorder()
  g.routes().ServeHTTP(w,httptest.NewRequest("POST","/mcp",strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)))
  var x struct{Result struct{Tools []struct{Name string}}}
- if w.Code!=200||json.Unmarshal(w.Body.Bytes(),&x)!=nil||len(x.Result.Tools)!=4{t.Fatal(w.Code,w.Body.String())}
+ if w.Code!=200||json.Unmarshal(w.Body.Bytes(),&x)!=nil||len(x.Result.Tools)!=5{t.Fatal(w.Code,w.Body.String())}
  for _,tool:=range x.Result.Tools {if tool.Name=="computer_action"||tool.Name=="mobile_action"{t.Fatal("advanced tool exposed")}}
 }
