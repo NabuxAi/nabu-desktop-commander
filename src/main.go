@@ -46,8 +46,11 @@ type Device struct {
 	Owner          string     `json:"owner,omitempty"`
 	PairHash       string     `json:"pair_hash,omitempty"`
 	PairExpires    *time.Time `json:"pair_expires,omitempty"`
+	PilotInputEnabled bool       `json:"pilot_input_enabled,omitempty"`
+	PilotEnabled      bool       `json:"pilot_enabled,omitempty"`
 }
 type Job struct {
+	PilotSteps []PilotStep `json:"pilot_steps,omitempty"`
 	ID           string    `json:"id"`
 	DeviceID     string    `json:"device_id"`
 	Argv         []string  `json:"argv,omitempty"`
@@ -89,6 +92,8 @@ type Config struct {
 	Server                 string            `json:"server"`
 	DeviceID               string            `json:"device_id"`
 	Token                  string            `json:"token"`
+	PilotInputHelper       string            `json:"pilot_input_helper,omitempty"`
+	AllowPilot             bool              `json:"allow_pilot"`
 	AllowExec              bool              `json:"allow_exec"`
 	AllowedExecutables     []string          `json:"allowed_executables,omitempty"`
 	WorkspaceRoot          string            `json:"workspace_root,omitempty"`
@@ -98,6 +103,8 @@ type Config struct {
 	DesktopApps            map[string]string `json:"desktop_apps,omitempty"`
 }
 type Heartbeat struct {
+	PilotInputEnabled bool `json:"pilot_input_enabled,omitempty"`
+	PilotEnabled      bool `json:"pilot_enabled,omitempty"`
 	Host           string   `json:"host"`
 	OS             string   `json:"os"`
 	Arch           string   `json:"arch"`
@@ -223,6 +230,7 @@ func (g *Gateway) routes() http.Handler {
 	m.HandleFunc("POST /v1/devices/{id}/pairing", g.adminOnly(g.pairingCode))
 	m.HandleFunc("GET /v1/jobs", g.adminOnly(g.jobs))
 	m.HandleFunc("POST /v1/jobs/{id}/cancel", g.adminOnly(g.cancelJob))
+	m.HandleFunc("GET /v1/mcp/status", g.adminOnly(g.mcpStatus))
 	m.HandleFunc("GET /.well-known/oauth-protected-resource/mcp", protectedResource)
 	m.HandleFunc("GET /.well-known/oauth-protected-resource", protectedResource)
 	if sso.enabled() {
@@ -236,6 +244,7 @@ func (g *Gateway) routes() http.Handler {
 	m.HandleFunc("GET /v1/devices", g.adminOnly(g.devices))
 	m.HandleFunc("DELETE /v1/devices/{id}", g.adminOnly(g.revoke))
 	m.HandleFunc("POST /v1/jobs", g.adminOnly(g.submit))
+	m.HandleFunc("POST /v1/pilot/tasks", g.adminOnly(g.submitPilot))
 	m.HandleFunc("GET /v1/jobs/{id}", g.adminOnly(g.job))
 	m.HandleFunc("POST /v1/agent/heartbeat", g.heartbeat)
 	m.HandleFunc("POST /v1/agent/poll", g.poll)
@@ -411,7 +420,7 @@ func (g *Gateway) job(w http.ResponseWriter, r *http.Request) {
 		fail(w, 404, "not found")
 		return
 	}
-	if j.Status == "queued" && time.Since(j.Created) >= time.Hour {
+	if j.Status == "queued" && (time.Since(j.Created) >= time.Hour || (j.Operation=="pilot" && time.Since(j.Created)>=2*time.Minute)) {
 		c := *j
 		c.Status = "expired"
 		write(w, 200, c)
@@ -444,6 +453,8 @@ func (g *Gateway) heartbeat(w http.ResponseWriter, r *http.Request) {
 	d.FileEnabled = in.FileEnabled
 	d.DesktopActions = in.DesktopActions
 	d.DesktopApps = in.DesktopApps
+	d.PilotEnabled = in.PilotEnabled
+	d.PilotInputEnabled = in.PilotInputEnabled
 	d.LastSeen = time.Now().UTC()
 	write(w, 200, map[string]string{"status": "ok"})
 }
@@ -462,6 +473,7 @@ func (g *Gateway) poll(w http.ResponseWriter, r *http.Request) {
 		var selected *Job
 		for _, j := range g.state.Jobs {
 			if j.DeviceID == d.ID && j.Status == "queued" && time.Since(j.Created) < time.Hour &&
+				(j.Operation != "pilot" || time.Since(j.Created) < 2*time.Minute) &&
 				(!isDesktopOperation(j.Operation) || slices.Contains(d.DesktopActions, j.Operation)) &&
 				(selected == nil || j.Created.Before(selected.Created)) {
 				selected = j
@@ -641,6 +653,7 @@ func (l *limited) Write(p []byte) (int, error) {
 	return n, nil
 }
 func execute(ctx context.Context, j *Job, cfg Config) Result {
+	if j.Operation == "pilot" { return pilotExecute(ctx,j,cfg) }
 	if isDesktopOperation(j.Operation) {
 		return desktopJob(ctx, j, cfg)
 	}
@@ -737,6 +750,7 @@ func agent(args []string) error {
 	host, _ := os.Hostname()
 	hb := Heartbeat{Host: host, OS: runtime.GOOS, Arch: runtime.GOARCH, ExecEnabled: cfg.AllowExec, FileEnabled: cfg.FileRoot != ""}
 	hb.DesktopActions, hb.DesktopApps = desktopCapabilities(cfg)
+	hb.PilotInputEnabled, hb.PilotEnabled = pilotInputConfigured(cfg), cfg.AllowPilot && runtime.GOOS == "darwin"
 	log.Printf("agent %s; server %s; remote execution enabled=%v", cfg.DeviceID, cfg.Server, cfg.AllowExec)
 	go func() {
 		for {
