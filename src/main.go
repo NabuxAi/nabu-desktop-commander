@@ -233,6 +233,7 @@ func (g *Gateway) routes() http.Handler {
 	m.HandleFunc("POST /v1/workspace/pair", workspaceOnly(g.claimDevice))
 	m.HandleFunc("GET /v1/workspace/jobs", workspaceOnly(g.jobs))
 	m.HandleFunc("POST /v1/workspace/jobs", workspaceOnly(g.submit))
+	m.HandleFunc("POST /v1/workspace/device-command", workspaceOnly(g.workspaceDeviceCommand))
 	m.HandleFunc("GET /v1/workspace/jobs/{id}", workspaceOnly(g.job))
 	m.HandleFunc("POST /v1/workspace/jobs/{id}/cancel", workspaceOnly(g.cancelJob))
 	m.HandleFunc("POST /v1/devices/{id}/pairing", g.adminOnly(g.pairingCode))
@@ -546,7 +547,7 @@ func (g *Gateway) poll(w http.ResponseWriter, r *http.Request) {
 		var selected *Job
 		for _, j := range g.state.Jobs {
 			if j.DeviceID == d.ID && j.Status == "queued" && time.Since(j.Created) < time.Hour &&
-				(j.Operation != "pilot" || time.Since(j.Created) < 2*time.Minute) &&
+				(j.Operation != "pilot" || time.Since(j.Created) < 2*time.Minute) && mobileDispatchAllowed(d,j) &&
 				(!isDesktopOperation(j.Operation) || slices.Contains(d.DesktopActions, j.Operation)) &&
 				(selected == nil || j.Created.Before(selected.Created)) {
 				selected = j
