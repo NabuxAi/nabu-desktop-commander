@@ -22,6 +22,7 @@ class ConnectionService : Service() {
         val expires=SystemClock.elapsedRealtime()+45_000
         val done=CountDownLatch(1)
         @Volatile var result:String?=null
+        @Volatile var fileUri:android.net.Uri?=null
         private var decided=false
         private val ackDone=CountDownLatch(1)
         @Volatile private var ackToken:String?=null
@@ -87,6 +88,7 @@ class ConnectionService : Service() {
     private lateinit var secret:String
     private var tasks=emptySet<String>()
     private var native=emptySet<String>()
+    private var fileEnabled=false
     private val allowedNative=setOf("battery_status","media_volume_up","media_volume_down","media_mute","media_unmute")
     override fun onBind(intent:Intent?)=null
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
@@ -102,6 +104,7 @@ class ConnectionService : Service() {
         secret=prefs.getString("token","")?:""
         tasks=(prefs.getString("aliases","")?:"").lineSequence().map{it.trim()}.filter{it.isNotEmpty()}.toSet()
         native=if(prefs.getBoolean("native",false))allowedNative else emptySet()
+        fileEnabled=prefs.getBoolean("selected_file",false)
         if(!deviceId.matches(Regex("^[a-f0-9]{24}$"))||!secret.matches(Regex("^[a-f0-9]{64}$"))||tasks.size>50||tasks.any{!it.matches(Regex("^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$"))||it in allowedNative}){
             lastStatus="Link account and review approved actions first";stopSelf();return START_NOT_STICKY
         }
@@ -156,8 +159,8 @@ class ConnectionService : Service() {
                 val tasker=checkSelfPermission("net.dinglisch.android.tasker.PERMISSION_SEND_COMMAND")==android.content.pm.PackageManager.PERMISSION_GRANTED
                 post("/v1/agent/heartbeat",JSONObject().put("host",Build.MODEL.take(90)).put("os","android")
                     .put("arch",Build.SUPPORTED_ABIS.firstOrNull()?:"unknown").put("exec_enabled",false).put("file_enabled",false)
-                    .put("desktop_actions",JSONArray(buildList<String>{if(tasks.isNotEmpty()&&tasker)add("android_tasker");if(native.isNotEmpty())add("android_action")}))
-                    .put("desktop_apps",JSONArray(((if(tasker)tasks else emptySet())+native).toList())))
+                    .put("desktop_actions",JSONArray(buildList<String>{if(tasks.isNotEmpty()&&tasker)add("android_tasker");if(native.isNotEmpty())add("android_action");if(fileEnabled)add("android_file")}))
+                    .put("desktop_apps",JSONArray(((if(tasker)tasks else emptySet())+native+(if(fileEnabled)setOf("selected_document") else emptySet())).toList())))
                 status("Connected · local approval required")
                 val raw=post("/v1/agent/poll")
                 if(stopping)break
@@ -165,8 +168,9 @@ class ConnectionService : Service() {
                 val j=JSONObject(raw)
                 val id=j.getString("id");check(id.matches(Regex("^[a-f0-9]{24}$")))
                 val op=j.optString("operation");val task=j.optString("path")
-                val valid=j.optString("device_id")==deviceId&&((op=="android_tasker"&&tasker&&task in tasks)||(op=="android_action"&&task in native))
+                val valid=j.optString("device_id")==deviceId&&((op=="android_tasker"&&tasker&&task in tasks)||(op=="android_action"&&task in native)||(op=="android_file"&&fileEnabled&&task=="selected_document"))
                 var outcome:String?=null
+                var file:ByteArray?=null
                 if(valid){
                     val request=Request(id,op,task)
                     pending=request
@@ -179,12 +183,17 @@ class ConnectionService : Service() {
                         outcome=request.awaitAck()
                     }
                     request.cancelAck()
+                    if(op=="android_file"&&outcome!=null&&!stopping){
+                        try{file=request.fileUri?.let{readSelected(it)};if(file==null)outcome=null}catch(_:Exception){outcome=null}
+                    }
+                    request.fileUri=null
                     pending=null
                 }
                 if(!stopping){
                     val result=JSONObject().put("exit_code",if(outcome!=null&&outcome!="Tasker reported failure")0 else 1)
                     if(outcome!=null)result.put("stdout",outcome)else result.put("error","Request denied, expired or unavailable")
                     if(outcome=="Tasker reported failure")result.put("error","Tasker reported failure")
+                    if(file!=null){result.put("data_base64",android.util.Base64.encodeToString(file,android.util.Base64.NO_WRAP));result.put("sha256",java.security.MessageDigest.getInstance("SHA-256").digest(file).joinToString(""){"%02x".format(it.toInt() and 255)})}
                     post("/v1/agent/result/"+id,result)
                 }
             }
@@ -200,6 +209,15 @@ class ConnectionService : Service() {
                 stopForeground(STOP_FOREGROUND_REMOVE);stopSelf()
             }
         }
+    }
+    private fun readSelected(uri:android.net.Uri):ByteArray{
+        check(uri.scheme=="content")
+        return contentResolver.openInputStream(uri)?.use{input->
+            val out=java.io.ByteArrayOutputStream()
+            val buffer=ByteArray(8192)
+            while(true){check(!stopping);val n=input.read(buffer);if(n<0)break;check(out.size()+n<=128*1024);out.write(buffer,0,n)}
+            out.toByteArray()
+        }?:error("Selected document unavailable")
     }
     fun requestStop(){
         stopping=true;lastStatus="Disconnecting"
