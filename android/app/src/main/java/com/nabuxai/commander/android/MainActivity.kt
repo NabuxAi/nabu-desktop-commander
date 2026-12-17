@@ -88,6 +88,8 @@ class MainActivity : Activity() {
     private var checkingUpdate=false
     private lateinit var updateStatus:TextView
     private lateinit var installUpdate:Button
+    private var captureProfile:String?=null
+    private var savingPreview:ScreenSnapshotService.Preview?=null
     @Volatile private var epoch = 0
     @Volatile private var active = false
     @Volatile private var resumed = false
@@ -130,6 +132,10 @@ class MainActivity : Activity() {
         shareDocument=button("Review and share selected file"){shareSelectedDocument()}
         shareDocument.isEnabled=false
         button("Clear selected file"){clearDocument()}
+        label("Screen snapshot · local review before sharing")
+        button("Capture with Android consent"){requestSnapshot()}
+        button("Preview or save snapshot"){previewSnapshot()}
+        button("Discard snapshot"){ScreenSnapshotService.clear();savingPreview=null}
         label("Software updates")
         updateStatus=label(if(BuildConfig.ANDROID_OTA_PUBLIC_KEY.isEmpty())"OTA signing key not configured" else "Check for a signed APK update")
         button("Check and download signed update"){checkUpdate()}
@@ -144,6 +150,7 @@ class MainActivity : Activity() {
                 if(selected==profileId)return
                 if(ConnectionService.active()||active||worker?.isAlive==true){renderProfiles();return}
                 profileId=selected
+                ScreenSnapshotService.clear();savingPreview=null
                 clearDocument()
                 persistProfiles()
                 aliases.setText(prefs.getString("aliases",""))
@@ -164,7 +171,7 @@ class MainActivity : Activity() {
     private fun refreshConnection(){
         val service=ConnectionService.current
         if(service!=null&&service.profile!=profileId){
-            profileId=service.profile;clearDocument();persistProfiles();renderProfiles()
+            profileId=service.profile;ScreenSnapshotService.clear();savingPreview=null;clearDocument();persistProfiles();renderProfiles()
             aliases.setText(prefs.getString("aliases",""));nativeEnabled.isChecked=prefs.getBoolean("native",false);fileEnabled.isChecked=prefs.getBoolean("selected_file",false)
         }
         if(ConnectionService.active()){
@@ -250,6 +257,28 @@ class MainActivity : Activity() {
         try{startForegroundService(Intent(this,ConnectionService::class.java).setAction(ConnectionService.START).putExtra("profile",profileId))}
         catch(_:Exception){ConnectionService.starting=false;controls(false);status.text="Cannot start foreground connection"}
     }
+    private fun requestSnapshot(){
+        if(ScreenSnapshotService.running){status.text="Screen capture already running";return}
+        if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),11);return
+        }
+        if(!getSystemService(NotificationManager::class.java).areNotificationsEnabled())return
+        captureProfile=profileId;ScreenSnapshotService.clear()
+        try{startActivityForResult(getSystemService(android.media.projection.MediaProjectionManager::class.java).createScreenCaptureIntent(),45)}
+        catch(_:Exception){status.text="Screen capture unavailable"}
+    }
+    private fun previewSnapshot(){
+        val p=ScreenSnapshotService.current(profileId)?:run{status.text="No current screen preview";return}
+        val bitmap=android.graphics.BitmapFactory.decodeByteArray(p.jpeg,0,p.jpeg.size)?:return
+        val image=ImageView(this).apply{setImageBitmap(bitmap);adjustViewBounds=true}
+        AlertDialog.Builder(this).setTitle("Review screen image").setView(image)
+            .setMessage("This image has not been uploaded. Save it only if you want to share it.")
+            .setPositiveButton("Save with file picker"){_,_->
+                if(ScreenSnapshotService.current(profileId)!==p)return@setPositiveButton
+                savingPreview=p
+                startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/jpeg").putExtra(Intent.EXTRA_TITLE,"nabu-screen.jpg"),46)
+            }.setNegativeButton("Close",null).show()
+    }
     private fun checkUpdate(){
         if(checkingUpdate||ConnectionService.active()||active){updateStatus.text="Disconnect before checking updates";return}
         if(BuildConfig.ANDROID_OTA_PUBLIC_KEY.isEmpty()){updateStatus.text="OTA signing key not configured in this build";return}
@@ -292,6 +321,22 @@ class MainActivity : Activity() {
     @Deprecated("Legacy activity result API retained for minimal native preview")
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
         super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode==45){
+            val chosen=captureProfile;captureProfile=null
+            if(resultCode==RESULT_OK&&data!=null&&chosen==profileId&&!ScreenSnapshotService.running){
+                try{startForegroundService(Intent(this,ScreenSnapshotService::class.java).setAction("CAPTURE").putExtra("profile",profileId).putExtra("consent",data))}
+                catch(_:Exception){status.text="Unable to start screen capture"}
+            }
+            return
+        }
+        if(requestCode==46){
+            val p=savingPreview;savingPreview=null
+            val dest=data?.data
+            if(resultCode==RESULT_OK&&p!=null&&p.profile==profileId&&dest!=null&&dest.scheme=="content"&&ScreenSnapshotService.current(profileId)===p){
+                Thread{try{contentResolver.openOutputStream(dest)?.use{it.write(p.jpeg)}?:error("No destination");runOnUiThread{status.text="Snapshot saved locally"}}catch(_:Exception){runOnUiThread{status.text="Unable to save snapshot"}}}.start()
+            }
+            return
+        }
         if(requestCode!=44||resultCode!=RESULT_OK)return
         val uri=data?.data?:return
         if(uri.scheme!="content")return
