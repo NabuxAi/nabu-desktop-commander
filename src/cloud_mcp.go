@@ -50,7 +50,9 @@ func cloudGrantFor(subject string) (cloudGrant, bool) {
  return grant, ok && len(grant.Devices)>0
 }
 func cloudProtectedResource(w http.ResponseWriter, r *http.Request) {
- write(w, 200, map[string]any{"resource":cloudResource,"authorization_servers":[]string{nabuIssuer},"scopes_supported":[]string{"openid","profile","commander:control"},"bearer_methods_supported":[]string{"header"}})
+ scopes:=[]string{"openid","profile","commander:control"}
+ if cloudAdvancedControlEnabled(){scopes=append(scopes,cloudInput.scope(),cloudAudio.scope())}
+ write(w, 200, map[string]any{"resource":cloudResource,"authorization_servers":[]string{nabuIssuer},"scopes_supported":scopes,"bearer_methods_supported":[]string{"header"}})
 }
 func cloudChallenge(w http.ResponseWriter) {
  w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="`+cloudMetadata+`"`)
