@@ -62,3 +62,13 @@ Use core semantic tokens, light/dark/system, localized RTL/LTR layouts; use glas
 5. Platform QA: DPI/multi-display, RTL text, keyboard layout, permissions denied/revoked, network interruption, stale coordinates, failed verification, concurrent input lease, secret redaction, cross-owner denial, emergency stop. Measure p50/p95 observe-to-action latency, task completion, retries, errors and cost. Compare against representative desktop tasks, not marketing claims.
 
 Acceptance example: open Chrome, search a user-specified phrase, open a selected result, then open another app and mute system output. Each step must be verified, and the final output must distinguish completed, blocked and skipped steps. No fallback to Remote Desktop Commander.
+
+
+## Implementation preview
+This branch now includes the macOS ordered-action runner, local approval dialog, separate optional Pilot bearer credential, native click/Unicode input helper, and dashboard task submission. It is **not** a released or tested Computer Use product.
+
+- Build the helper on a trusted Mac: `bash macos/build-pilot-input.sh`. Keep the resulting binary locally, with its verified signature. Set `allow_pilot: true` and `pilot_input_helper` to its absolute path in the local agent config only after the user elects to enable remote input. Accessibility permission is granted in System Settings, not automatically.
+- Configure a separate `NABU_MCP_PILOT_TOKEN` (32+ characters, distinct from admin and read token) on a private, single-operator gateway. This is not OAuth, tenant isolation or a ChatGPT connection. Never expose it to unrelated users.
+- Actions: `open_url`, `set_mute`, `wait`, `mouse_click` (main display coordinates), `keyboard_text` (single line). Maximum 20 actions, bounded timeout, local approval for each plan. The runner stops after failure, and only mute currently has direct state readback. Input delivery is not proof of an application outcome.
+- Plans and text are retained in existing task history. Do not submit credentials or other sensitive text. Local user can decline the approval dialog; a local stop marker checked between steps or stopping the agent prevents further steps. Queued cancellation only; no active pause/resume or instant emergency stop yet.
+- No screen capture, visual targeting, scroll/drag/shortcut primitives, Windows/Linux input adapters, NabuGate planning loop or live step stream in this preview. Do not enable unattended use. Native build/permissions and UI/Go tests must be verified before deployment.
