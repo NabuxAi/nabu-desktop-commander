@@ -2,6 +2,7 @@ package main
 
 import (
  "encoding/json"
+ "net/http/httptest"
  "path/filepath"
  "testing"
  "time"
@@ -34,4 +35,17 @@ func TestAndroidNativeActionAllowlist(t *testing.T){
  for _,arg:=range []string{`{"device_id":"phone","action":"media_mute"}`,`{"device_id":"phone","action":"shell"}`}{if g.cloudCall(c,grant,"android_action",json.RawMessage(arg))["isError"]!=true{t.Fatal("unapproved action accepted")}}
  if g.cloudCall(c,grant,"android_action",json.RawMessage(`{"device_id":"phone","action":"battery_status"}`))["isError"]==true{t.Fatal("approved action rejected")}
  for _,j:=range g.state.Jobs{if j.Operation!="android_action"||j.Path!="battery_status"{t.Fatal("incorrect job")}}
+}
+
+func TestAndroidGracefulDisconnect(t *testing.T){
+ d:=&Device{ID:"phone",Owner:"owner",OS:"android",TokenHash:hash("secret"),LastSeen:time.Now(),DesktopActions:[]string{"android_action"},DesktopApps:[]string{"battery_status"}}
+ g:=&Gateway{state:State{Devices:map[string]*Device{d.ID:d}}}
+ call:=func(key,origin string)int{
+  r:=httptest.NewRequest("POST","/v1/agent/android-disconnect",nil)
+  r.Header.Set("X-Device-ID","phone");r.Header.Set("Authorization","Bearer "+key)
+  if origin!=""{r.Header.Set("Origin",origin)}
+  w:=httptest.NewRecorder();g.androidDisconnect(w,r);return w.Code
+ }
+ if call("bad","")!=401||call("secret","https://example.com")!=403||!cloudOnline(d){t.Fatal("unauthorized disconnect changed presence")}
+ if call("secret","")!=200||cloudOnline(d)||len(d.DesktopActions)!=0||len(d.DesktopApps)!=0{t.Fatal("disconnect did not clear presence")}
 }
