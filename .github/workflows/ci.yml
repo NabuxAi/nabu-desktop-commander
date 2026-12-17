@@ -37,3 +37,6 @@ jobs:
           name: ci-test-${{ matrix.os }}
           path: src/ci-test.log
           if-no-files-found: warn
+      - name: Typecheck native app
+        if: runner.os == 'macOS'
+        run: xcrun swiftc -swift-version 5 -typecheck -parse-as-library ../macos/NabuCommander.swift
