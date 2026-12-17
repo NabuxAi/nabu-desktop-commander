@@ -92,7 +92,7 @@ class MainActivity : Activity() {
         button("Check requests now") { checkRequest() }
         button("Enable touch control in Android settings") { startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         button("Enable notifications") { if(Build.VERSION.SDK_INT>=33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),7) }
-        button("Disconnect locally") { accepting=false; prefs.edit().putBoolean("disabled",true).apply(); status.text="Disconnected"; notifyOffline() }
+        button("Disconnect locally") { accepting=false; prefs.edit().putBoolean("disabled",true).apply(); voice?.stop(); status.text="Disconnected"; notifyOffline() }
         button("Reconnect") { accepting=true; prefs.edit().putBoolean("disabled",false).apply(); checkRequest() }
         setContentView(ScrollView(this).apply { addView(layout) })
     }
@@ -136,7 +136,7 @@ class MainActivity : Activity() {
         if(action !in capabilities()){report(job,false,"Action not locally enabled");return}
         reviewing=true
         val deadline=SystemClock.elapsedRealtime()+30_000
-        AlertDialog.Builder(this).setTitle("Approve Nabu request?").setMessage("$action\n$target").setNegativeButton("Deny"){_,_->report(job,false,"Denied locally")}
+        val dialog=AlertDialog.Builder(this).setTitle("Approve Nabu request?").setMessage("$action\n$target").setNegativeButton("Deny"){_,_->report(job,false,"Denied locally")}
             .setPositiveButton("Approve"){_,_->
                 if(!visible||!accepting||prefs.getBoolean("disabled",false)||SystemClock.elapsedRealtime()>deadline){report(job,false,"Approval expired");return@setPositiveButton}
                 try {
@@ -160,6 +160,7 @@ class MainActivity : Activity() {
                     } else report(job,true,execute(action,target))
                 }catch(e:Exception){report(job,false,e.message?:"Action failed")}
             }.setOnCancelListener{report(job,false,"Denied locally")}.show()
+        timer.postDelayed({ if(dialog.isShowing)dialog.cancel() },30_000)
     }
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
