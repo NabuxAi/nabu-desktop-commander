@@ -228,5 +228,7 @@ func (g *Gateway) linkStatus(w http.ResponseWriter, r *http.Request) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	d := g.authDevice(r)
-	write(w, 200, map[string]bool{"linked": d != nil && d.Owner != ""})
+	linked := d != nil && d.Owner != ""
+	online := linked && !d.LastSeen.IsZero() && time.Since(d.LastSeen) < 45*time.Second
+	write(w, 200, map[string]bool{"linked": linked, "online": online})
 }

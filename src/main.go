@@ -27,7 +27,7 @@ import (
 	"time"
 )
 
-const version = "0.5.1"
+var version = "0.6.0"
 const maxOutput = 128 * 1024
 const maxBody = 2 * 1024 * 1024
 
@@ -212,6 +212,7 @@ func (g *Gateway) routes() http.Handler {
 	m.HandleFunc("GET /auth/nabu/callback", sso.callback)
 	m.HandleFunc("GET /auth/nabu/status", sso.status)
 	m.HandleFunc("POST /auth/nabu/logout", sso.logout)
+	m.HandleFunc("POST /auth/nabu/switch", sso.switchAccount)
 	m.HandleFunc("GET /v1/workspace/devices", workspaceOnly(g.devices))
 	m.HandleFunc("POST /v1/workspace/devices", workspaceOnly(g.enroll))
 	m.HandleFunc("POST /v1/workspace/pair", workspaceOnly(g.claimDevice))
@@ -875,6 +876,8 @@ func main() {
 		e = connectDesktop(true)
 	case "version":
 		fmt.Println(version)
+	case "update":
+		e = update(os.Args[2:])
 	case "mcp":
 		e = mcp(os.Args[2:])
 	case "gateway":

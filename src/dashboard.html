@@ -19,7 +19,7 @@ html[data-interface=cloud] #auth{max-width:740px;margin:clamp(16px,5vw,64px) aut
 .advanced-operations summary{cursor:pointer;padding:.5rem 0}
 .advanced-operations>div{padding-top:.5rem}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-</style><header><div class="brand"><div class="logo">&gt;_</div><div>Nabu Desktop Commander<br><small>Remote operations</small></div></div><button id="logout" class="hidden">Disconnect session</button></header><div class="shell"><aside aria-label="Workspace"><small>Workspace</small><a href="#overview">◫ Overview</a><a href="#device-panel">▣ Devices</a><a href="#command-panel">❯_ Commands</a><a href="#history-panel">◷ History</a><a href="https://github.com/NabuxAi/nabu-desktop-commander/releases" target="_blank" rel="noopener">↓ Downloads</a></aside><div><main><section class="hero" id="auth"><div class="eyebrow">Nabu Desktop Commander</div><h1>Your devices, in one place</h1>
+</style><header><div class="brand"><div class="logo">&gt;_</div><div>Nabu Desktop Commander<br><small>Remote operations</small></div></div><div class="row"><span id="liveConnection" class="muted" role="status">Not connected</span><div id="accountControls" class="row hidden"><select id="accountPicker" aria-label="Active Nabu account" style="width:auto;max-width:220px"></select><a href="/auth/nabu/login?add=1">Add account</a></div><button id="logout" class="hidden">Sign out</button></div></header><div class="shell"><aside aria-label="Workspace"><small>Workspace</small><a href="#overview">◫ Overview</a><a href="#device-panel">▣ Devices</a><a href="#command-panel">❯_ Commands</a><a href="#history-panel">◷ History</a><a href="https://github.com/NabuxAi/nabu-desktop-commander/releases" target="_blank" rel="noopener">↓ Downloads</a></aside><div><main><section class="hero" id="auth"><div class="eyebrow">Nabu Desktop Commander</div><h1>Your devices, in one place</h1>
 <p class="muted">See which devices are connected, send commands, and track their results.</p>
 <div class="row private-only"><input type="password" id="token" placeholder="Administrator token" autocomplete="off"><button class="primary" id="login">Connect workspace</button></div>
 <div class="cloud-only"><a id="ssoBox" class="sign-in-link hidden" href="/auth/nabu/login">Sign in with NabuAuth</a><p id="authStatus" class="muted auth-status" role="status">Checking sign-in…</p></div>
@@ -27,7 +27,7 @@ html[data-interface=cloud] #auth{max-width:740px;margin:clamp(16px,5vw,64px) aut
 <h2 id="verifyName">Link this computer</h2>
 <p id="verifyInfo" role="status">Checking device…</p>
 <div class="row"><button class="primary" disabled id="verifyButton">Verify</button><button id="dismissVerify">Cancel</button></div>
-</section><div id="overview"><div class="eyebrow">Operations workspace</div><h1>Device overview</h1><span class="muted">Manage authorized devices, workspaces and command history.</span></div><section class="metrics"><div class="panel"><small>Devices</small><div class="metric" id="total">—</div></div><div class="panel"><small>Online</small><div class="metric status" id="online">—</div></div><div class="panel"><small>Requests</small><div class="metric" id="count">—</div></div><div class="panel"><small>Latest request</small><div id="lastRequest">—</div><small id="lastRequestTime"></small></div></section><div class="layout"><section class="panel" id="device-panel"><div class="row"><h2 style="flex:1;margin:0">Connected devices</h2><button id="refresh">Refresh</button></div><div id="devices" class="muted">No devices yet</div><a class="cloud-only" href="https://github.com/NabuxAi/nabu-desktop-commander/releases/tag/v0.5.1">Download Commander to link a computer</a><details class="private-only"><summary>Enroll a new device</summary><div class="row"><label class="sr-only" for="name">Device name</label><input id="name" placeholder="e.g. Mac Studio" maxlength="100"><button id="enroll">Create credentials</button></div><pre id="pair" class="hidden"></pre><button id="savePair" class="hidden">Save agent.json</button><button id="clearPair" class="hidden">Clear credentials</button></details></section><section class="panel stack" id="command-panel"><h2>Command center</h2><div><label for="target">Device</label><select id="target"></select></div>
+</section><div id="overview"><div class="eyebrow">Operations workspace</div><h1>Device overview</h1><span class="muted">Manage authorized devices, workspaces and command history.</span></div><section class="metrics"><div class="panel"><small>Devices</small><div class="metric" id="total">—</div></div><div class="panel"><small>Online</small><div class="metric status" id="online">—</div></div><div class="panel"><small>Requests</small><div class="metric" id="count">—</div></div><div class="panel"><small>Latest request</small><div id="lastRequest">—</div><small id="lastRequestTime"></small></div></section><div class="layout"><section class="panel" id="device-panel"><div class="row"><h2 style="flex:1;margin:0">Enrolled devices</h2><button id="refresh">Refresh</button></div><div id="devices" class="muted">No devices yet</div><a class="cloud-only" href="https://github.com/NabuxAi/nabu-desktop-commander/releases/tag/v0.5.1">Download Commander to link a computer</a><details class="private-only"><summary>Enroll a new device</summary><div class="row"><label class="sr-only" for="name">Device name</label><input id="name" placeholder="e.g. Mac Studio" maxlength="100"><button id="enroll">Create credentials</button></div><pre id="pair" class="hidden"></pre><button id="savePair" class="hidden">Save agent.json</button><button id="clearPair" class="hidden">Clear credentials</button></details></section><section class="panel stack" id="command-panel"><h2>Command center</h2><div><label for="target">Device</label><select id="target"></select></div>
 <form id="desktopForm" class="desktop-form stack">
   <div><h3>Desktop commands</h3><p class="muted" id="desktopHelp"></p></div>
   <div class="desktop-input"><label class="sr-only" for="desktopCommand">Desktop instruction</label><input id="desktopCommand" dir="auto" maxlength="2048" placeholder="دیجی‌کالا را جستجو کن" autocomplete="off" required aria-describedby="desktopHelp desktopStatus"><button type="submit" class="primary" id="desktopSend">Send</button></div>
@@ -39,6 +39,25 @@ html[data-interface=cloud] #auth{max-width:740px;margin:clamp(16px,5vw,64px) aut
   </div>
   <p id="desktopStatus" role="status" class="muted"></p>
 </form><details id="advancedOperations" class="advanced-operations private-only"><summary>Terminal and files</summary><div class="stack"><div><label for="op">Operation</label><select id="op"><option value="exec">Run command (local opt-in)</option><option value="list">List directory</option><option value="read">Read text file</option><option value="download">Download file (up to 512 KiB)</option><option value="edit">Replace file (local opt-in)</option></select></div><div id="argsRow"><label for="argv">Arguments as JSON array (no implicit shell)</label><textarea id="argv" rows="2">["git", "status"]</textarea></div><div><label for="path" id="pathLabel">Working directory (optional)</label><input id="path" placeholder="Approved workspace path"></div><div id="editRow" class="hidden"><label for="editFile">Replacement file (max 512 KiB)</label><input id="editFile" type="file"><label for="expected">Current SHA-256 (from download result)</label><input id="expected" maxlength="64"></div><div><label for="timeout">Timeout in seconds (1–900)</label><input type="number" id="timeout" value="60" min="1" max="900"></div><button class="primary" id="submit">Queue operation</button><small>Commands run as the enrolled device user.</small></div></details></section></div><div class="layout"><section class="panel" id="history-panel"><h2>Operation history</h2><div id="jobs" class="muted">No jobs yet</div></section><section class="panel stack"><h2>Operation result</h2><div id="resultLabel" class="muted">Select an operation to inspect its result.</div><div><div class="terminal-label">Request output</div><pre id="output">—</pre></div><button id="download" class="hidden">Save downloaded file</button><button id="cancel" class="hidden">Cancel queued operation</button></section></div></div><div id="notice" role="status"></div></main><footer>Nabu Desktop Commander · Only connect machines you own or are authorized to administer.</footer></div></div><script>
+let activeAccount="";
+function clearLiveStatus(message){
+  $("liveConnection").textContent=message;
+  $("liveConnection").className="muted";
+  for(const id of ["total","online","count","lastRequest"])$(id).textContent="—";
+  $("lastRequestTime").textContent="";
+  $("devices").textContent="Live device status unavailable";
+  $("jobs").replaceChildren(); $("target").replaceChildren(); $("output").textContent="—";
+  $("download").classList.add("hidden"); $("cancel").classList.add("hidden");
+  $("download").onclick=null; selected=""; desktopJobID=null; desktopDevices=[]; updateDesktopForm();
+}
+function showAccounts(identity){
+  activeAccount=identity.active_account||"";
+  $("accountPicker").replaceChildren();
+  for(const account of identity.accounts||[]){const opt=el("option",account.label);opt.value=account.id;$("accountPicker").append(opt)}
+  $("accountPicker").value=activeAccount;
+  $("accountControls").classList.toggle("hidden",!activeAccount);
+}
+
 'use strict';const $=id=>document.getElementById(id);const cloud=document.documentElement.dataset.interface==='cloud';let desktopDevices=[],desktopJobID=null,desktopPending=false;let secret='',selected='',busy=false,epoch=0,ssoSession=false;
 function parseDesktopInstruction(text){
   const value=text.trim();
@@ -107,8 +126,10 @@ function notice(s,bad=false){$('notice').textContent=s;$('notice').className=bad
   const endpoint=cloud?path.replace(/^\/v1(?=\/)/,'/v1/workspace'):path;
   const headers={'Content-Type':'application/json'};
   if(secret)headers.Authorization='Bearer '+secret;
-  const r=await fetch(endpoint,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});
+  if(cloud&&activeAccount)headers['X-Nabu-Account']=activeAccount;
+  const r=await fetch(endpoint,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(8000)});
   if(e!==epoch)throw Error('Session changed');
+  if(r.status===409&&cloud&&activeAccount){resetSession();location.reload();throw Error('Active account changed');}
   if(r.status===401&&cloud&&ssoSession){resetSession();$('authStatus').textContent='Session expired. Sign in again.';throw Error('Session expired');}
   const data=await r.json();
   if(!r.ok)throw Error(data.error||r.status);
@@ -124,7 +145,7 @@ function deviceName(id,devices=desktopDevices){
   return devices.find(({device})=>device.id===id)?.device.name||'Device';
 }
 function requestType(job){return requestNames[job.operation]||job.operation||'Terminal command'}
-function btn(label,fn){const b=el('button',label);b.onclick=()=>safe(fn);return b}async function safe(fn){try{await fn()}catch(e){notice(e.message,true)}}async function refresh(){if((!secret&&!ssoSession)||busy)return;busy=true;try{const [devices,jobs]=await Promise.all([api('/v1/devices'),api('/v1/jobs')]);$('total').textContent=devices.length;$('online').textContent=devices.filter(d=>d.online).length;$('count').textContent=jobs.length;const latest=jobs[0];$('lastRequest').textContent=latest?requestType(latest)+' · '+(requestStatus[latest.status]||latest.status):'No requests';$('lastRequestTime').textContent=latest?deviceName(latest.device_id,devices)+' · '+lastSeen(latest.created):'';const prev=$('target').value;$('target').replaceChildren();$('devices').replaceChildren();for(const {device:d,online} of devices){const line=el('div',undefined,'device');const left=el('div');const label=el('strong',d.name);const dot=el('span',undefined,'dot'+(online?' online':''));left.append(dot,label,el('div',[online?'Online':'Offline',d.os||'Not paired',d.arch].filter(Boolean).join(' · '),'muted'),el('div','Last seen: '+lastSeen(d.last_seen),'muted'));line.append(left);if(!cloud)line.append(btn('Revoke',async()=>{if(confirm('Revoke this device? New operations will stop.')){await api('/v1/devices/'+d.id,'DELETE');await refresh();notice('Device revoked')}}));$('devices').append(line);const opt=el('option',d.name+(online?' · online':' · offline'));opt.value=d.id;$('target').append(opt)}if(devices.some(x=>x.device.id===prev))$('target').value=prev;desktopDevices=devices;updateDesktopForm();if(!devices.length)$('devices').textContent='No enrolled devices.';$('jobs').replaceChildren();for(const j of jobs){const line=el('div',undefined,'job');const left=el('div');left.append(el('strong',requestType(j)),el('div',j.operation==='exec'||!j.operation?(j.argv||[]).join(' '):j.path||'.','job-details'),el('div',[deviceName(j.device_id,devices),requestStatus[j.status]||j.status,lastSeen(j.created)].join(' · '),'muted'));line.append(left,btn('Inspect',()=>inspect(j.id)));$('jobs').append(line)}if(!jobs.length)$('jobs').textContent='No queued operations.';if(selected)await inspect(selected);if(desktopJobID&&desktopJobID!==selected){const active=jobs.find(job=>job.id===desktopJobID);if(active)updateDesktopStatus(active)}}finally{busy=false}}async function inspect(id){selected=id;const j=await api('/v1/jobs/'+id);if(j.id===desktopJobID)updateDesktopStatus(j);$('resultLabel').textContent=[requestType(j),deviceName(j.device_id),requestStatus[j.status]||j.status,lastSeen(j.created)].join(' · ');$('output').textContent=j.result?`Exit: ${j.result.exit_code}\n${j.result.error||''}\n${j.result.stdout||''}\n${j.result.stderr||''}${j.result.truncated?'\n[truncated]':''}`:JSON.stringify(j,null,2);$('cancel').classList.toggle('hidden',j.status!=='queued');$('download').classList.toggle('hidden',!(j.operation==='download'&&j.result&&j.result.exit_code===0));if(j.result&&j.result.sha256)$('output').textContent+='\nSHA-256: '+j.result.sha256;$('download').onclick=()=>{if((!secret&&!ssoSession)||!j.result)return;const b=Uint8Array.from(atob(j.result.data_base64||''),c=>c.charCodeAt(0));const u=URL.createObjectURL(new Blob([b]));const a=document.createElement('a');a.href=u;a.download=(j.path||'download').split(/[\\/]/).pop();a.click();URL.revokeObjectURL(u)}}$('login').onclick=()=>safe(async()=>{secret=$('token').value.trim();$('token').value='';try{await api('/v1/devices')}catch(e){secret='';throw e}$('auth').classList.add('hidden');$('app').classList.remove('hidden');$('logout').classList.remove('hidden');notice('Connected');await refresh()});function clearPair(){
+function btn(label,fn){const b=el('button',label);b.onclick=()=>safe(fn);return b}async function safe(fn){try{await fn()}catch(e){notice(e.message,true)}}async function refresh(){if((!secret&&!ssoSession)||busy)return;busy=true;try{const [devices,jobs]=await Promise.all([api('/v1/devices'),api('/v1/jobs')]);$('liveConnection').textContent='Gateway reachable';$('liveConnection').className='status';$('total').textContent=devices.length;$('online').textContent=devices.filter(d=>d.online).length;$('count').textContent=jobs.length;const latest=jobs[0];$('lastRequest').textContent=latest?requestType(latest)+' · '+(requestStatus[latest.status]||latest.status):'No requests';$('lastRequestTime').textContent=latest?deviceName(latest.device_id,devices)+' · '+lastSeen(latest.created):'';const prev=$('target').value;$('target').replaceChildren();$('devices').replaceChildren();for(const {device:d,online} of devices){const line=el('div',undefined,'device');const left=el('div');const label=el('strong',d.name);const dot=el('span',undefined,'dot'+(online?' online':''));left.append(dot,label,el('div',[online?'Online':'Offline',d.os||'Not paired',d.arch].filter(Boolean).join(' · '),'muted'),el('div','Last seen: '+lastSeen(d.last_seen),'muted'));line.append(left);if(!cloud)line.append(btn('Revoke',async()=>{if(confirm('Revoke this device? New operations will stop.')){await api('/v1/devices/'+d.id,'DELETE');await refresh();notice('Device revoked')}}));$('devices').append(line);const opt=el('option',d.name+(online?' · online':' · offline'));opt.value=d.id;$('target').append(opt)}if(devices.some(x=>x.device.id===prev))$('target').value=prev;desktopDevices=devices;updateDesktopForm();if(!devices.length)$('devices').textContent='No enrolled devices.';$('jobs').replaceChildren();for(const j of jobs){const line=el('div',undefined,'job');const left=el('div');left.append(el('strong',requestType(j)),el('div',j.operation==='exec'||!j.operation?(j.argv||[]).join(' '):j.path||'.','job-details'),el('div',[deviceName(j.device_id,devices),requestStatus[j.status]||j.status,lastSeen(j.created)].join(' · '),'muted'));line.append(left,btn('Inspect',()=>inspect(j.id)));$('jobs').append(line)}if(!jobs.length)$('jobs').textContent='No queued operations.';if(selected)await inspect(selected);if(desktopJobID&&desktopJobID!==selected){const active=jobs.find(job=>job.id===desktopJobID);if(active)updateDesktopStatus(active)}}catch(error){clearLiveStatus('Live connection unavailable');throw error}finally{busy=false}}async function inspect(id){selected=id;const j=await api('/v1/jobs/'+id);if(j.id===desktopJobID)updateDesktopStatus(j);$('resultLabel').textContent=[requestType(j),deviceName(j.device_id),requestStatus[j.status]||j.status,lastSeen(j.created)].join(' · ');$('output').textContent=j.result?`Exit: ${j.result.exit_code}\n${j.result.error||''}\n${j.result.stdout||''}\n${j.result.stderr||''}${j.result.truncated?'\n[truncated]':''}`:JSON.stringify(j,null,2);$('cancel').classList.toggle('hidden',j.status!=='queued');$('download').classList.toggle('hidden',!(j.operation==='download'&&j.result&&j.result.exit_code===0));if(j.result&&j.result.sha256)$('output').textContent+='\nSHA-256: '+j.result.sha256;$('download').onclick=()=>{if((!secret&&!ssoSession)||!j.result)return;const b=Uint8Array.from(atob(j.result.data_base64||''),c=>c.charCodeAt(0));const u=URL.createObjectURL(new Blob([b]));const a=document.createElement('a');a.href=u;a.download=(j.path||'download').split(/[\\/]/).pop();a.click();URL.revokeObjectURL(u)}}$('login').onclick=()=>safe(async()=>{secret=$('token').value.trim();$('token').value='';try{await api('/v1/devices')}catch(e){secret='';throw e}$('auth').classList.add('hidden');$('app').classList.remove('hidden');$('logout').classList.remove('hidden');notice('Administrator authenticated');await refresh()});function clearPair(){
   $('pair').textContent='';
   for(const id of ['pair','clearPair','savePair'])$(id).classList.add('hidden');
 }
@@ -132,6 +153,9 @@ function resetSession(){
   clearVerification();
   epoch++;
   ssoSession=false;
+  activeAccount='';
+  $('accountControls').classList.add('hidden');
+  clearLiveStatus('Not connected');
   secret='';
   selected='';
   desktopJobID=null;
@@ -160,6 +184,16 @@ $('logout').onclick=()=>safe(async()=>{
   resetSession();
   if(cloud)$('authStatus').textContent='';
   notice('Signed out');
+});
+$('accountPicker').onchange=()=>safe(async()=>{
+  const account=$('accountPicker').value;
+  if(!account||account===activeAccount)return;
+  $('accountPicker').disabled=true;
+  try {
+    const response=await fetch('/auth/nabu/switch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({account}),cache:'no-store',signal:AbortSignal.timeout(8000)});
+    if(!response.ok)throw Error('Account switch failed. Please sign in again.');
+    resetSession();location.reload();
+  } finally { $('accountPicker').disabled=false;$('accountPicker').value=activeAccount; }
 });
 $('refresh').onclick=()=>safe(refresh);
 $('enroll').onclick=()=>safe(async()=>{
@@ -228,6 +262,7 @@ $('op').onchange=()=>{const exec=$('op').value==='exec';$('argsRow').classList.t
       return;
     }
     ssoSession=true;
+    showAccounts(identity);
     if(verify)await previewComputer(verify);
     $('auth').classList.add('hidden');
     $('app').classList.remove('hidden');
@@ -245,4 +280,7 @@ for(const button of document.querySelectorAll('[data-instruction]')){
 }
 safe(restoreSSO);
 setInterval(()=>{if(secret||ssoSession)safe(refresh)},5000);
+window.addEventListener('offline',()=>clearLiveStatus('Network offline'));
+window.addEventListener('online',()=>safe(refresh));
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(secret||ssoSession))safe(refresh)});
 </script></html>
