@@ -51,7 +51,7 @@ func cloudGrantFor(subject string) (cloudGrant, bool) {
 }
 func cloudProtectedResource(w http.ResponseWriter, r *http.Request) {
  scopes:=[]string{"openid","profile","commander:control"}
- if cloudAdvancedControlEnabled(){scopes=append(scopes,cloudInput.scope(),cloudAudio.scope())}
+ if cloudAdvancedControlEnabled(){scopes=append(scopes,cloudInput.scope(),cloudAudio.scope(),cloudTerminal.scope(),cloudFiles.scope(),cloudScreenshot.scope())}
  write(w, 200, map[string]any{"resource":cloudResource,"authorization_servers":[]string{nabuIssuer},"scopes_supported":scopes,"bearer_methods_supported":[]string{"header"}})
 }
 func cloudChallenge(w http.ResponseWriter) {
@@ -90,6 +90,7 @@ func cloudTools(control bool) []map[string]any {
  }
  if control {tools=append(tools,cloudTool("desktop_action","Mute sound on an authorized online macOS computer; requires local execution permission",map[string]any{"device_id":map[string]string{"type":"string"},"action":map[string]any{"type":"string","enum":[]string{"mute"}}},[]string{"device_id","action"},false))}
  if control {tools=append(tools,mobileToolDefinitions()...);tools=append(tools,computerToolDefinition())}
+ if control && cloudAdvancedControlEnabled(){tools=append(tools,advancedToolDefinitions()...)}
  return tools
 }
 func cloudText(v any) map[string]any { b,_:=json.Marshal(v);return map[string]any{"content":[]map[string]string{{"type":"text","text":string(b)}}} }
@@ -97,6 +98,7 @@ func cloudError(msg string) map[string]any {r:=cloudText(map[string]string{"erro
 func cloudOnline(d *Device) bool {return !d.LastSeen.IsZero() && time.Since(d.LastSeen)<45*time.Second}
 func cloudJobStatus(j *Job) map[string]any {
  status:=j.Status
+ if status=="queued" && !j.CloudAdvancedExpires.IsZero() && !time.Now().Before(j.CloudAdvancedExpires){status="expired"}
  if status=="queued" && (time.Since(j.Created)>=time.Hour || ((j.Operation=="mobile_action"||j.Operation=="pilot"||j.Operation=="desktop_control")&&time.Since(j.Created)>=2*time.Minute)) { status="expired" }
  if status=="running" && time.Since(j.Started)>time.Duration(j.Timeout+60)*time.Second { status="unknown" }
  out:=map[string]any{"request_id":j.ID,"device_id":j.DeviceID,"status":status,"created":j.Created}
@@ -104,6 +106,8 @@ func cloudJobStatus(j *Job) map[string]any {
  return out
 }
 func (g *Gateway) cloudCall(c cloudClaims, grant cloudGrant, name string, args json.RawMessage) map[string]any {
+ if advancedJobCapability(name)!=""{return g.enqueueAdvancedJob(c,grant,name,args)}
+ if name=="advanced_result"{return g.readAdvancedResult(c,grant,args)}
  if name=="computer_action"{return g.cloudComputerCommand(c,grant,args)}
  if name=="mobile_action"||name=="desktop_input"{return g.cloudDeviceCommand(c,grant,name,args)}
  var a map[string]string
