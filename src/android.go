@@ -35,6 +35,7 @@ func (g *Gateway) androidDisconnect(w http.ResponseWriter,r *http.Request){
  g.mu.Lock();defer g.mu.Unlock()
  d:=g.authDevice(r)
  if d==nil||d.OS!="android"||d.Owner==""{fail(w,401,"unauthorized Android device");return}
+ delete(g.androidLive,d.ID)
  d.LastSeen=time.Time{}
  d.DesktopActions=nil;d.DesktopApps=nil
  write(w,200,map[string]string{"status":"offline"})
