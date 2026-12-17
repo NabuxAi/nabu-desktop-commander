@@ -614,7 +614,8 @@ let androidInboxPending=null;
 let androidLiveDevice='',androidLiveTimer=null,androidLiveGeneration=0;
 function closeAndroidLive(){androidLiveGeneration++;androidLiveDevice='';clearTimeout(androidLiveTimer);$('androidLiveImage').removeAttribute('src');$('androidLiveImage').classList.add('hidden');$('androidLiveStatus').textContent='Viewer closed';}
 async function refreshAndroidLive(generation){
- if(generation!==androidLiveGeneration||!androidLiveDevice||!ssoSession)return;
+ if(generation!==androidLiveGeneration||!androidLiveDevice||!ssoSession||document.hidden)return;
+ $('androidLiveImage').removeAttribute('src');$('androidLiveImage').classList.add('hidden');
  const device=androidLiveDevice;
  try{const frame=await api('/v1/android-live/'+encodeURIComponent(device));if(generation!==androidLiveGeneration)return;
  if(frame?.jpeg_base64&&Date.parse(frame.expires)>Date.now()){$('androidLiveImage').src='data:image/jpeg;base64,'+frame.jpeg_base64;$('androidLiveImage').classList.remove('hidden');$('androidLiveStatus').textContent='Live preview · phone can stop at any time';}else{$('androidLiveImage').removeAttribute('src');$('androidLiveImage').classList.add('hidden');$('androidLiveStatus').textContent='No active locally approved screen session';}}
@@ -752,6 +753,7 @@ $('target').addEventListener('change',updateDesktopForm);
 $('desktopForm').addEventListener('submit',sendDesktopInstruction);
 $('androidLiveView').onclick=()=>{closeAndroidLive();if(!cloud||!ssoSession)return;androidLiveDevice=$('target').value;refreshAndroidLive(androidLiveGeneration);};
 $('androidLiveClose').onclick=closeAndroidLive;
+document.addEventListener('visibilitychange',()=>{if(document.hidden)closeAndroidLive()});
 $('androidInboxSend').onclick=()=>safe(async()=>{
   const device=$('target').value, f=$('androidInboxFile').files[0], current=epoch;
   if(!cloud||!ssoSession||!f||f.size>128*1024)throw Error('Choose a file up to 128 KiB');
