@@ -886,9 +886,9 @@ func main() {
 	var e error
 	switch os.Args[1] {
 	case "connect":
-		e = connectDesktop(false)
+		e = connectDesktopProfile(false,os.Args[2:])
 	case "verify":
-		e = connectDesktop(true)
+		e = connectDesktopProfile(true,os.Args[2:])
 	case "version":
 		fmt.Println(version)
 	case "update":
