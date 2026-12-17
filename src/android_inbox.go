@@ -47,7 +47,7 @@ func(g *Gateway) sendAndroidInbox(w http.ResponseWriter,r *http.Request){
  g.pruneAndroidInbox(now)
  d:=g.state.Devices[in.DeviceID]
  if d==nil||d.Owner!=owner||d.OS!="android"||!cloudOnline(d)||!slices.Contains(d.DesktopActions,"android_file"){fail(w,404,"online opted-in Android device required");return}
- if _,exists:=g.androidInbox[d.ID];exists{fail(w,409,"device already has a pending file");return}
+ if _,exists:=g.androidInbox[d.ID];exists{fail(w,429,"device already has a pending file");return}
  if len(g.androidInbox)>=64{fail(w,429,"temporary inbox full");return}
  item:=&androidInboxItem{ID:token()[:24],Owner:owner,Device:d.ID,Name:in.Name,Data:b,SHA:in.SHA,Expires:now.Add(androidFileTTL)}
  if g.androidInbox==nil{g.androidInbox=map[string]*androidInboxItem{}}
@@ -66,6 +66,7 @@ func(g *Gateway) androidInboxRequest(w http.ResponseWriter,r *http.Request){
  if item==nil{write(w,200,nil);return}
  id:=r.PathValue("id")
  if id!=""&&id!=item.ID{fail(w,404,"file unavailable");return}
+ if action:=r.PathValue("action");action!=""&&action!="ack"{fail(w,404,"unsupported action");return}
  if r.PathValue("action")=="ack"{
   delete(g.androidInbox,d.ID)
   write(w,200,map[string]string{"status":"removed"});return
