@@ -22,7 +22,7 @@ func TestCloudDevices(t *testing.T) {
 	g := &Gateway{state: State{Devices: map[string]*Device{"a": {Name: "mine", Owner: "alice"}, "b": {Name: "other", Owner: "bob"}}}}
 	h := g.routes()
 	call := func(client string) *httptest.ResponseRecorder {
-		sso.client.Transport = mockIntrospection(`{"active":true,"sub":"alice","exp":4102444800,"token_use":"access","aud":"nabu-commander-chatgpt","client_id":"` + client + `"}`)
+		sso.client.Transport = mockIntrospection(`{"active":true,"sub":"alice","exp":4102444800,"token_use":"access","scope":"openid profile","aud":"nabu-commander-chatgpt","client_id":"` + client + `"}`)
 		req := httptest.NewRequest("POST", "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"device_status","arguments":{}}}`))
 		req.Header.Set("Authorization", "Bearer "+token())
 		res := httptest.NewRecorder()

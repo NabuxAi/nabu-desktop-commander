@@ -39,12 +39,22 @@ func cloudOwner(r *http.Request) string {
 		Aud    string
 		Client string `json:"client_id"`
 		Use    string `json:"token_use"`
+		Scope  string `json:"scope"`
 		Exp    int64
 	}
-	if nabuDecode(response, &claims) != nil || !claims.Active || claims.Client != cloudClient || claims.Aud != cloudClient || claims.Use != "access" || claims.Exp <= time.Now().Unix() || !sso.permits(claims.Sub) || strings.HasPrefix(claims.Sub, "client:") {
+	if nabuDecode(response, &claims) != nil || !claims.Active || claims.Client != cloudClient || claims.Aud != cloudClient || claims.Use != "access" || !cloudScope(claims.Scope, "openid") || !cloudScope(claims.Scope, "profile") || claims.Exp <= time.Now().Unix() || !sso.permits(claims.Sub) || strings.HasPrefix(claims.Sub, "client:") {
 		return ""
 	}
 	return claims.Sub
+}
+
+func cloudScope(scopes, want string) bool {
+	for _, scope := range strings.Fields(scopes) {
+		if scope == want {
+			return true
+		}
+	}
+	return false
 }
 
 func cloudTools() []any {
@@ -83,6 +93,28 @@ func (g *Gateway) cloudCall(r *http.Request, owner string, params json.RawMessag
 	}
 	if json.Unmarshal(params, &call) != nil {
 		return reply("Invalid arguments", true)
+	}
+	var paramsObject struct {
+		Name      string
+		Arguments map[string]json.RawMessage
+	}
+	if json.Unmarshal(params, &paramsObject) != nil {
+		return reply("Invalid arguments", true)
+	}
+	allowed := map[string][]string{"device_status": {}, "recent_requests": {}, "request_result": {"id"}, "desktop_action": {"device_id", "operation", "path"}}
+	keys, ok := allowed[call.Name]
+	if !ok {
+		return reply("Unknown tool", true)
+	}
+	if len(paramsObject.Arguments) != len(keys) {
+		return reply("Invalid arguments", true)
+	}
+	for _, key := range keys {
+		var value string
+		raw, ok := paramsObject.Arguments[key]
+		if !ok || json.Unmarshal(raw, &value) != nil || strings.TrimSpace(value) == "" {
+			return reply("Invalid arguments", true)
+		}
 	}
 	a := call.Arguments
 	ctx := context.WithValue(r.Context(), workspaceSubjectKey{}, owner)

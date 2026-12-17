@@ -28,44 +28,45 @@ import (
 )
 
 var version = "0.6.0"
+
 const maxOutput = 128 * 1024
 const maxBody = 2 * 1024 * 1024
 
 type Device struct {
-	ID             string     `json:"id"`
-	Name           string     `json:"name"`
-	TokenHash      string     `json:"token_hash,omitempty"`
-	Host           string     `json:"host,omitempty"`
-	OS             string     `json:"os,omitempty"`
-	Arch           string     `json:"arch,omitempty"`
-	LastSeen       time.Time  `json:"last_seen,omitempty"`
-	ExecEnabled    bool       `json:"exec_enabled"`
-	FileEnabled    bool       `json:"file_enabled"`
-	DesktopActions []string   `json:"desktop_actions,omitempty"`
-	DesktopApps    []string   `json:"desktop_apps,omitempty"`
-	Owner          string     `json:"owner,omitempty"`
-	PairHash       string     `json:"pair_hash,omitempty"`
-	PairExpires    *time.Time `json:"pair_expires,omitempty"`
+	ID                string     `json:"id"`
+	Name              string     `json:"name"`
+	TokenHash         string     `json:"token_hash,omitempty"`
+	Host              string     `json:"host,omitempty"`
+	OS                string     `json:"os,omitempty"`
+	Arch              string     `json:"arch,omitempty"`
+	LastSeen          time.Time  `json:"last_seen,omitempty"`
+	ExecEnabled       bool       `json:"exec_enabled"`
+	FileEnabled       bool       `json:"file_enabled"`
+	DesktopActions    []string   `json:"desktop_actions,omitempty"`
+	DesktopApps       []string   `json:"desktop_apps,omitempty"`
+	Owner             string     `json:"owner,omitempty"`
+	PairHash          string     `json:"pair_hash,omitempty"`
+	PairExpires       *time.Time `json:"pair_expires,omitempty"`
 	PilotInputEnabled bool       `json:"pilot_input_enabled,omitempty"`
 	PilotEnabled      bool       `json:"pilot_enabled,omitempty"`
 }
 type Job struct {
-	PilotSteps []PilotStep `json:"pilot_steps,omitempty"`
-	ID           string    `json:"id"`
-	DeviceID     string    `json:"device_id"`
-	Argv         []string  `json:"argv,omitempty"`
-	Operation    string    `json:"operation,omitempty"`
-	Path         string    `json:"path,omitempty"`
-	Data         string    `json:"data_base64,omitempty"`
-	ExpectedHash string    `json:"expected_sha256,omitempty"`
-	Cwd          string    `json:"cwd,omitempty"`
-	Timeout      int       `json:"timeout_seconds"`
-	Status       string    `json:"status"`
-	Created      time.Time `json:"created"`
-	Started      time.Time `json:"started,omitempty"`
-	Finished     time.Time `json:"finished,omitempty"`
-	Result       *Result   `json:"result,omitempty"`
-	Owner        string    `json:"owner,omitempty"`
+	PilotSteps   []PilotStep `json:"pilot_steps,omitempty"`
+	ID           string      `json:"id"`
+	DeviceID     string      `json:"device_id"`
+	Argv         []string    `json:"argv,omitempty"`
+	Operation    string      `json:"operation,omitempty"`
+	Path         string      `json:"path,omitempty"`
+	Data         string      `json:"data_base64,omitempty"`
+	ExpectedHash string      `json:"expected_sha256,omitempty"`
+	Cwd          string      `json:"cwd,omitempty"`
+	Timeout      int         `json:"timeout_seconds"`
+	Status       string      `json:"status"`
+	Created      time.Time   `json:"created"`
+	Started      time.Time   `json:"started,omitempty"`
+	Finished     time.Time   `json:"finished,omitempty"`
+	Result       *Result     `json:"result,omitempty"`
+	Owner        string      `json:"owner,omitempty"`
 }
 type Result struct {
 	ExitCode  int    `json:"exit_code"`
@@ -105,15 +106,15 @@ type Config struct {
 	AllowDesktop           bool              `json:"allow_desktop_control"`
 }
 type Heartbeat struct {
-	PilotInputEnabled bool `json:"pilot_input_enabled,omitempty"`
-	PilotEnabled      bool `json:"pilot_enabled,omitempty"`
-	Host           string   `json:"host"`
-	OS             string   `json:"os"`
-	Arch           string   `json:"arch"`
-	ExecEnabled    bool     `json:"exec_enabled"`
-	FileEnabled    bool     `json:"file_enabled"`
-	DesktopActions []string `json:"desktop_actions,omitempty"`
-	DesktopApps    []string `json:"desktop_apps,omitempty"`
+	PilotInputEnabled bool     `json:"pilot_input_enabled,omitempty"`
+	PilotEnabled      bool     `json:"pilot_enabled,omitempty"`
+	Host              string   `json:"host"`
+	OS                string   `json:"os"`
+	Arch              string   `json:"arch"`
+	ExecEnabled       bool     `json:"exec_enabled"`
+	FileEnabled       bool     `json:"file_enabled"`
+	DesktopActions    []string `json:"desktop_actions,omitempty"`
+	DesktopApps       []string `json:"desktop_apps,omitempty"`
 }
 
 func token() string {
@@ -213,6 +214,9 @@ func (g *Gateway) routes() http.Handler {
 	m.HandleFunc("GET /{$}", dashboard)
 	m.HandleFunc("GET /connect", dashboard)
 	m.HandleFunc("GET /landing", landing)
+	m.HandleFunc("GET /privacy", trustPage)
+	m.HandleFunc("GET /terms", trustPage)
+	m.HandleFunc("GET /support", trustPage)
 	m.HandleFunc("POST /v1/agent/register", g.startLink)
 	m.HandleFunc("POST /v1/agent/link", g.startLink)
 	m.HandleFunc("POST /v1/agent/link-status", g.linkStatus)
@@ -496,7 +500,7 @@ func (g *Gateway) job(w http.ResponseWriter, r *http.Request) {
 		fail(w, 404, "not found")
 		return
 	}
-	if j.Status == "queued" && (time.Since(j.Created) >= time.Hour || (j.Operation=="pilot" && time.Since(j.Created)>=2*time.Minute)) {
+	if j.Status == "queued" && (time.Since(j.Created) >= time.Hour || (j.Operation == "pilot" && time.Since(j.Created) >= 2*time.Minute)) {
 		c := *j
 		c.Status = "expired"
 		write(w, 200, c)
@@ -729,7 +733,9 @@ func (l *limited) Write(p []byte) (int, error) {
 	return n, nil
 }
 func execute(ctx context.Context, j *Job, cfg Config) Result {
-	if j.Operation == "pilot" { return pilotExecute(ctx,j,cfg) }
+	if j.Operation == "pilot" {
+		return pilotExecute(ctx, j, cfg)
+	}
 	if isDesktopOperation(j.Operation) {
 		return desktopJob(ctx, j, cfg)
 	}
@@ -961,9 +967,9 @@ func main() {
 	var e error
 	switch os.Args[1] {
 	case "connect":
-		e = connectDesktopProfile(false,os.Args[2:])
+		e = connectDesktopProfile(false, os.Args[2:])
 	case "verify":
-		e = connectDesktopProfile(true,os.Args[2:])
+		e = connectDesktopProfile(true, os.Args[2:])
 	case "version":
 		fmt.Println(version)
 	case "update":
