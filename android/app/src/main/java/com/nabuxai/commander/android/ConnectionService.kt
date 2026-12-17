@@ -117,13 +117,20 @@ class ConnectionService : Service() {
         }catch(_:Exception){lastStatus="Cannot start visible connection";stopSelf();return START_NOT_STICKY}
         try {
             if(Build.VERSION.SDK_INT>=33)registerReceiver(taskerReceiver,IntentFilter(TASKER_RESULT),Context.RECEIVER_EXPORTED)
-            else @Suppress("DEPRECATION") registerReceiver(taskerReceiver,IntentFilter(TASKER_RESULT))
+            else registerLegacyTaskerReceiver()
             receiverRegistered=true
         }catch(_:Exception){stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();return START_NOT_STICKY}
         current=this
         lastStatus="Connecting"
         worker=Thread{runSession()}.also{it.start()}
         return START_NOT_STICKY
+    }
+    // API 26–32 has no exported-state requirement. The callback is still capability-gated.
+    @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag")
+    @Suppress("DEPRECATION")
+    private fun registerLegacyTaskerReceiver(){
+        check(Build.VERSION.SDK_INT<33)
+        registerReceiver(taskerReceiver,IntentFilter(TASKER_RESULT))
     }
     private fun notification(message:String):Notification {
         val open=PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
