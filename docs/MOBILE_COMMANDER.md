@@ -77,3 +77,27 @@ The new commands count against the existing free monthly quota. Paid plan
 quota extension for this path is not wired yet. Mobile apps are foreground
 previews, not signed store releases. They are not included in the desktop OTA
 manifest.
+
+
+## Foreground sessions, speech and file selection
+
+Start the connection explicitly on the phone. While the app is foreground,
+it checks for requests repeatedly; every action still requires local approval.
+Leaving the app requests an authenticated offline transition; if the network
+is unavailable the normal 45-second heartbeat timeout remains the fallback.
+A disconnected mobile agent cannot renew its online status merely by polling.
+
+The new `speak` action queues speech through the installed OS text-to-speech
+engine. Voice and language availability depends on the phone. This is not a
+remote microphone or a conversational voice agent. The `file_info` action
+opens the system document picker after approval. The person chooses a file;
+only its name, size and type are returned, not contents or a filesystem path.
+No broad storage permission is requested.
+
+```json
+{"device_id":"PHONE_ID","action":"speak","target":"سلام"}
+{"device_id":"PHONE_ID","action":"file_info"}
+```
+
+Screen capture, continuous streaming, remote microphone input and full file
+transfer are still not implemented.
