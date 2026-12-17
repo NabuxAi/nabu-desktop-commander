@@ -16,7 +16,7 @@ import (
 
 func isDesktopOperation(operation string) bool {
 	switch operation {
-	case "open_url", "search_web", "open_folder", "open_app", "android_tasker", "android_action":
+	case "open_url", "search_web", "open_folder", "open_app", "android_tasker", "android_action", "android_file":
 		return true
 	}
 	return false
@@ -58,6 +58,7 @@ func validateDesktopTarget(operation, target string) error {
 	if target == "" || len(target) > 2048 || strings.IndexFunc(target, unicode.IsControl) >= 0 {
 		return errors.New("enter a destination between 1 and 2048 bytes")
 	}
+	if operation == "android_file" && target != "selected_document" {return errors.New("only user-selected document is supported")}
 	if operation == "android_action" && !validAndroidAction(target) {return errors.New("invalid Android native action")}
 	if operation == "android_tasker" && !validAndroidTask(target) {
 		return errors.New("invalid approved Android task alias")
