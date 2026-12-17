@@ -85,6 +85,7 @@ type State struct {
 type Gateway struct {
 	androidFiles map[string]*androidFile
  androidInbox map[string]*androidInboxItem
+ androidLive map[string]*androidLiveSession
 	links  map[string]linkRequest
 	mu     sync.Mutex
 	state  State
@@ -259,6 +260,10 @@ func (g *Gateway) routes() http.Handler {
 	m.HandleFunc("POST /v1/agent/android-disconnect",g.androidDisconnect)
 	m.HandleFunc("POST /v1/agent/poll", g.poll)
  m.HandleFunc("POST /v1/agent/android-inbox",g.androidInboxRequest)
+ m.HandleFunc("POST /v1/agent/android-live",g.androidLiveStart)
+ m.HandleFunc("POST /v1/agent/android-live/{id}/frame",g.androidLiveFrame)
+ m.HandleFunc("POST /v1/agent/android-live/{id}/stop",g.androidLiveStop)
+ m.HandleFunc("GET /v1/workspace/android-live/{device}",workspaceOnly(g.workspaceAndroidLive))
  m.HandleFunc("POST /v1/agent/android-inbox/{id}",g.androidInboxRequest)
  m.HandleFunc("POST /v1/agent/android-inbox/{id}/{action}",g.androidInboxRequest)
 	m.HandleFunc("POST /v1/agent/result/{id}", g.result)
