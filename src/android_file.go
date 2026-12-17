@@ -16,6 +16,7 @@ type androidFile struct { bytes []byte; owner,device string; expires time.Time }
 // Called with g.mu held. Never persist Android file bytes in the job history.
 func (g *Gateway) stageAndroidFile(j *Job,d *Device,r *Result)(*androidFile,error){
  if j.Owner==""||d.Owner!=j.Owner||d.OS!="android"||j.CloudSubject!=""||j.Path!="selected_document" {return nil,errors.New("file transfer requires owner workspace")}
+ if time.Since(j.Started)>time.Duration(j.Timeout+60)*time.Second{return nil,errors.New("file request expired")}
  if r.ExitCode!=0||r.Error!=""{
   if r.Data!=""||r.SHA256!=""{return nil,errors.New("unexpected failed file payload")}
   return nil,nil
