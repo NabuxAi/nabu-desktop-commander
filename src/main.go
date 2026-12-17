@@ -357,7 +357,7 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 	}
 	switch in.Operation {
 	case "exec", "list", "read", "download", "edit":
-	case "open_url", "search_web", "open_folder", "open_app", "android_tasker":
+	case "open_url", "search_web", "open_folder", "open_app", "android_tasker", "android_action":
 		if err := validateDesktopTarget(in.Operation, in.Path); err != nil {
 			fail(w, 400, err.Error())
 			return
@@ -398,7 +398,7 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 			fail(w, 409, "the selected device is offline or does not allow this desktop action")
 			return
 		}
-		if in.Operation == "android_tasker" && (d.OS != "android" || !slices.Contains(d.DesktopApps,in.Path)) {
+		if isAndroidOperation(in.Operation) && (d.OS != "android" || !slices.Contains(d.DesktopApps,in.Path)) {
 			fail(w, 409, "Android task is not locally approved")
 			return
 		}
@@ -497,7 +497,7 @@ func (g *Gateway) job(w http.ResponseWriter, r *http.Request) {
 		fail(w, 404, "not found")
 		return
 	}
-	if j.Status == "queued" && (time.Since(j.Created) >= time.Hour || ((j.Operation=="pilot" || j.Operation=="android_tasker") && time.Since(j.Created)>=2*time.Minute)) {
+	if j.Status == "queued" && (time.Since(j.Created) >= time.Hour || ((j.Operation=="pilot" || isAndroidOperation(j.Operation)) && time.Since(j.Created)>=2*time.Minute)) {
 		c := *j
 		c.Status = "expired"
 		write(w, 200, c)
@@ -552,7 +552,7 @@ func (g *Gateway) poll(w http.ResponseWriter, r *http.Request) {
 			if j.DeviceID == d.ID && j.Status == "queued" && time.Since(j.Created) < time.Hour &&
 				(j.Operation != "pilot" || time.Since(j.Created) < 2*time.Minute) &&
 				(!isDesktopOperation(j.Operation) || slices.Contains(d.DesktopActions, j.Operation)) &&
-				(j.Operation != "android_tasker" || (d.OS=="android" && slices.Contains(d.DesktopApps,j.Path) && time.Since(j.Created)<2*time.Minute)) &&
+				(!isAndroidOperation(j.Operation) || (d.OS=="android" && slices.Contains(d.DesktopApps,j.Path) && time.Since(j.Created)<2*time.Minute)) &&
 				(selected == nil || j.Created.Before(selected.Created)) {
 				selected = j
 			}
