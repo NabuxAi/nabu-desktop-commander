@@ -49,3 +49,16 @@ Implemented: existing gateway/agent, reconnect, local stdio MCP, dashboard, bina
 ## Build
 
 `cd src && go test -race ./... && go vet ./... && go build .`
+
+
+## OTA release preview (0.6.0)
+
+The common updater supports macOS, Windows and Linux, each for amd64 and arm64. Run the installed `nabu-commander update` to check availability, or `nabu-commander update --download` to stage a verified package in the current user's cache. macOS Settings also exposes these operations. Download does not replace a running agent, move credentials or grant OS permissions. The user must install the staged package; automatic service replacement and rollback are not implemented.
+
+Release prerequisites:
+- Provision a protected release environment with `OTA_SIGNING_SEED` (base64 Ed25519 seed) and repository variable `OTA_PUBLIC_KEY` (base64 Ed25519 public key); keep the private seed out of source and build artifacts.
+- Require approval on the release environment and protect version tags. The workflow embeds the public key, builds all six artifacts and signs the versioned manifest only after builds succeed.
+- Run the test matrix and native smoke tests before creating a stable tag. Existing binaries without the pinned public key need a one-time manual upgrade. The macOS release also needs Developer ID signing/notarization before broad distribution; Windows signing should be configured separately.
+- Signed metadata expires after 90 days; refresh it through a controlled release process. A failed signature, hash, expiry, or downgrade check must never install an update.
+
+Account switching changes the active cloud workspace, not the local agent's owner. Additional accounts must complete NabuAuth login independently. Up to ten valid accounts can be retained in the server-side browser session. If the identity provider does not honor the account selector prompt, account addition needs an identity-provider change. Expired sessions need reauthentication. The Mac application opens the cloud account manager; a fully native multi-account device profile manager is not included.
