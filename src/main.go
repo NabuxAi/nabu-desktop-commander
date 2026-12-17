@@ -102,7 +102,10 @@ type Config struct {
 	WorkspaceRoot          string            `json:"workspace_root,omitempty"`
 	FileRoot               string            `json:"file_root,omitempty"`
 	AllowFileWrite         bool              `json:"allow_file_write"`
-	AllowRemoteInput bool `json:"allow_remote_input"`
+	AllowBrowser bool `json:"allow_browser"`
+ BrowserEntry string `json:"browser_entry,omitempty"`
+ BrowserAllowedHosts []string `json:"browser_allowed_hosts,omitempty"`
+ AllowRemoteInput bool `json:"allow_remote_input"`
 	AllowRemoteAudio bool `json:"allow_remote_audio"`
 	AllowDesktopNavigation bool              `json:"allow_desktop_navigation"`
 	DesktopApps            map[string]string `json:"desktop_apps,omitempty"`
@@ -567,7 +570,7 @@ func (g *Gateway) poll(w http.ResponseWriter, r *http.Request) {
 		var selected *Job
 		for _, j := range g.state.Jobs {
 			if j.DeviceID == d.ID && j.Status == "queued" && time.Since(j.Created) < time.Hour &&
-				(j.Operation != "pilot" || time.Since(j.Created) < 2*time.Minute) && mobileDispatchAllowed(d,j) && desktopControlDispatchAllowed(d,j) &&
+				(j.Operation != "pilot" || time.Since(j.Created) < 2*time.Minute) && mobileDispatchAllowed(d,j) && desktopControlDispatchAllowed(d,j) && browserDispatchAllowed(d,j) &&
 				(!isDesktopOperation(j.Operation) || slices.Contains(d.DesktopActions, j.Operation)) &&
 				(selected == nil || j.Created.Before(selected.Created)) {
 				selected = j
@@ -752,6 +755,7 @@ func (l *limited) Write(p []byte) (int, error) {
 func execute(ctx context.Context, j *Job, cfg Config) Result {
 	if j.Operation == "pilot" { return pilotExecute(ctx,j,cfg) }
 	if j.Operation == "desktop_control" { return executeDesktopControl(ctx,j,cfg) }
+ if j.Operation == "browser_action" { return executeBrowser(ctx,j,cfg) }
 	if isDesktopOperation(j.Operation) {
 		return desktopJob(ctx, j, cfg)
 	}
@@ -845,10 +849,12 @@ func agent(args []string) error {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
+ defer closeBrowser()
 	host, _ := os.Hostname()
 	hb := Heartbeat{Host: host, OS: runtime.GOOS, Arch: runtime.GOARCH, ExecEnabled: cfg.AllowExec, FileEnabled: cfg.FileRoot != ""}
 	hb.DesktopActions, hb.DesktopApps = desktopCapabilities(cfg)
 	hb.DesktopActions = append(hb.DesktopActions, controlCapabilities(cfg)...)
+ hb.DesktopActions = append(hb.DesktopActions, browserCapabilities(cfg)...)
 	hb.PilotInputEnabled, hb.PilotEnabled = pilotInputConfigured(cfg), cfg.AllowPilot && runtime.GOOS == "darwin"
 	log.Printf("agent %s; server %s; remote execution enabled=%v", cfg.DeviceID, cfg.Server, cfg.AllowExec)
 	go func() {

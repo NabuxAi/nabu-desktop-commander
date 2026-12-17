@@ -21,6 +21,7 @@ type cloudGrant struct {
  Devices []string `json:"devices"`
  AllowMute bool `json:"allow_mute"`
  AllowDeviceCommands bool `json:"allow_device_commands"`
+ AllowBrowser bool `json:"allow_browser"`
 }
 type cloudClaims struct {
  Active bool `json:"active"`
@@ -87,7 +88,7 @@ func cloudTools(control bool) []map[string]any {
  cloudTool("request_result","Read the status of your cloud request",map[string]any{"request_id":map[string]string{"type":"string"}},[]string{"request_id"},true),
  }
  if control {tools=append(tools,cloudTool("desktop_action","Mute sound on an authorized online macOS computer; requires local execution permission",map[string]any{"device_id":map[string]string{"type":"string"},"action":map[string]any{"type":"string","enum":[]string{"mute"}}},[]string{"device_id","action"},false))}
- if control {tools=append(tools,mobileToolDefinitions()...);tools=append(tools,computerToolDefinition())}
+ if control {tools=append(tools,mobileToolDefinitions()...);tools=append(tools,computerToolDefinition(),browserToolDefinition(false))}
  return tools
 }
 func cloudText(v any) map[string]any { b,_:=json.Marshal(v);return map[string]any{"content":[]map[string]string{{"type":"text","text":string(b)}}} }
@@ -95,13 +96,14 @@ func cloudError(msg string) map[string]any {r:=cloudText(map[string]string{"erro
 func cloudOnline(d *Device) bool {return !d.LastSeen.IsZero() && time.Since(d.LastSeen)<45*time.Second}
 func cloudJobStatus(j *Job) map[string]any {
  status:=j.Status
- if status=="queued" && (time.Since(j.Created)>=time.Hour || ((j.Operation=="mobile_action"||j.Operation=="pilot"||j.Operation=="desktop_control")&&time.Since(j.Created)>=2*time.Minute)) { status="expired" }
+ if status=="queued" && (time.Since(j.Created)>=time.Hour || ((j.Operation=="mobile_action"||j.Operation=="pilot"||j.Operation=="desktop_control"||j.Operation=="browser_action")&&time.Since(j.Created)>=2*time.Minute)) { status="expired" }
  if status=="running" && time.Since(j.Started)>time.Duration(j.Timeout+60)*time.Second { status="unknown" }
  out:=map[string]any{"request_id":j.ID,"device_id":j.DeviceID,"status":status,"created":j.Created}
- if j.Result!=nil {out["exit_code"]=j.Result.ExitCode;if j.Operation=="mobile_action"||j.Operation=="pilot"||j.Operation=="desktop_control"{out["detail"]=j.Result.Stdout;out["error"]=j.Result.Error};out["mute_verified"]=status=="completed" && strings.TrimSpace(j.Result.Stdout)=="true"}
+ if j.Result!=nil {out["exit_code"]=j.Result.ExitCode;if j.Operation=="mobile_action"||j.Operation=="pilot"||j.Operation=="desktop_control"||j.Operation=="browser_action"{out["detail"]=j.Result.Stdout;out["error"]=j.Result.Error};out["mute_verified"]=status=="completed" && strings.TrimSpace(j.Result.Stdout)=="true"}
  return out
 }
 func (g *Gateway) cloudCall(c cloudClaims, grant cloudGrant, name string, args json.RawMessage) map[string]any {
+ if name=="browser_action"{if !grant.AllowBrowser||!hasCloudScope(c.Scope,"commander:control"){return cloudError("explicit browser grant required")}; var p BrowserCommand;if decodeBrowser(args,&p)!=nil||!grant.permits(p.DeviceID){return cloudError("invalid or unauthorized browser request")};return g.submitBrowser(c.Subject,p)}
  if name=="computer_action"{return g.cloudComputerCommand(c,grant,args)}
  if name=="mobile_action"||name=="desktop_input"{return g.cloudDeviceCommand(c,grant,name,args)}
  var a map[string]string
@@ -118,6 +120,7 @@ func (g *Gateway) cloudCall(c cloudClaims, grant cloudGrant, name string, args j
    actions:=[]string{}
    if control && d.OS=="darwin" && d.ExecEnabled && cloudOnline(d) {actions=append(actions,"mute")}
    if grant.AllowDeviceCommands && hasCloudScope(c.Scope,"commander:control") && d.Owner==c.Subject && cloudOnline(d) { for _,a:=range deviceCommands[d.OS]{if commandAllowed(d,DeviceCommand{DeviceID:d.ID,Action:a}){actions=append(actions,a)}};for _,v:=range d.DesktopActions{if strings.HasPrefix(v,"control:"){actions=append(actions,strings.TrimPrefix(v,"control:"))}};if d.OS=="darwin"&&d.PilotEnabled{actions=append(actions,"set_mute","open_url");if d.PilotInputEnabled{actions=append(actions,"mouse_click","keyboard_text")}} }
+   if grant.AllowBrowser && hasCloudScope(c.Scope,"commander:control") && d.Owner==c.Subject && cloudOnline(d) && browserAdvertised(d){actions=append(actions,"browser_action")}
    out=append(out,map[string]any{"id":d.ID,"name":d.Name,"os":d.OS,"online":cloudOnline(d),"available_actions":actions})
   }
   return cloudText(out)

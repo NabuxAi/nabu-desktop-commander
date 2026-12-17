@@ -82,7 +82,9 @@ func controlApprove(ctx context.Context,p ComputerCommand)error{
  raw,_:=json.Marshal(p)
  // The complete structured request is displayed. No executable code is
  // constructed from the remote request. Denial/timeouts fail closed.
- msg:="Nabu Commander request:\n"+string(raw)
+ return approveLocalMessage(ctx,"Nabu Commander request:\n"+string(raw))
+}
+func approveLocalMessage(ctx context.Context,msg string)error{
  switch runtime.GOOS {
  case "darwin":
   script:=`on run argv
