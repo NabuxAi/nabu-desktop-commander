@@ -11,14 +11,16 @@ import android.os.BatteryManager
 import android.media.AudioManager
 import android.content.Context
 import android.app.KeyguardManager
+import android.app.NotificationManager
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.widget.*
 import org.json.JSONObject
 import org.json.JSONArray
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 import java.security.SecureRandom
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 private const val ORIGIN = "https://link.nabuxai.com"
 private const val TASKER = "net.dinglisch.android.taskerm"
@@ -57,7 +59,7 @@ class MainActivity : Activity() {
         loadingProfiles=false
     }
     private fun showNewAccount(){
-        if(active || worker?.isAlive==true || profileList.size>=10)return
+        if(ConnectionService.active() || active || worker?.isAlive==true || profileList.size>=10)return
         val name=EditText(this).apply{hint="Personal or work"}
         AlertDialog.Builder(this).setTitle("Add local account profile").setView(name)
             .setPositiveButton("Add"){_,_->
@@ -81,7 +83,14 @@ class MainActivity : Activity() {
     @Volatile private var resumed = false
     @Volatile private var connection: HttpsURLConnection? = null
     private var approval: AlertDialog? = null
-    private var latch: CountDownLatch? = null
+    private var shown: ConnectionService.Request?=null
+    private val ui=Handler(Looper.getMainLooper())
+    private val tick=object:Runnable{
+        override fun run(){
+            refreshConnection()
+            if(resumed)ui.postDelayed(this,300)
+        }
+    }
     private var worker: Thread? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -103,7 +112,7 @@ class MainActivity : Activity() {
         pair=button("Link account in browser") { startPairing() }
         connect=button("Connect this phone") { startSession() }
         stop=button("Disconnect") { stopSession() }
-        label("Keep this screen open to receive commands. Leaving it disconnects this session.")
+        label("Connection stays visible in notifications. Open this app to approve each action. Disconnect from the app or notification at any time.")
         setContentView(ScrollView(this).apply { addView(view) })
         profilePicker.onItemSelectedListener=object:AdapterView.OnItemSelectedListener{
             override fun onNothingSelected(parent:AdapterView<*>?){}
@@ -111,7 +120,7 @@ class MainActivity : Activity() {
                 if(loadingProfiles)return
                 val selected=profileList.getOrNull(position)?.first?:return
                 if(selected==profileId)return
-                if(active||worker?.isAlive==true){renderProfiles();return}
+                if(ConnectionService.active()||active||worker?.isAlive==true){renderProfiles();return}
                 profileId=selected
                 persistProfiles()
                 aliases.setText(prefs.getString("aliases",""))
@@ -119,10 +128,35 @@ class MainActivity : Activity() {
                 status.text="Disconnected · select Link account or Connect"
             }
         }
-        controls(false)
+        controls(ConnectionService.active())
     }
-    override fun onResume(){ super.onResume(); resumed=true }
-    override fun onPause(){ resumed=false; stopSession(); super.onPause() }
+    override fun onResume(){super.onResume();resumed=true;ui.removeCallbacks(tick);ui.post(tick)}
+    override fun onPause(){
+        resumed=false;ui.removeCallbacks(tick)
+        approval?.dismiss();approval=null;shown=null
+        // Leaving the Activity does not stop the explicitly started foreground service.
+        if(active){++epoch;active=false;connection?.disconnect()}
+        super.onPause()
+    }
+    private fun refreshConnection(){
+        val service=ConnectionService.current
+        if(service!=null&&service.profile!=profileId){
+            profileId=service.profile;persistProfiles();renderProfiles()
+            aliases.setText(prefs.getString("aliases",""));nativeEnabled.isChecked=prefs.getBoolean("native",false)
+        }
+        if(ConnectionService.active()){
+            controls(true)
+            status.text=ConnectionService.lastStatus
+        }else if(!active&&worker?.isAlive!=true){
+            controls(false)
+            if(status.text.toString().startsWith("Connected")||status.text.toString().startsWith("Connecting")||status.text.toString().startsWith("Request pending")||status.text.toString().startsWith("Disconnecting"))status.text=ConnectionService.lastStatus
+        }
+        val pending=service?.pending
+        if(pending!==shown|| (pending!=null&&SystemClock.elapsedRealtime()>=pending.expires)){
+            approval?.dismiss();approval=null;shown=null
+            if(pending!=null&&SystemClock.elapsedRealtime()<pending.expires&&resumed&&!(getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked)showApproval(service,pending)
+        }
+    }
     private fun controls(running:Boolean){ connect.isEnabled=!running; pair.isEnabled=!running; aliases.isEnabled=!running; nativeEnabled.isEnabled=!running; profilePicker.isEnabled=!running; addAccount.isEnabled=!running&&profileList.size<10; stop.isEnabled=running }
     private fun randomHex(n:Int):String = ByteArray(n).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it.toInt() and 255) }
     private fun credentials():Pair<String,String>{
@@ -150,9 +184,9 @@ class MainActivity : Activity() {
         } finally { conn.disconnect();if(connection===conn)connection=null }
     }
     private fun startPairing(){
-        if(active || worker?.isAlive==true)return
+        if(ConnectionService.active() || active || worker?.isAlive==true)return
         credentials()
-        controls(true);status.text="Requesting verification…"
+        active=true;controls(true);status.text="Requesting verification…"
         val current=++epoch
         worker=Thread {
             try {
@@ -161,58 +195,37 @@ class MainActivity : Activity() {
                 val uri=if(r.optBoolean("linked")) ORIGIN+"/" else {
                     check(code.matches(Regex("^[a-f0-9]{64}$")));ORIGIN+"/#verify="+code
                 }
-                runOnUiThread { if(resumed && epoch==current){controls(false);status.text="Verify in browser, then return and connect";startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(uri)))} }
-            }catch(e:Exception){runOnUiThread { if(epoch==current){controls(false);status.text="Pairing failed. Try again."} }}
+                runOnUiThread { if(resumed && epoch==current){active=false;controls(false);status.text="Verify in browser, then return and connect";startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(uri)))} }
+            }catch(e:Exception){runOnUiThread { if(epoch==current){active=false;controls(false);status.text="Pairing failed. Try again."} }}
         }.also{it.start()}
     }
     private fun stopSession(){
         ++epoch;active=false
-        approval?.dismiss();approval=null;latch?.countDown();latch=null
+        approval?.dismiss();approval=null;shown=null
         connection?.disconnect()
-        if(::status.isInitialized){ status.text="Disconnected"; controls(false) }
+        ConnectionService.current?.requestStop()
+        if(ConnectionService.starting)startService(Intent(this,ConnectionService::class.java).setAction(ConnectionService.STOP))
+        status.text=if(ConnectionService.active())"Disconnecting" else "Disconnected"
+        controls(ConnectionService.active())
     }
     private fun allowedTasks():Set<String> = aliases.text.toString().lineSequence().map{it.trim()}.filter{it.isNotEmpty()}.toSet()
     private fun hasTaskerPermission()=checkSelfPermission(TASKER_PERMISSION)==PackageManager.PERMISSION_GRANTED
     private fun startSession(){
-        if(active||worker?.isAlive==true)return
+        if(ConnectionService.active()||active||worker?.isAlive==true)return
         val tasks=allowedTasks()
-        val native=if(nativeEnabled.isChecked) NATIVE_ACTIONS else emptySet<String>()
         if(tasks.size>50||tasks.any{!ALIAS.matches(it)||it in NATIVE_ACTIONS}){status.text="Use up to 50 valid aliases: letters, numbers, hyphen or underscore";return}
         if(tasks.isNotEmpty()&&!hasTaskerPermission()){status.text="Grant Tasker permission first";return}
-        prefs.edit().putString("aliases",aliases.text.toString()).putBoolean("native",nativeEnabled.isChecked).apply()
-        val current=++epoch;active=true;controls(true);status.text="Connecting…"
-        worker=Thread {
-            try {
-                val link=JSONObject(post("/v1/agent/link-status"))
-                check(link.optBoolean("linked")){"Not linked"}
-                while(active&&resumed&&epoch==current){
-                    val hb=JSONObject().put("host",Build.MODEL.take(90)).put("os","android")
-                        .put("arch",Build.SUPPORTED_ABIS.firstOrNull()?:"unknown").put("exec_enabled",false)
-                        .put("file_enabled",false).put("desktop_actions",JSONArray(buildList<String> {
-                            if(tasks.isNotEmpty()&&hasTaskerPermission())add("android_tasker")
-                            if(native.isNotEmpty())add("android_action")
-                        })).put("desktop_apps",JSONArray((tasks+native).toList()))
-                    post("/v1/agent/heartbeat",hb)
-                    runOnUiThread { if(epoch==current&&active)status.text="Connected · waiting for approved requests" }
-                    val raw=post("/v1/agent/poll")
-                    if(!active||epoch!=current)break
-                    if(raw.trim()=="null")continue
-                    val job=JSONObject(raw)
-                    val id=job.getString("id")
-                    check(id.matches(Regex("^[a-f0-9]{24}$")))
-                    val task=job.optString("path")
-                    val op=job.optString("operation")
-                    val valid=job.optString("device_id")==credentials().first && ((op=="android_tasker" && task in tasks && ALIAS.matches(task))||(op=="android_action" && task in native))
-                    val outcome=if(valid)confirmAndDispatch(op,task,current) else null
-                    val result=JSONObject().put("exit_code",if(outcome!=null)0 else 1)
-                    if(outcome!=null)result.put("stdout",outcome)
-                    else result.put("error","Request denied, expired or unavailable")
-                    if(active&&epoch==current)post("/v1/agent/result/"+id,result)
-                }
-            }catch(e:Exception){
-                runOnUiThread{if(epoch==current){active=false;controls(false);status.text="Disconnected · check account and network"}}
-            }finally{runOnUiThread{if(epoch==current){active=false;controls(false)}}}
-        }.also{it.start()}
+        if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),11);status.text="Allow notifications, then tap Connect again";return
+        }
+        if(!getSystemService(NotificationManager::class.java).areNotificationsEnabled()){status.text="Enable connection notifications first";return}
+        if(!prefs.edit().putString("aliases",aliases.text.toString()).putBoolean("native",nativeEnabled.isChecked).commit()){status.text="Cannot save profile";return}
+        credentials()
+        ConnectionService.starting=true
+        ConnectionService.lastStatus="Connecting"
+        controls(true);status.text="Connecting…"
+        try{startForegroundService(Intent(this,ConnectionService::class.java).setAction(ConnectionService.START).putExtra("profile",profileId))}
+        catch(_:Exception){ConnectionService.starting=false;controls(false);status.text="Cannot start foreground connection"}
     }
     private fun runNative(action:String):String {
         if(action=="battery_status"){
@@ -237,31 +250,23 @@ class MainActivity : Activity() {
         if(action=="media_unmute")check(!muted)
         return JSONObject().put("media_volume",audio.getStreamVolume(stream)).put("maximum",audio.getStreamMaxVolume(stream)).put("muted",muted).toString()
     }
-    private fun confirmAndDispatch(op:String,task:String,current:Int):String?{
-        val done=CountDownLatch(1);val accepted=java.util.concurrent.atomic.AtomicReference<String?>(null);val deadline=android.os.SystemClock.elapsedRealtime()+45000
-        runOnUiThread {
-            if(!active||!resumed||epoch!=current){done.countDown();return@runOnUiThread}
-            latch=done
-            approval=AlertDialog.Builder(this)
-                .setTitle("Approve device request?")
-                .setMessage((if(op=="android_tasker") "Run Tasker command nabu_"+task else "Execute "+task)+"\nOnly approve actions you recognize.")
-                .setPositiveButton("Run"){_,_->
-                    if(active&&resumed&&epoch==current&&!(getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked&&android.os.SystemClock.elapsedRealtime()<deadline){
-                        try {
-                            if(op=="android_tasker"){
-                                check(hasTaskerPermission())
-                                val intent=Intent().setClassName(TASKER,"com.joaomgcd.taskerm.command.ServiceSendCommand").putExtra("command","nabu_"+task)
-                                check(startForegroundService(intent)!=null)
-                                accepted.set("Handed off to Tasker; task completion not verified")
-                            }else if(op=="android_action") accepted.set(runNative(task))
-                        }catch(_:Exception){}
+    private fun showApproval(service:ConnectionService,request:ConnectionService.Request){
+        shown=request
+        approval=AlertDialog.Builder(this)
+            .setTitle("Approve device request?")
+            .setMessage((if(request.op=="android_tasker") "Run Tasker command nabu_"+request.task else "Execute "+request.task)+"\nOnly approve actions you recognize.")
+            .setPositiveButton("Run"){_,_->
+                if(resumed&&ConnectionService.current===service&&service.profile==profileId&&service.pending===request&&!(getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked&&getSystemService(NotificationManager::class.java).areNotificationsEnabled()){
+                    request.decide{
+                        if(request.op=="android_tasker"){
+                            check(hasTaskerPermission())
+                            val intent=Intent().setClassName(TASKER,"com.joaomgcd.taskerm.command.ServiceSendCommand").putExtra("command","nabu_"+request.task)
+                            check(startForegroundService(intent)!=null)
+                            "Handed off to Tasker; task completion not verified"
+                        }else if(request.op=="android_action")runNative(request.task) else null
                     }
-                    done.countDown()
-                }.setNegativeButton("Deny"){_,_->done.countDown()}
-                .setOnCancelListener{done.countDown()}.show()
-        }
-        done.await(45,TimeUnit.SECONDS)
-        runOnUiThread{approval?.dismiss();approval=null;latch=null}
-        return accepted.get()
+                }else request.deny()
+            }.setNegativeButton("Deny"){_,_->request.deny()}
+            .setOnCancelListener{request.deny()}.show()
     }
 }
