@@ -129,7 +129,7 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
         defer {if scoped {url.stopAccessingSecurityScopedResource()}}
         do {
             let info=try url.resourceValues(forKeys:[.nameKey,.fileSizeKey,.contentTypeKey])
-            let cleanName=String((info.name ?? "Selected document").unicodeScalars.filter{!CharacterSet.controlCharacters.contains($0) && $0.value != 47 && $0.value != 92}.prefix(60))
+            let cleanName=String(String.UnicodeScalarView(Array((info.name ?? "Selected document").unicodeScalars.filter{!CharacterSet.controlCharacters.contains($0) && $0.value != 47 && $0.value != 92}.prefix(60))))
             let summary:[String:Any]=["name":cleanName.isEmpty ? "Document":cleanName,"size_bytes":info.fileSize ?? -1,"type":info.contentType?.identifier ?? "unknown"]
             if let cmd=try? JSONDecoder().decode(MobileCommand.self,from:Data(job.path.utf8)),cmd.action=="file_share"{
                 guard (info.fileSize ?? 0)<=524288 else{fileJob=nil;await report(job,false,"File exceeds 512 KiB");return}
@@ -156,7 +156,7 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
             defer{try? file.close()}
             let bytes=try file.read(upToCount:524289) ?? Data()
             guard bytes.count<=524288 else{throw MobileError.invalid}
-            let name=String((info.name ?? "Document").unicodeScalars.filter{!CharacterSet.controlCharacters.contains($0) && $0.value != 47 && $0.value != 92}.prefix(60))
+            let name=String(String.UnicodeScalarView(Array((info.name ?? "Document").unicodeScalars.filter{!CharacterSet.controlCharacters.contains($0) && $0.value != 47 && $0.value != 92}.prefix(60))))
             let summary:[String:Any]=["name":name.isEmpty ? "Document":name,"size_bytes":bytes.count,"type":info.contentType?.identifier ?? "unknown"]
             let detail=String(decoding:try JSONSerialization.data(withJSONObject:summary),as:UTF8.self)
             await report(job,true,detail,bytes:bytes)
