@@ -35,6 +35,8 @@ enum Access: String, CaseIterable, Identifiable {
     @Published var voiceEnabled = false
     @Published var desktopEnabled = false
     @Published var gatewayStatus = "Not checked"
+    @Published var deviceStatus = "Not connected"
+    @Published var deviceOnline = false
     @Published var loginStatus = "Not configured"
     @Published var message = ""
     @Published var page = "Setup"
@@ -78,13 +80,39 @@ enum Access: String, CaseIterable, Identifiable {
     }
     func checkGateway() async {
         gatewayStatus = "Checking…"
+        deviceStatus = "Checking device…"
+        deviceOnline = false
         do {
             var req = URLRequest(url: URL(string:"https://link.nabuxai.com/health")!)
             req.timeoutInterval = 5
             let (data, response) = try await URLSession.shared.data(for:req)
             let json = try JSONSerialization.jsonObject(with:data) as? [String:String]
             gatewayStatus = (response as? HTTPURLResponse)?.statusCode == 200 && json?["status"] == "ok" ? "Cloud gateway online" : "Unexpected response"
-        } catch { gatewayStatus = "Cloud gateway unavailable" }
+                    guard gatewayStatus == "Cloud gateway online" else { deviceStatus = "Not connected"; return }
+            let config = FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent("Library/Application Support/NabuCommander/agent-central.json")
+            guard let local = try? Data(contentsOf: config),
+                  let credentials = try? JSONSerialization.jsonObject(with: local) as? [String: Any],
+                  let id = credentials["device_id"] as? String,
+                  let token = credentials["token"] as? String else {
+                deviceStatus = "Not linked"; return
+            }
+            var status = URLRequest(url: URL(string: "https://link.nabuxai.com/v1/agent/link-status")!)
+            status.httpMethod = "POST"
+            status.timeoutInterval = 5
+            status.setValue(id, forHTTPHeaderField: "X-Device-ID")
+            status.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+            let (body, reply) = try await URLSession.shared.data(for: status)
+            guard (reply as? HTTPURLResponse)?.statusCode == 200,
+                  let state = try JSONSerialization.jsonObject(with: body) as? [String: Bool] else {
+                deviceStatus = "Not connected"; return
+            }
+            deviceOnline = state["linked"] == true && state["online"] == true
+            deviceStatus = deviceOnline ? "Connected" : state["linked"] == true ? "Linked · offline" : "Not linked"
+        } catch {
+            if gatewayStatus == "Checking…" { gatewayStatus = "Cloud gateway unavailable" }
+            deviceStatus = "Not connected"
+        }
     }
     func setLogin(_ enabled: Bool) {
         do {
@@ -185,6 +213,7 @@ struct MainView: View {
         VStack(alignment:.leading,spacing:16) {
             Text("Connection").font(.largeTitle.bold())
             Label(model.gatewayStatus,systemImage:"network").font(.headline)
+            Label(model.deviceStatus,systemImage:"circle.fill").foregroundStyle(model.deviceOnline ? mint : .secondary)
             Text("Cloud gateway • link.nabuxai.com").foregroundStyle(.secondary)
             HStack {
                 Button("Check connection") { Task { await model.checkGateway() } }
@@ -193,8 +222,16 @@ struct MainView: View {
             Divider()
             Text("NabuAuth").font(.title2.bold())
             Text("Open the command center and verify this Mac with your Nabu account.").foregroundStyle(.secondary)
-            Button("Open NabuAuth account") { NSWorkspace.shared.open(URL(string:"https://auth.nabuxai.com")!) }
-        }.task { await model.checkGateway() }
+            HStack {
+                Button("Manage / switch accounts") { NSWorkspace.shared.open(URL(string:"https://link.nabuxai.com/")!) }
+                Button("Add account") { NSWorkspace.shared.open(URL(string:"https://link.nabuxai.com/auth/nabu/login?add=1")!) }
+            }
+        }.task {
+            while !Task.isCancelled {
+                await model.checkGateway()
+                try? await Task.sleep(nanoseconds: 10_000_000_000)
+            }
+        }
     }
     private var settings: some View {
         VStack(alignment:.leading,spacing:16) {
