@@ -56,7 +56,7 @@ func otaProbe(exe,want string)error{
 // Swap in the same filesystem, retaining the previous version until the
 // installed executable passes its smoke test. Never touch user configuration.
 func otaSwap(target,staged,relative,want string) error {
- backup:=target+".nabu-previous"
+ backup:=target+".nabu-previous-"+strings.TrimPrefix(version,"v")
  if _,e:=os.Lstat(backup);!os.IsNotExist(e){return errors.New("previous update backup exists; review it before updating")}
  if e:=os.Rename(target,backup);e!=nil{return fmt.Errorf("close Commander or stop its user service before updating: %w",e)}
  restore:=func(cause error)error{
@@ -65,7 +65,8 @@ func otaSwap(target,staged,relative,want string) error {
  }
  if e:=os.Rename(staged,target);e!=nil{return restore(e)}
  if e:=otaProbe(filepath.Join(target,relative),want);e!=nil{
-  failed:=target+".nabu-failed"
+  failed:=target+".nabu-failed-"+strings.TrimPrefix(want,"v")
+  if _,stat:=os.Lstat(failed);!os.IsNotExist(stat){return fmt.Errorf("%v; failed-version path already exists (backup: %s)",e,backup)}
   if move:=os.Rename(target,failed);move!=nil{return fmt.Errorf("%v; could not move failed update: %w (backup: %s)",e,move,backup)}
   return restore(e)
  }
