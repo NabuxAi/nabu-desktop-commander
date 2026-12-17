@@ -105,7 +105,7 @@ class ConnectionService : Service() {
         tasks=(prefs.getString("aliases","")?:"").lineSequence().map{it.trim()}.filter{it.isNotEmpty()}.toSet()
         native=if(prefs.getBoolean("native",false))allowedNative else emptySet()
         fileEnabled=prefs.getBoolean("selected_file",false)
-        if(!deviceId.matches(Regex("^[a-f0-9]{24}$"))||!secret.matches(Regex("^[a-f0-9]{64}$"))||tasks.size>50||tasks.any{!it.matches(Regex("^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$"))||it in allowedNative}){
+        if(!deviceId.matches(Regex("^[a-f0-9]{24}$"))||!secret.matches(Regex("^[a-f0-9]{64}$"))||tasks.size>50||tasks.any{!it.matches(Regex("^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$"))||it in allowedNative||it=="selected_document"}){
             lastStatus="Link account and review approved actions first";stopSelf();return START_NOT_STICKY
         }
         val manager=getSystemService(NotificationManager::class.java)
