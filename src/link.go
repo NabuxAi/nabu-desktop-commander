@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"flag"
+	"regexp"
 	"net/http"
 	"os"
 	"os/exec"
@@ -130,11 +132,20 @@ func openLink(address string) error {
 }
 
 func connectDesktop(launchOnly bool) error {
-	root, err := os.UserConfigDir()
+ return connectDesktopProfile(launchOnly, nil)
+}
+
+func connectDesktopProfile(launchOnly bool,args []string) error {
+ flags := flag.NewFlagSet("connect",flag.ContinueOnError)
+ profile := flags.String("profile","default","local account profile")
+ if err:=flags.Parse(args);err!=nil{return err}
+ if flags.NArg()!=0 || (*profile!="default"&&!regexp.MustCompile("^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$").MatchString(*profile)){return errors.New("invalid account profile")}
+ root, err := os.UserConfigDir()
 	if err != nil {
 		return err
 	}
 	dir := filepath.Join(root, "NabuCommander")
+	if *profile!="default" {dir=filepath.Join(dir,"profiles",*profile)}
 	if err = os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
@@ -195,7 +206,7 @@ func connectDesktop(launchOnly bool) error {
 	if err = c.call(ctx, "POST", endpoint, map[string]string{"name": host}, &reply); err != nil {
 		return err
 	}
-	address := nabuOrigin + "/"
+	address := nabuOrigin + "/connect"
 	if !reply.Linked {
 		if len(reply.Verify) != 64 {
 			return errors.New("invalid verification response")

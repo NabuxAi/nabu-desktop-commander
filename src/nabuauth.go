@@ -246,7 +246,7 @@ func (a *nabuSSO) callback(w http.ResponseWriter, r *http.Request) {
 	a.accounts[sid] = group
 	a.mu.Unlock()
 	nabuCookie(w, "__Host-nabu-session", sid, int(nabuSessionTTL.Seconds()))
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	http.Redirect(w, r, "/connect", http.StatusSeeOther)
 }
 func (a *nabuSSO) logout(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("Origin") != nabuOrigin {

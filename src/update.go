@@ -112,6 +112,7 @@ func otaDownload(ctx context.Context,c *http.Client,m otaManifest,a otaAsset,dir
 func update(args []string)error{
  f:=flag.NewFlagSet("update",flag.ContinueOnError)
  download:=f.Bool("download",false,"download a verified update package for manual installation")
+ install:=f.Bool("install",false,"install the signed update after exiting Commander")
  if e:=f.Parse(args);e!=nil{return e}
  key,e:=base64.StdEncoding.DecodeString(updatePublicKey)
  if e!=nil||len(key)!=ed25519.PublicKeySize{return errors.New("OTA unavailable: this build has no trusted release signing key")}
@@ -125,10 +126,11 @@ func update(args []string)error{
  if !newer{fmt.Println("Already up to date:",version);return nil}
  a,ok:=m.Assets[runtime.GOOS+"-"+runtime.GOARCH];if !ok{return errors.New("no signed package for this platform")}
  fmt.Printf("Update available: %s → %s (%s)\n",version,m.Version,a.Name)
- if !*download{return nil}
+ if !*download&&!*install{return nil}
  root,e:=os.UserCacheDir();if e!=nil{return e}
  target,e:=otaDownload(ctx,c,m,a,filepath.Join(root,"NabuCommander","updates",m.Version));if e!=nil{return e}
  fmt.Println("Verified package downloaded:",target)
+ if *install{return otaLaunchInstaller(target,data,false)}
  fmt.Println("Install using the platform installer. No running app or agent was replaced.")
  return nil
 }
