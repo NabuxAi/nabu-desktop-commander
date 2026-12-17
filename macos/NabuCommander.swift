@@ -100,7 +100,7 @@ struct CommanderProfile: Codable, Identifiable {
     @Published var updateBusy = false
     @Published var loginStatus = "Not configured"
     @Published var message = ""
-    @Published var page = "Setup"
+    @Published var page = "Overview"
     var required: [Access] {
         (desktopEnabled ? [.screen, .accessibility] : []) + (voiceEnabled ? [.microphone] : [])
     }
@@ -276,7 +276,8 @@ struct MainView: View {
                     }
                 }
                 Divider().overlay(violet.opacity(0.15))
-                ForEach(pages,id:\.0) { p in
+                ForEach(pages.indices,id:\.self) { index in
+                    let p = pages[index]
                     Button {
                         withAnimation(reduceMotion ? nil : .easeInOut(duration:0.22)) { model.page=p.0 }
                     } label: {
@@ -321,7 +322,6 @@ struct MainView: View {
         .tint(violet)
         .onAppear {
             model.refresh()
-            if model.page == "Setup" { model.page = "Overview" }
             if !reduceMotion { withAnimation(.easeInOut(duration:2.4).repeatForever(autoreverses:true)) { glow=true } }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in model.stopConnector() }
