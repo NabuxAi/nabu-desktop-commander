@@ -64,3 +64,9 @@ func (g *Gateway) mcpHTTP(w http.ResponseWriter, r *http.Request) {
 	resp["result"] = result
 	write(w, 200, resp)
 }
+
+// Report configuration, not credentials or a client handshake. Authenticated read only.
+func (g *Gateway) mcpStatus(w http.ResponseWriter, r *http.Request) {
+	secret := os.Getenv("NABU_MCP_READ_TOKEN")
+	write(w, 200, map[string]any{"configured": len(secret) >= 32 && !equal(secret, g.admin), "auth": "separate read-only Bearer token", "oauth": false, "protocol": "2025-03-26", "tools": []map[string]string{{"name": "device_status", "description": "Read enrolled device health only"}}})
+}
