@@ -96,10 +96,10 @@ func cloudError(msg string) map[string]any {r:=cloudText(map[string]string{"erro
 func cloudOnline(d *Device) bool {return !d.LastSeen.IsZero() && time.Since(d.LastSeen)<45*time.Second}
 func cloudJobStatus(j *Job) map[string]any {
  status:=j.Status
- if status=="queued" && time.Since(j.Created)>=time.Hour { status="expired" }
+ if status=="queued" && (time.Since(j.Created)>=time.Hour || (j.Operation=="android_tasker" && time.Since(j.Created)>=2*time.Minute)) { status="expired" }
  if status=="running" && time.Since(j.Started)>time.Duration(j.Timeout+60)*time.Second { status="unknown" }
  out:=map[string]any{"request_id":j.ID,"device_id":j.DeviceID,"status":status,"created":j.Created}
- if j.Result!=nil {out["exit_code"]=j.Result.ExitCode;out["mute_verified"]=status=="completed" && strings.TrimSpace(j.Result.Stdout)=="true"}
+ if j.Result!=nil {out["exit_code"]=j.Result.ExitCode;if j.Operation=="android_tasker" {out["tasker_handoff"]=status=="completed";out["task_completion_verified"]=false} else {out["mute_verified"]=status=="completed" && strings.TrimSpace(j.Result.Stdout)=="true"}}
  return out
 }
 func (g *Gateway) cloudCall(c cloudClaims, grant cloudGrant, name string, args json.RawMessage) map[string]any {
