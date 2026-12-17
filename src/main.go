@@ -83,6 +83,7 @@ type State struct {
 	MonthlyUsage map[string]monthlyUsage `json:"monthly_usage,omitempty"`
 }
 type Gateway struct {
+	mobileAttachments map[string]mobileAttachment
 	links  map[string]linkRequest
 	mu     sync.Mutex
 	state  State
@@ -237,6 +238,7 @@ func (g *Gateway) routes() http.Handler {
 	m.HandleFunc("POST /v1/workspace/jobs", workspaceOnly(g.submit))
 	m.HandleFunc("POST /v1/workspace/device-command", workspaceOnly(g.workspaceDeviceCommand))
 	m.HandleFunc("GET /v1/workspace/jobs/{id}", workspaceOnly(g.job))
+	m.HandleFunc("GET /v1/workspace/jobs/{id}/attachment", workspaceOnly(g.workspaceMobileAttachment))
 	m.HandleFunc("POST /v1/workspace/jobs/{id}/cancel", workspaceOnly(g.cancelJob))
 	m.HandleFunc("POST /v1/devices/{id}/pairing", g.adminOnly(g.pairingCode))
 	m.HandleFunc("GET /v1/jobs", g.adminOnly(g.jobs))
@@ -612,6 +614,8 @@ func (g *Gateway) result(w http.ResponseWriter, r *http.Request) {
 		fail(w, 409, "not dispatched")
 		return
 	}
+	attachment, err := g.prepareMobileAttachment(j, &in)
+	if err != nil { fail(w,400,err.Error());return }
 	old := *j
 	j.Result = &in
 	j.Data = ""
@@ -624,6 +628,7 @@ func (g *Gateway) result(w http.ResponseWriter, r *http.Request) {
 		*j = old
 		return
 	}
+	if attachment!=nil {if g.mobileAttachments==nil{g.mobileAttachments=map[string]mobileAttachment{}};g.mobileAttachments[j.ID]=*attachment; id:=j.ID; expires:=attachment.expires;time.AfterFunc(mobileShareTTL,func(){g.mu.Lock();defer g.mu.Unlock();if a,ok:=g.mobileAttachments[id];ok&&a.expires.Equal(expires){delete(g.mobileAttachments,id)}})}
 	log.Printf("finished job %s status %s", j.ID, j.Status)
 	write(w, 200, map[string]string{"status": "recorded"})
 }
