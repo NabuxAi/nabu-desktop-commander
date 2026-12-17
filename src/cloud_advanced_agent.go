@@ -1,6 +1,6 @@
 package main
 
-import "strings"
+import ("strings";"runtime";"os";"os/exec")
 
 // An opt-in is configuration intent, not evidence of native OS permission,
 // adapter health, valid OAuth scope, or a completed command.
@@ -14,8 +14,7 @@ func normalizeCloudAdvancedOptIns(in []CloudAdvancedCapability) []CloudAdvancedC
  return out
 }
 
-// Existing local safety switches remain mandatory. Screen capture has no
-// cloud-specific consent adapter yet and is never advertised by this phase.
+// Existing local safety switches remain mandatory. The OS can still deny capture.
 func cloudAdvancedLocalOptIns(cfg Config) []CloudAdvancedCapability {
  var out []CloudAdvancedCapability
  for _, c := range normalizeCloudAdvancedOptIns(cfg.CloudAdvancedOptIns) {
@@ -32,6 +31,9 @@ func cloudAdvancedLocalOptIns(cfg Config) []CloudAdvancedCapability {
    allowed = strings.TrimSpace(cfg.FileRoot)!=""
   case cloudAudio:
    allowed = cfg.AllowRemoteAudio
+  case cloudScreenshot:
+   allowed = cfg.AllowRemoteScreenshot && (runtime.GOOS=="darwin"||runtime.GOOS=="windows")
+   if cfg.AllowRemoteScreenshot && runtime.GOOS=="linux" && os.Getenv("DISPLAY")!="" {_,e:=exec.LookPath("import");_,p:=exec.LookPath("zenity");allowed=e==nil&&p==nil}
   }
   if allowed { out = append(out,c) }
  }
