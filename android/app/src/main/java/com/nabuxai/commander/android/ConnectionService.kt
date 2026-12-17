@@ -111,6 +111,7 @@ class ConnectionService : Service() {
         try {
             check(JSONObject(post("/v1/agent/link-status")).optBoolean("linked"))
             while(!stopping){
+                check(getSystemService(NotificationManager::class.java).areNotificationsEnabled())
                 val tasker=checkSelfPermission("net.dinglisch.android.tasker.PERMISSION_SEND_COMMAND")==android.content.pm.PackageManager.PERMISSION_GRANTED
                 post("/v1/agent/heartbeat",JSONObject().put("host",Build.MODEL.take(90)).put("os","android")
                     .put("arch",Build.SUPPORTED_ABIS.firstOrNull()?:"unknown").put("exec_enabled",false).put("file_enabled",false)
@@ -158,7 +159,7 @@ class ConnectionService : Service() {
     }
     override fun onTimeout(startId:Int,fgsType:Int){requestStop();stopSelf()}
     override fun onDestroy(){
-        requestStop()
+        if(current===this)requestStop()
         super.onDestroy()
     }
 }
