@@ -251,6 +251,7 @@ func (g *Gateway) routes() http.Handler {
 	m.HandleFunc("POST /v1/pilot/tasks", g.adminOnly(g.submitPilot))
 	m.HandleFunc("GET /v1/jobs/{id}", g.adminOnly(g.job))
 	m.HandleFunc("POST /v1/agent/heartbeat", g.heartbeat)
+	m.HandleFunc("POST /v1/agent/android-disconnect",g.androidDisconnect)
 	m.HandleFunc("POST /v1/agent/poll", g.poll)
 	m.HandleFunc("POST /v1/agent/result/{id}", g.result)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
