@@ -15,6 +15,8 @@ import android.app.NotificationManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.OpenableColumns
+import android.content.ClipData
 import android.widget.*
 import org.json.JSONObject
 import org.json.JSONArray
@@ -78,6 +80,9 @@ class MainActivity : Activity() {
     private lateinit var pair: Button
     private lateinit var stop: Button
     private lateinit var nativeEnabled: CheckBox
+    private var selectedDocument:Uri?=null
+    private lateinit var documentStatus:TextView
+    private lateinit var shareDocument:Button
     @Volatile private var epoch = 0
     @Volatile private var active = false
     @Volatile private var resumed = false
@@ -113,6 +118,12 @@ class MainActivity : Activity() {
         connect=button("Connect this phone") { startSession() }
         stop=button("Disconnect") { stopSession() }
         label("Connection stays visible in notifications. Open this app to approve each action. Disconnect from the app or notification at any time.")
+        label("Local files · select only the file you want to share")
+        documentStatus=label("No file selected")
+        button("Choose file"){chooseDocument()}
+        shareDocument=button("Review and share selected file"){shareSelectedDocument()}
+        shareDocument.isEnabled=false
+        button("Clear selected file"){clearDocument()}
         setContentView(ScrollView(this).apply { addView(view) })
         profilePicker.onItemSelectedListener=object:AdapterView.OnItemSelectedListener{
             override fun onNothingSelected(parent:AdapterView<*>?){}
@@ -122,6 +133,7 @@ class MainActivity : Activity() {
                 if(selected==profileId)return
                 if(ConnectionService.active()||active||worker?.isAlive==true){renderProfiles();return}
                 profileId=selected
+                clearDocument()
                 persistProfiles()
                 aliases.setText(prefs.getString("aliases",""))
                 nativeEnabled.isChecked=prefs.getBoolean("native",false)
@@ -141,7 +153,7 @@ class MainActivity : Activity() {
     private fun refreshConnection(){
         val service=ConnectionService.current
         if(service!=null&&service.profile!=profileId){
-            profileId=service.profile;persistProfiles();renderProfiles()
+            profileId=service.profile;clearDocument();persistProfiles();renderProfiles()
             aliases.setText(prefs.getString("aliases",""));nativeEnabled.isChecked=prefs.getBoolean("native",false)
         }
         if(ConnectionService.active()){
@@ -226,6 +238,52 @@ class MainActivity : Activity() {
         controls(true);status.text="Connecting…"
         try{startForegroundService(Intent(this,ConnectionService::class.java).setAction(ConnectionService.START).putExtra("profile",profileId))}
         catch(_:Exception){ConnectionService.starting=false;controls(false);status.text="Cannot start foreground connection"}
+    }
+    private fun chooseDocument(){
+        // ACTION_OPEN_DOCUMENT grants only the selected document, not a directory.
+        val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try{startActivityForResult(intent,44)}catch(_:Exception){documentStatus.text="No system file picker available"}
+    }
+    @Deprecated("Legacy activity result API retained for minimal native preview")
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
+        super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode!=44||resultCode!=RESULT_OK)return
+        val uri=data?.data?:return
+        if(uri.scheme!="content")return
+        clearDocument()
+        try{
+            var name="Selected file";var size:Long?=null
+            contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE),null,null,null)?.use{c->
+                if(c.moveToFirst()){
+                    val n=c.getColumnIndex(OpenableColumns.DISPLAY_NAME);val z=c.getColumnIndex(OpenableColumns.SIZE)
+                    if(n>=0&&!c.isNull(n))name=c.getString(n).take(160)
+                    if(z>=0&&!c.isNull(z))size=c.getLong(z)
+                }
+            }
+            selectedDocument=uri
+            documentStatus.text=name+" · "+(size?.let{"$it bytes"}?:"size unavailable")
+            shareDocument.isEnabled=true
+        }catch(_:Exception){documentStatus.text="Cannot access selected file"}
+    }
+    private fun clearDocument(){
+        selectedDocument=null
+        if(::documentStatus.isInitialized)documentStatus.text="No file selected"
+        if(::shareDocument.isInitialized)shareDocument.isEnabled=false
+    }
+    private fun shareSelectedDocument(){
+        val uri=selectedDocument?:return
+        AlertDialog.Builder(this).setTitle("Share selected file?")
+            .setMessage("Only the file shown here will be shared. Choose the receiving app yourself. Nothing is uploaded to Commander.")
+            .setPositiveButton("Choose app"){_,_->
+                if(selectedDocument!=uri)return@setPositiveButton
+                try{
+                    val intent=Intent(Intent.ACTION_SEND).setType(contentResolver.getType(uri)?:"application/octet-stream")
+                        .putExtra(Intent.EXTRA_STREAM,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    intent.clipData=ClipData.newUri(contentResolver,"Selected file",uri)
+                    startActivity(Intent.createChooser(intent,"Share selected file"))
+                }catch(_:Exception){documentStatus.text="Cannot share selected file"}
+            }.setNegativeButton("Cancel",null).show()
     }
     private fun runNative(action:String):String {
         if(action=="battery_status"){
