@@ -1,6 +1,7 @@
 package main
 import(
  "encoding/json"
+ "net/http/httptest"
  "path/filepath"
  "testing"
  "time"
@@ -24,4 +25,29 @@ func TestMobileCommandIsolationAndCapabilities(t *testing.T){
   if mobileDispatchAllowed(d,j){t.Fatal("unsupported iOS action dispatched")}
  }
  if mobileDispatchAllowed(d,&Job{Operation:"exec"}){t.Fatal("mobile agent dispatched arbitrary shell")}
+}
+
+func TestMobileDisconnectClearsCapabilities(t *testing.T){
+ d:=&Device{ID:"phone",Owner:"owner",OS:"ios",TokenHash:hash("secret"),LastSeen:time.Now(),DesktopActions:[]string{"mobile:speak"}}
+ g:=&Gateway{state:State{Devices:map[string]*Device{d.ID:d},Jobs:map[string]*Job{}},notify:make(chan struct{})}
+ req:=httptest.NewRequest("POST","/v1/agent/disconnect",nil)
+ req.Header.Set("X-Device-ID",d.ID)
+ req.Header.Set("Authorization","Bearer wrong")
+ w:=httptest.NewRecorder();g.routes().ServeHTTP(w,req)
+ if w.Code!=401||!cloudOnline(d){t.Fatal("unauthorized disconnect changed state")}
+ req.Header.Set("Authorization","Bearer secret")
+ w=httptest.NewRecorder();g.routes().ServeHTTP(w,req)
+ if w.Code!=200||cloudOnline(d)||len(d.DesktopActions)!=0{t.Fatal("disconnect did not clear state")}
+ req=httptest.NewRequest("POST","/v1/agent/poll",nil)
+ req.Header.Set("X-Device-ID",d.ID);req.Header.Set("Authorization","Bearer secret")
+ w=httptest.NewRecorder();g.routes().ServeHTTP(w,req)
+ if w.Code!=200||cloudOnline(d){t.Fatal("poll resurrected disconnected phone")}
+}
+func TestMobileSpeechAndMetadataValidation(t *testing.T){
+ for _,c:=range []DeviceCommand{{DeviceID:"phone",Action:"speak",Target:"سلام"},{DeviceID:"phone",Action:"file_info"}}{
+  if e:=validateDeviceCommand(c);e!=nil{t.Fatal(e)}
+ }
+ for _,c:=range []DeviceCommand{{DeviceID:"phone",Action:"speak"},{DeviceID:"phone",Action:"file_info",Target:"/private/data"},{DeviceID:"phone",Action:"back"}}{
+  if validateDeviceCommand(c)==nil{t.Fatal("unexpected command accepted",c)}
+ }
 }
