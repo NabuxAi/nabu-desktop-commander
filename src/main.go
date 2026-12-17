@@ -217,6 +217,9 @@ func (g *Gateway) routes() http.Handler {
 	m.HandleFunc("GET /{$}", dashboard)
 	m.HandleFunc("GET /connect", dashboard)
 	m.HandleFunc("GET /landing", landing)
+ m.HandleFunc("GET /privacy", trustPage)
+ m.HandleFunc("GET /terms", trustPage)
+ m.HandleFunc("GET /support", trustPage)
 	m.HandleFunc("POST /v1/agent/register", g.startLink)
 	m.HandleFunc("POST /v1/agent/link", g.startLink)
 	m.HandleFunc("POST /v1/agent/link-status", g.linkStatus)
@@ -244,9 +247,16 @@ func (g *Gateway) routes() http.Handler {
 	m.HandleFunc("GET /v1/jobs", g.adminOnly(g.jobs))
 	m.HandleFunc("POST /v1/jobs/{id}/cancel", g.adminOnly(g.cancelJob))
 	m.HandleFunc("GET /v1/mcp/status", g.adminOnly(g.mcpStatus))
-	m.HandleFunc("GET /.well-known/oauth-protected-resource", cloudProtectedResource)
+	// Preserve the advanced grant-based interface unless public mode is explicitly selected.
+ if os.Getenv("NABU_CLOUD_MCP_MODE")=="public" {
+  m.HandleFunc("GET /.well-known/oauth-protected-resource", publicProtectedResource)
+  m.HandleFunc("GET /.well-known/oauth-protected-resource/mcp", publicProtectedResource)
+  m.HandleFunc("POST /mcp", g.publicCloudMCP)
+ } else {
+  m.HandleFunc("GET /.well-known/oauth-protected-resource", cloudProtectedResource)
 	m.HandleFunc("GET /.well-known/oauth-protected-resource/mcp", cloudProtectedResource)
 	m.HandleFunc("POST /mcp", g.mcpHTTP)
+ }
 	m.HandleFunc("GET /mcp", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(405) })
 	m.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) { write(w, 200, map[string]string{"status": "ok"}) })
 	m.HandleFunc("POST /v1/devices", g.adminOnly(g.enroll))
