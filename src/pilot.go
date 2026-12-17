@@ -59,7 +59,8 @@ func (g *Gateway) queuePilot(p PilotPlan) (*Job,error) {
  g.state.Jobs[j.ID]=j
  if e:=g.save();e!=nil{delete(g.state.Jobs,j.ID);return nil,errors.New("state persistence failed")}
  g.signal()
- return j,nil
+ snapshot:=*j
+ return &snapshot,nil
 }
 func (g *Gateway) submitPilot(w http.ResponseWriter,r *http.Request){
  var p PilotPlan
