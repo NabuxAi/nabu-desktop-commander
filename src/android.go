@@ -1,0 +1,27 @@
+package main
+
+import (
+ "regexp"
+ "time"
+)
+var androidAlias = regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$")
+func validAndroidTask(s string) bool {return androidAlias.MatchString(s)}
+
+// Caller holds g.mu and has verified OAuth scope, ownership and local allowlist.
+func (g *Gateway) queueAndroidCloud(c cloudClaims,d *Device,task string)map[string]any{
+ now:=time.Now().UTC()
+ u:=g.usageFor(c.Subject,now)
+ if u.Used>=freeMonthlyRequests{return cloudError("Monthly quota reached; use the workspace billing flow")}
+ if len(g.state.Jobs)>=10000{return cloudError("job history full")}
+ pending:=0
+ for _,j:=range g.state.Jobs{if j.DeviceID==d.ID&&j.Status=="queued"&&now.Sub(j.Created)<time.Hour{pending++}}
+ if pending>=50{return cloudError("device queue full")}
+ if g.state.MonthlyUsage==nil{g.state.MonthlyUsage=map[string]monthlyUsage{}}
+ previous,existed:=g.state.MonthlyUsage[c.Subject]
+ j:=&Job{ID:token()[:24],DeviceID:d.ID,CloudSubject:c.Subject,Owner:c.Subject,Operation:"android_tasker",Path:task,Timeout:60,Status:"queued",Created:now}
+ g.state.Jobs[j.ID]=j
+ u.Used++;g.state.MonthlyUsage[c.Subject]=u
+ if g.save()!=nil{delete(g.state.Jobs,j.ID);if existed{g.state.MonthlyUsage[c.Subject]=previous}else{delete(g.state.MonthlyUsage,c.Subject)};return cloudError("could not persist request")}
+ if g.notify!=nil{g.signal()}
+ return cloudJobStatus(j)
+}
