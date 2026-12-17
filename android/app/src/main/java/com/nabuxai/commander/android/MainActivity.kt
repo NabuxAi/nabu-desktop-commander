@@ -27,7 +27,49 @@ private val NATIVE_ACTIONS = setOf("battery_status","media_volume_up","media_vol
 private val ALIAS = Regex("^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$")
 
 class MainActivity : Activity() {
-    private val prefs by lazy { getSharedPreferences("device", MODE_PRIVATE) }
+    private val accountStore by lazy { getSharedPreferences("local_profiles", MODE_PRIVATE) }
+    private var profileId = "default"
+    private val prefs get() = getSharedPreferences(if(profileId=="default") "device" else "device_"+profileId, MODE_PRIVATE)
+    private val profileList = mutableListOf<Pair<String,String>>()
+    private lateinit var profilePicker: Spinner
+    private lateinit var addAccount: Button
+    private var loadingProfiles = false
+    private fun loadProfiles() {
+        profileList.clear()
+        profileList.add("default" to "Default account")
+        val saved=JSONArray(accountStore.getString("profiles","[]"))
+        for(i in 0 until saved.length()){
+            val item=saved.getJSONObject(i)
+            val id=item.getString("id")
+            if(id.matches(Regex("^[a-f0-9]{32}$")))profileList.add(id to item.getString("label"))
+        }
+        profileId=accountStore.getString("active","default")?.takeIf{ id->profileList.any{it.first==id} }?:"default"
+    }
+    private fun persistProfiles(){
+        val list=JSONArray()
+        profileList.filter{it.first!="default"}.forEach{list.put(JSONObject().put("id",it.first).put("label",it.second))}
+        check(accountStore.edit().putString("profiles",list.toString()).putString("active",profileId).commit())
+    }
+    private fun renderProfiles(){
+        loadingProfiles=true
+        profilePicker.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,profileList.map{it.second})
+        profilePicker.setSelection(profileList.indexOfFirst{it.first==profileId}.coerceAtLeast(0),false)
+        loadingProfiles=false
+    }
+    private fun showNewAccount(){
+        if(active || worker?.isAlive==true || profileList.size>=10)return
+        val name=EditText(this).apply{hint="Personal or work"}
+        AlertDialog.Builder(this).setTitle("Add local account profile").setView(name)
+            .setPositiveButton("Add"){_,_->
+                val label=name.text.toString().trim()
+                if(label.isNotEmpty()&&label.length<=60&&profileList.none{it.second.equals(label,true)}){
+                    profileList.add(randomHex(16) to label)
+                    persistProfiles()
+                    renderProfiles()
+                    status.text="Profile created. Select it, then verify the intended NabuAuth account."
+                }
+            }.setNegativeButton("Cancel",null).show()
+    }
     private lateinit var status: TextView
     private lateinit var aliases: EditText
     private lateinit var connect: Button
@@ -44,11 +86,16 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        loadProfiles()
         val view = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(32,48,32,32) }
         fun label(t:String) = TextView(this).apply { text=t; textSize=18f; view.addView(this) }
         fun button(t:String, action:()->Unit) = Button(this).apply { text=t; setOnClickListener { action() }; view.addView(this) }
         label("Nabu Android Commander")
         status = label("Disconnected")
+        label("Local account profile")
+        profilePicker=Spinner(this).apply { view.addView(this) }
+        renderProfiles()
+        addAccount=button("Add account profile"){showNewAccount()}
         label("Approved Tasker aliases, one per line. Every request requires your confirmation.")
         aliases = EditText(this).apply { setText(prefs.getString("aliases","")); minLines=3; view.addView(this) }
         nativeEnabled = CheckBox(this).apply { text="Allow battery and media volume requests (confirm each action)"; isChecked=prefs.getBoolean("native",false); view.addView(this) }
@@ -58,11 +105,25 @@ class MainActivity : Activity() {
         stop=button("Disconnect") { stopSession() }
         label("Keep this screen open to receive commands. Leaving it disconnects this session.")
         setContentView(ScrollView(this).apply { addView(view) })
+        profilePicker.onItemSelectedListener=object:AdapterView.OnItemSelectedListener{
+            override fun onNothingSelected(parent:AdapterView<*>?){}
+            override fun onItemSelected(parent:AdapterView<*>?,view:android.view.View?,position:Int,id:Long){
+                if(loadingProfiles)return
+                val selected=profileList.getOrNull(position)?.first?:return
+                if(selected==profileId)return
+                if(active||worker?.isAlive==true){renderProfiles();return}
+                profileId=selected
+                persistProfiles()
+                aliases.setText(prefs.getString("aliases",""))
+                nativeEnabled.isChecked=prefs.getBoolean("native",false)
+                status.text="Disconnected · select Link account or Connect"
+            }
+        }
         controls(false)
     }
     override fun onResume(){ super.onResume(); resumed=true }
     override fun onPause(){ resumed=false; stopSession(); super.onPause() }
-    private fun controls(running:Boolean){ connect.isEnabled=!running; pair.isEnabled=!running; aliases.isEnabled=!running; nativeEnabled.isEnabled=!running; stop.isEnabled=running }
+    private fun controls(running:Boolean){ connect.isEnabled=!running; pair.isEnabled=!running; aliases.isEnabled=!running; nativeEnabled.isEnabled=!running; profilePicker.isEnabled=!running; addAccount.isEnabled=!running&&profileList.size<10; stop.isEnabled=running }
     private fun randomHex(n:Int):String = ByteArray(n).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it.toInt() and 255) }
     private fun credentials():Pair<String,String>{
         val id=prefs.getString("id",null)
@@ -95,7 +156,7 @@ class MainActivity : Activity() {
         val current=++epoch
         worker=Thread {
             try {
-                val r=JSONObject(post("/v1/agent/register",JSONObject().put("name",Build.MODEL.take(90))))
+                val r=JSONObject(post("/v1/agent/register",JSONObject().put("name",(Build.MODEL+" / "+(profileList.firstOrNull{it.first==profileId}?.second?:"Default account")).take(90))))
                 val code=r.optString("verify")
                 val uri=if(r.optBoolean("linked")) ORIGIN+"/" else {
                     check(code.matches(Regex("^[a-f0-9]{64}$")));ORIGIN+"/#verify="+code
