@@ -22,18 +22,26 @@ func TestCloudDevices(t *testing.T) {
 	sso.secret = token()
 	g := &Gateway{state: State{Devices: map[string]*Device{"a": {Name: "mine", Owner: "alice"}, "b": {Name: "other", Owner: "bob"}}}}
 	h := g.routes()
-	call := func(client string) *httptest.ResponseRecorder {
-		sso.client.Transport = mockIntrospection(`{"active":true,"sub":"alice","exp":4102444800,"token_use":"access","scope":"openid profile","aud":"nabu-commander-chatgpt","client_id":"` + client + `"}`)
+	call := func(client, audience, issuer string) *httptest.ResponseRecorder {
+		sso.client.Transport = mockIntrospection(`{"active":true,"sub":"alice","exp":4102444800,"token_use":"access","scope":"openid profile","aud":"` + audience + `","iss":"` + issuer + `","client_id":"` + client + `"}`)
 		req := httptest.NewRequest("POST", "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"device_status","arguments":{}}}`))
 		req.Header.Set("Authorization", "Bearer "+token())
 		res := httptest.NewRecorder()
 		h.ServeHTTP(res, req)
 		return res
 	}
-	if call("another-client").Code != 401 {
-		t.Fatal("accepted unrelated token")
+	for _, invalid := range [][3]string{
+		{"another-client", cloudResource, nabuIssuer},
+		{cloudClient, cloudClient, nabuIssuer},
+		{cloudClient, "https://other.example/mcp", nabuIssuer},
+		{cloudClient, cloudResource, "https://other.example"},
+		{cloudClient, cloudResource, ""},
+	} {
+		if call(invalid[0], invalid[1], invalid[2]).Code != 401 {
+			t.Fatal("accepted invalid token binding")
+		}
 	}
-	res := call(cloudClient)
+	res := call(cloudClient, cloudResource, nabuIssuer)
 	if res.Code != 200 || !strings.Contains(res.Body.String(), "mine") || strings.Contains(res.Body.String(), "other") {
 		t.Fatal(res.Body.String())
 	}

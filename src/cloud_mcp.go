@@ -13,9 +13,10 @@ import (
 )
 
 const cloudClient = "nabu-commander-chatgpt"
+const cloudResource = nabuOrigin + "/mcp"
 
 func protectedResource(w http.ResponseWriter, r *http.Request) {
-	write(w, 200, map[string]any{"resource": nabuOrigin + "/mcp", "authorization_servers": []string{nabuIssuer}, "scopes_supported": []string{"openid", "profile"}, "bearer_methods_supported": []string{"header"}})
+	write(w, 200, map[string]any{"resource": cloudResource, "authorization_servers": []string{nabuIssuer}, "scopes_supported": []string{"openid", "profile"}, "bearer_methods_supported": []string{"header"}})
 }
 
 func cloudOwner(r *http.Request) string {
@@ -37,12 +38,13 @@ func cloudOwner(r *http.Request) string {
 		Active bool
 		Sub    string
 		Aud    string
+		Issuer string `json:"iss"`
 		Client string `json:"client_id"`
 		Use    string `json:"token_use"`
 		Scope  string `json:"scope"`
 		Exp    int64
 	}
-	if nabuDecode(response, &claims) != nil || !claims.Active || claims.Client != cloudClient || claims.Aud != cloudClient || claims.Use != "access" || !cloudScope(claims.Scope, "openid") || !cloudScope(claims.Scope, "profile") || claims.Exp <= time.Now().Unix() || !sso.permits(claims.Sub) || strings.HasPrefix(claims.Sub, "client:") {
+	if nabuDecode(response, &claims) != nil || !claims.Active || claims.Client != cloudClient || claims.Aud != cloudResource || claims.Issuer != nabuIssuer || claims.Use != "access" || !cloudScope(claims.Scope, "openid") || !cloudScope(claims.Scope, "profile") || claims.Exp <= time.Now().Unix() || !sso.permits(claims.Sub) || strings.HasPrefix(claims.Sub, "client:") {
 		return ""
 	}
 	return claims.Sub

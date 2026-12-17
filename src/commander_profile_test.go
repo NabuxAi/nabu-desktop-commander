@@ -45,7 +45,7 @@ func TestCommanderProfileConnection(t *testing.T) {
 		var body any
 		switch r.URL.String() {
 		case nabuIssuer + "/oauth/introspect":
-			body = map[string]any{"active": true, "sub": owner, "exp": int64(4102444800), "token_use": "access", "scope": scope, "aud": cloudClient, "client_id": cloudClient}
+			body = map[string]any{"active": true, "sub": owner, "exp": int64(4102444800), "token_use": "access", "scope": scope, "aud": cloudResource, "iss": nabuIssuer, "client_id": cloudClient}
 		case nabuIssuer + "/oauth/userinfo":
 			if r.Method != "GET" || !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
 				t.Fatal("missing bearer")
