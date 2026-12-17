@@ -513,6 +513,7 @@ function showAccounts(identity){
 function parseDesktopInstruction(text){
   const value=text.trim();
   const rules=[
+    [/^(?:android|اندروید)\s+(battery_status|media_volume_up|media_volume_down|media_mute|media_unmute)$/iu,'android_action'],
     [/^(?:tasker|تسکر)\s+([a-zA-Z0-9][a-zA-Z0-9_-]{0,63})$/iu,'android_tasker'],
     [/^(?:پوشه|folder)\s+(.+?)(?:\s+را باز کن)?$/iu,'open_folder'],
     [/^(?:برنامه|اپ|app)\s+(.+?)(?:\s+را باز کن)?$/iu,'open_app'],
@@ -539,12 +540,13 @@ function updateDesktopForm(){
   const available=Boolean((secret||ssoSession)&&entry?.online&&entry.device.desktop_actions?.length);
   $('desktopSend').disabled=!available||desktopPending;
   const apps=entry?.device.desktop_apps||[];
-  if(entry?.device.os==='android'){$('desktopHelp').textContent=available?'Approved Tasker aliases: '+apps.join(', ')+' · type tasker <alias>':'Android phone offline or no approved tasks';return;}
+  if(entry?.device.os==='android'){$('desktopHelp').textContent=available?'Approved Android actions / Tasker aliases: '+apps.join(', ')+' · type tasker <alias> or android <action>':'Android phone offline or no approved tasks';return;}
   $('desktopHelp').textContent=available
     ? (apps.length?'Enabled apps: '+apps.join(', '):'Send a website address or a search to this device.')
     : 'Select an online device with desktop navigation enabled.';
 }
 function updateDesktopStatus(job){
+  if(job.operation==='android_action'&&job.status==='completed'){$('desktopStatus').textContent=job.result?.stdout||'Android result received';return;}
   if(job.operation==='android_tasker'&&job.status==='completed'){$('desktopStatus').textContent='Handed off to Tasker; completion not verified';return;}
   const labels={queued:'در صف',running:'در حال اجرا',completed:'درخواست باز کردن به دسکتاپ ارسال شد',failed:'خطا در اجرا',cancelled:'لغو شد',canceled:'لغو شد'};
   $('desktopStatus').textContent=(labels[job.status]||job.status)+(job.result?.error?' · '+job.result.error:'');
@@ -559,13 +561,13 @@ async function sendDesktopInstruction(event){
     const id=$('target').value;
     const device=desktopDevices.find(entry=>entry.device.id===id)?.device;
     if(!device?.desktop_actions?.includes(action.operation))throw Error('این عملیات روی دستگاه انتخاب‌شده فعال نیست.');
-    if(action.operation==='android_tasker'&&!device.desktop_apps?.includes(action.path))throw Error('Tasker alias is not approved on this phone');
+    if(['android_tasker','android_action'].includes(action.operation)&&!device.desktop_apps?.includes(action.path))throw Error('Tasker alias is not approved on this phone');
     if(action.operation==='open_app'){
       const app=device.desktop_apps?.find(name=>name.toLowerCase()===action.path.toLowerCase());
       if(!app)throw Error('نام یکی از برنامه‌های فعال دستگاه را وارد کن.');
       action.path=app;
     }
-    const job=await api('/v1/jobs','POST',{device_id:id,timeout_seconds:action.operation==='android_tasker'?60:20,...action});
+    const job=await api('/v1/jobs','POST',{device_id:id,timeout_seconds:['android_tasker','android_action'].includes(action.operation)?60:20,...action});
     desktopJobID=selected=job.id;
     updateDesktopStatus(job);
     await refresh();
@@ -590,7 +592,7 @@ function notice(s,bad=false){$('notice').textContent=s;$('notice').className=bad
   if(!r.ok)throw Error(data.error||r.status);
   return data;
 }
-const requestNames={android_tasker:'Tasker handoff',open_url:'Open website',search_web:'Web search',open_folder:'Open folder',open_app:'Open app',exec:'Terminal command',list:'List files',read:'Read file',download:'Download file',edit:'Replace file'};
+const requestNames={android_action:'Android native action',android_tasker:'Tasker handoff',open_url:'Open website',search_web:'Web search',open_folder:'Open folder',open_app:'Open app',exec:'Terminal command',list:'List files',read:'Read file',download:'Download file',edit:'Replace file'};
 const requestStatus={queued:'Queued',running:'Running',completed:'Completed',failed:'Failed',expired:'Expired',unknown:'Result unavailable',cancelled:'Cancelled'};
 function lastSeen(value){
   const time=Date.parse(value);
