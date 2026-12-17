@@ -19,7 +19,7 @@ html[data-interface=cloud] #auth{max-width:740px;margin:clamp(16px,5vw,64px) aut
 .advanced-operations summary{cursor:pointer;padding:.5rem 0}
 .advanced-operations>div{padding-top:.5rem}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-</style><header><div class="brand"><div class="logo">&gt;_</div><div>Nabu Desktop Commander<br><small>Remote operations</small></div></div><button id="logout" class="hidden">Disconnect session</button></header><div class="shell"><aside aria-label="Workspace"><small>Workspace</small><a href="#overview">◫ Overview</a><a href="#device-panel">▣ Devices</a><a href="#command-panel">❯_ Commands</a><a href="#history-panel">◷ History</a><a href="https://github.com/NabuxAi/nabu-desktop-commander/releases" target="_blank" rel="noopener">↓ Downloads</a></aside><div><main><section class="hero" id="auth"><div class="eyebrow">Nabu Desktop Commander</div><h1>Your devices, in one place</h1>
+.cloud-only#billing-panel{background:linear-gradient(145deg,#bba4ff1a,#80e3dc0d);border-color:#ab96dc55}.panel,.hero{backdrop-filter:blur(18px);box-shadow:inset 0 1px 1px #ffffff14,0 12px 35px #0003}html[data-interface=cloud] body{background:radial-gradient(ellipse at 7% 0%,#35274e,transparent 48%),radial-gradient(ellipse at 95% 0%,#153c49,transparent 45%),#141426}html[data-interface=cloud] header,html[data-interface=cloud] aside{background:#1d1a31dc;backdrop-filter:blur(25px)}</style><header><div class="brand"><div class="logo">&gt;_</div><div>Nabu Desktop Commander<br><small>Remote operations</small></div></div><button id="logout" class="hidden">Disconnect session</button></header><div class="shell"><aside aria-label="Workspace"><small>Workspace</small><a href="#overview">◫ Overview</a><a href="#device-panel">▣ Devices</a><a href="#command-panel">❯_ Commands</a><a href="#history-panel">◷ History</a><a class="cloud-only" href="#billing-panel">◇ Billing</a><a class="cloud-only" href="/#pricing">Pricing</a><a href="https://github.com/NabuxAi/nabu-desktop-commander/releases" target="_blank" rel="noopener">↓ Downloads</a></aside><div><main><section class="hero" id="auth"><div class="eyebrow">Nabu Desktop Commander</div><h1>Your devices, in one place</h1>
 <p class="muted">See which devices are connected, send commands, and track their results.</p>
 <div class="row private-only"><input type="password" id="token" placeholder="Administrator token" autocomplete="off"><button class="primary" id="login">Connect workspace</button></div>
 <div class="cloud-only"><a id="ssoBox" class="sign-in-link hidden" href="/auth/nabu/login">Sign in with NabuAuth</a><p id="authStatus" class="muted auth-status" role="status">Checking sign-in…</p></div>
@@ -27,7 +27,7 @@ html[data-interface=cloud] #auth{max-width:740px;margin:clamp(16px,5vw,64px) aut
 <h2 id="verifyName">Link this computer</h2>
 <p id="verifyInfo" role="status">Checking device…</p>
 <div class="row"><button class="primary" disabled id="verifyButton">Verify</button><button id="dismissVerify">Cancel</button></div>
-</section><div id="overview"><div class="eyebrow">Operations workspace</div><h1>Device overview</h1><span class="muted">Manage authorized devices, workspaces and command history.</span></div><section class="metrics"><div class="panel"><small>Devices</small><div class="metric" id="total">—</div></div><div class="panel"><small>Online</small><div class="metric status" id="online">—</div></div><div class="panel"><small>Requests</small><div class="metric" id="count">—</div></div><div class="panel"><small>Latest request</small><div id="lastRequest">—</div><small id="lastRequestTime"></small></div></section><div class="layout"><section class="panel" id="device-panel"><div class="row"><h2 style="flex:1;margin:0">Connected devices</h2><button id="refresh">Refresh</button></div><div id="devices" class="muted">No devices yet</div><a class="cloud-only" href="https://github.com/NabuxAi/nabu-desktop-commander/releases/tag/v0.5.1">Download Commander to link a computer</a><details class="private-only"><summary>Enroll a new device</summary><div class="row"><label class="sr-only" for="name">Device name</label><input id="name" placeholder="e.g. Mac Studio" maxlength="100"><button id="enroll">Create credentials</button></div><pre id="pair" class="hidden"></pre><button id="savePair" class="hidden">Save agent.json</button><button id="clearPair" class="hidden">Clear credentials</button></details></section><section class="panel stack" id="command-panel"><h2>Command center</h2><div><label for="target">Device</label><select id="target"></select></div>
+</section><div id="overview"><div class="eyebrow">Operations workspace</div><h1>Device overview</h1><span class="muted">Manage authorized devices, workspaces and command history.</span></div><section class="metrics"><div class="panel"><small>Devices</small><div class="metric" id="total">—</div></div><div class="panel"><small>Online</small><div class="metric status" id="online">—</div></div><div class="panel"><small>Requests</small><div class="metric" id="count">—</div></div><div class="panel"><small>Latest request</small><div id="lastRequest">—</div><small id="lastRequestTime"></small></div></section><section class="panel cloud-only" id="billing-panel"><div class="panel-head"><h2>Monthly usage &amp; subscription</h2><span class="pill" id="billingPlan">Free</span></div><div class="row"><div style="flex:1"><small id="billingUsage">Loading monthly allowance…</small><div style="height:8px;border-radius:20px;background:#ffffff20;margin:10px 0"><div id="billingBar" style="height:8px;width:0;border-radius:20px;background:linear-gradient(90deg,#ba9dff,#8be5d4)"></div></div></div><button id="billingRefresh">Refresh</button></div><p class="muted" id="billingState">Recurring checkout is managed by NabuPay.</p><div class="row"><button class="primary" id="billingUpgrade" disabled>Subscribe — $20/month</button><button id="billingCancel" disabled>Cancel renewal</button></div><small>Free: 10,000 accepted cloud requests per UTC calendar month. Pro: no monthly quota; technical limits apply. PayPal approval is required before any charge.</small></section><div class="layout"><section class="panel" id="device-panel"><div class="row"><h2 style="flex:1;margin:0">Connected devices</h2><button id="refresh">Refresh</button></div><div id="devices" class="muted">No devices yet</div><a class="cloud-only" href="https://github.com/NabuxAi/nabu-desktop-commander/releases/tag/v0.5.1">Download Commander to link a computer</a><details class="private-only"><summary>Enroll a new device</summary><div class="row"><label class="sr-only" for="name">Device name</label><input id="name" placeholder="e.g. Mac Studio" maxlength="100"><button id="enroll">Create credentials</button></div><pre id="pair" class="hidden"></pre><button id="savePair" class="hidden">Save agent.json</button><button id="clearPair" class="hidden">Clear credentials</button></details></section><section class="panel stack" id="command-panel"><h2>Command center</h2><div><label for="target">Device</label><select id="target"></select></div>
 <form id="desktopForm" class="desktop-form stack">
   <div><h3>Desktop commands</h3><p class="muted" id="desktopHelp"></p></div>
   <div class="desktop-input"><label class="sr-only" for="desktopCommand">Desktop instruction</label><input id="desktopCommand" dir="auto" maxlength="2048" placeholder="دیجی‌کالا را جستجو کن" autocomplete="off" required aria-describedby="desktopHelp desktopStatus"><button type="submit" class="primary" id="desktopSend">Send</button></div>
@@ -182,7 +182,7 @@ $('savePair').onclick=()=>{
 const verificationKey='commander-pair';
 if(cloud && /^#verify=[a-f0-9]{64}$/.test(location.hash)){
   sessionStorage.setItem(verificationKey,location.hash.slice(8));
-  history.replaceState(null,'','/');
+  history.replaceState(null,'','/connect');
 }
 function clearVerification(){
   sessionStorage.removeItem(verificationKey);
@@ -243,6 +243,25 @@ for(const button of document.querySelectorAll('[data-instruction]')){
     $('desktopCommand').focus();
   });
 }
-safe(restoreSSO);
+async function billingRefresh(){
+ if(!cloud||!ssoSession)return;
+ const b=await api('/v1/billing');
+ $('billingPlan').textContent=b.pro?'Pro':'Free';
+ $('billingUsage').textContent=b.used.toLocaleString()+(b.pro?' accepted requests this month':' / '+b.limit.toLocaleString()+' accepted requests · '+b.month);
+ $('billingBar').style.width=Math.min(100,100*b.used/b.limit)+'%';
+ $('billingState').textContent=b.billing_available?(b.pro?'Paid access verified until '+new Date(b.paid_until).toLocaleDateString():'Payment status: '+b.payment):'Paid checkout is temporarily unavailable. Free access is not affected.';
+ $('billingUpgrade').disabled=!b.billing_available||b.pro||!['NONE','APPROVAL_PENDING'].includes(b.payment);
+ $('billingCancel').disabled=!b.billing_available||!['ACTIVE','SUSPENDED','APPROVAL_PENDING','APPROVED'].includes(b.payment);
+}
+$('billingRefresh').onclick=()=>safe(billingRefresh);
+$('billingUpgrade').onclick=()=>safe(async()=>{
+ if(!confirm('Subscribe for $20 USD per month, automatically renewed until cancelled? You will approve on PayPal.'))return;
+ const b=await api('/v1/billing/start','POST',{});
+ if(b.approval_url){const u=new URL(b.approval_url);if(u.protocol==='https:'&&['www.paypal.com','www.sandbox.paypal.com'].includes(u.hostname))location.assign(u.href);else throw Error('Invalid approval URL');}
+ else {await billingRefresh();notice('Subscription status: '+b.status);}
+});
+$('billingCancel').onclick=()=>safe(async()=>{if(!confirm('Cancel future automatic renewals?'))return;await api('/v1/billing/cancel','POST',{});await billingRefresh();notice('Renewal cancellation confirmed.');});
+safe(async()=>{await restoreSSO();await billingRefresh();if(location.search.includes('billing=upgrade'))$('billing-panel').scrollIntoView();});
 setInterval(()=>{if(secret||ssoSession)safe(refresh)},5000);
+setInterval(()=>{if(cloud&&ssoSession)safe(async()=>{const b=await api('/v1/usage');$('billingUsage').textContent=b.used.toLocaleString()+($('billingPlan').textContent==='Pro'?' accepted requests this month':' / '+b.limit.toLocaleString()+' accepted requests · '+b.month);$('billingBar').style.width=Math.min(100,100*b.used/b.limit)+'%';});},10000);
 </script></html>
