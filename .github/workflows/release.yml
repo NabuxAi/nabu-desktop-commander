@@ -31,10 +31,10 @@ jobs:
             done
           done
           cd ..
-          for os in linux darwin windows; do
+          for os in linux windows; do
             for arch in amd64 arm64; do
               ext=''; if [ "$os" = windows ]; then ext='.exe'; fi
-              zip "release/nabu-commander-$os-$arch.zip" "bin/nabu-commander-$os-$arch$ext" README.md LICENSE agent.example.json
+              zip "release/nabu-commander-$os-$arch.zip" "bin/nabu-commander-$os-$arch$ext" README.md LICENSE agent.example.json installers/*
             done
           done
           sha256sum bin/* > release/SHA256SUMS
@@ -43,8 +43,37 @@ jobs:
         with:
           name: release-bundle
           path: release/
+  mac-app:
+    strategy:
+      matrix:
+        include:
+          - runner: macos-15-intel
+            arch: amd64
+          - runner: macos-14
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    env:
+      OTA_PUBLIC_KEY: ${{ vars.OTA_PUBLIC_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - name: Build native macOS package
+        run: |
+          set -euo pipefail
+          test -n "$OTA_PUBLIC_KEY"
+          export NABU_RELEASE_VERSION="${GITHUB_REF_NAME#v}"
+          bash macos/build.sh "$RUNNER_TEMP/nabu-app"
+          mkdir -p release
+          ditto -c -k --keepParent "$RUNNER_TEMP/nabu-app/Nabu Desktop Commander.app" "release/nabu-commander-darwin-${{ matrix.arch }}.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-app-${{ matrix.arch }}
+          path: release/
   publish:
-    needs: build
+    needs: [build, mac-app]
     runs-on: ubuntu-latest
     environment: release
     permissions:
@@ -57,8 +86,8 @@ jobs:
           cache: false
       - uses: actions/download-artifact@v4
         with:
-          name: release-bundle
           path: release
+          merge-multiple: true
       - name: Sign update metadata
         env:
           OTA_SIGNING_SEED: ${{ secrets.OTA_SIGNING_SEED }}
