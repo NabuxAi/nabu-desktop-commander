@@ -878,6 +878,8 @@ func main() {
 		fmt.Println(version)
 	case "update":
 		e = update(os.Args[2:])
+	case "update-apply":
+		e = otaApply(os.Args[2:])
 	case "mcp":
 		e = mcp(os.Args[2:])
 	case "gateway":
