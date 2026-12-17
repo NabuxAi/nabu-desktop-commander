@@ -2,6 +2,7 @@ package main
 import(
  "bytes"
  "encoding/base64"
+ "encoding/json"
  "image/jpeg"
  "net/http"
  "time"
@@ -60,6 +61,6 @@ func(g *Gateway) workspaceAndroidLive(w http.ResponseWriter,r *http.Request){
  d:=g.state.Devices[r.PathValue("device")]
  if owner==""||d==nil||d.Owner!=owner||d.OS!="android"{fail(w,404,"device unavailable");return}
  s:=g.androidLive[d.ID]
- if s==nil||s.Owner!=owner||s.Updated.IsZero()||now.Sub(s.Updated)>4*time.Second{write(w,200,nil);return}
+ if s==nil||s.Owner!=owner||s.Updated.IsZero()||now.Sub(s.Updated)>4*time.Second{write(w,200,json.RawMessage("null"));return}
  write(w,200,map[string]any{"jpeg_base64":base64.StdEncoding.EncodeToString(s.Frame),"expires":s.Expires})
 }
