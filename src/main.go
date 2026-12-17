@@ -84,6 +84,7 @@ type State struct {
 }
 type Gateway struct {
 	androidFiles map[string]*androidFile
+ androidInbox map[string]*androidInboxItem
 	links  map[string]linkRequest
 	mu     sync.Mutex
 	state  State
@@ -234,6 +235,8 @@ func (g *Gateway) routes() http.Handler {
 	m.HandleFunc("POST /v1/workspace/pair", workspaceOnly(g.claimDevice))
 	m.HandleFunc("GET /v1/workspace/jobs", workspaceOnly(g.jobs))
 	m.HandleFunc("POST /v1/workspace/jobs", workspaceOnly(g.submit))
+ m.HandleFunc("POST /v1/workspace/android-inbox",workspaceOnly(g.sendAndroidInbox))
+ m.HandleFunc("POST /v1/workspace/android-inbox/{device}/{id}/cancel",workspaceOnly(g.cancelAndroidInbox))
 	m.HandleFunc("GET /v1/workspace/jobs/{id}", workspaceOnly(g.job))
 	m.HandleFunc("GET /v1/workspace/jobs/{id}/android-file",workspaceOnly(g.downloadAndroidFile))
 	m.HandleFunc("POST /v1/workspace/jobs/{id}/cancel", workspaceOnly(g.cancelJob))
@@ -255,6 +258,9 @@ func (g *Gateway) routes() http.Handler {
 	m.HandleFunc("POST /v1/agent/heartbeat", g.heartbeat)
 	m.HandleFunc("POST /v1/agent/android-disconnect",g.androidDisconnect)
 	m.HandleFunc("POST /v1/agent/poll", g.poll)
+ m.HandleFunc("POST /v1/agent/android-inbox",g.androidInboxRequest)
+ m.HandleFunc("POST /v1/agent/android-inbox/{id}",g.androidInboxRequest)
+ m.HandleFunc("POST /v1/agent/android-inbox/{id}/{action}",g.androidInboxRequest)
 	m.HandleFunc("POST /v1/agent/result/{id}", g.result)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
