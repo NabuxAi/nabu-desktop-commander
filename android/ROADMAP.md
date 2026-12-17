@@ -13,13 +13,18 @@ Use this file as the durable handoff for subsequent development runs. Inspect cu
 - [x] Go test -race ./... and go vet ./... passed at revision 06593da on connected Mac.
 - [x] Latest Android assembleDebug and lintDebug succeeded at revision 06593da using Java 17, SDK 35 and Gradle 8.9 (offline incremental rebuild). APK v2 debug signature verified, 847851 bytes, SHA-256 c7bfb5e43b91f4e1fc16e284d8875c52fc568f3ee2b3d278c8ad3ace7e294a0e. Copied to Mac Downloads/Nabu-Android-Commander-0.1.0-06593da-debug.apk.
 - [ ] Clean rebuild for release and actual emulator/phone runtime smoke test (ADB currently lists no connected device).
-- [ ] Tasker physical-device command handoff smoke test and authenticated, correlated task completion reporting (no fake success).
+- [x] Optional ack_ Tasker command protocol: one-time local nonce, matching request ID, fixed status, deadline, explicit self-reported result. Server classification tests pass. Physical-device callback and sender compatibility still unverified.
+- [ ] Tasker physical-device command handoff and callback test; no independent task outcome verification yet.
 - [x] User-started foreground service source with persistent notification, explicit stop, no boot autorun, no remote execution while locked or without local approval; profile switching disabled until session stops. Graceful disconnect endpoint and auth tests. Compile/lint passed at c47d58b; phone runtime and version-specific service restrictions still unverified.
 - [x] Scoped local file picker and explicitly confirmed Android share sheet using Storage Access Framework; compile/lint passed at c47d58b. No broad storage permission or upload to Commander.
-- [ ] Phone runtime test for file picker and share sheet; implement separately reviewed, authorized remote file transfer if required.
-- [ ] AutoInput integration through user-authored allowlisted Tasker tasks. Test simple permitted UI actions only. No password/OTP capture, hidden control, permission bypass or unattended cross-app accessibility execution.
-- [ ] Screen sharing via Android MediaProjection, explicit OS consent per session, visible notification and stop. Respect secure windows and avoid collecting sensitive content. Verify transport and account isolation.
-- [ ] Separate distribution signing and signed update metadata, APK signature continuity, user-confirmed Android OTA installation; no silent installs or bypass.
+- [x] Owner-workspace-only selected-document transfer source; 128 KiB maximum, SHA-256, ten-minute memory-only payload, explicit phone approval. Server tests cover checksum, expiry and owner isolation. No remote arbitrary paths or MCP file access.
+- [ ] Phone runtime file transfer test; optional PC-to-phone direction with local save confirmation.
+- [x] Documented AutoInput recipes via user-authored allowlisted Tasker tasks and callback protocol.
+- [ ] Physical AutoInput integration test and validated importable task templates. Test simple permitted UI actions only. No password/OTP capture, hidden control, permission bypass or unattended cross-app accessibility execution.
+- [x] One-shot MediaProjection source with OS consent, visible notification/stop, local JPEG preview and explicit save, no automatic upload.
+- [ ] Live screen sharing via Android MediaProjection, explicit OS consent per session, visible notification and stop. Respect secure windows and avoid collecting sensitive content. Verify transport and account isolation.
+- [x] Android OTA source: pinned P-256 manifest, expiry, fixed repository HTTPS, bounded APK, SHA-256 and exact installed certificate/package/version check; explicit OS installer. Offline metadata signing utility tested with ephemeral key and tampered data rejected.
+- [ ] Provision separate production APK and OTA metadata keys, signed assets, physical update/installer test; debug build has no trusted metadata key and fails closed.
 - [ ] Review PR, merge after checks, deploy gateway, test end-to-end on enrolled Android device. No production release until validated.
 
 ## Latest verification (c47d58b)
@@ -32,7 +37,12 @@ Use this file as the durable handoff for subsequent development runs. Inspect cu
 GitHub Actions job failed before starting: account locked due to billing issue (run 50031892569). Do not alter billing. Local Mac has SDK 35, Java 17 at /opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home, and verified Gradle 8.9 distribution at /tmp/nabu-gradle.p1UQvf/gradle-8.9/bin/gradle (temporary path, rediscover if missing). Worktree /tmp/nabu-android-qa.kaZ6Xy/repo is temporary. Latest local build and lint succeeded despite earlier daemon warnings; use offline Gradle where possible. Device status and Tasker compatibility require actual phone tests. Release key provisioning and production deployment not verified.
 
 ## Next concrete step
-Implement a scoped AutoInput integration through user-authored Tasker profiles, then a correlated result protocol; keep per-action local approval and do not claim task completion from dispatch. Separately design consent-bound MediaProjection transport and signed APK OTA. Verify foreground service and document picker on an actual Android device when available.
+Verify APK and lint at latest code revision, then test Tasker/AutoInput callback and selected-document transfer on actual Android. Implement consent-bound, owner-only live screen transport (one-shot local snapshot exists) and PC-to-phone file delivery. Provision production signing only through an authorized release process; merge/deploy only after verified checks. Keep per-action approval and truthful results.
 
 ## Handoff rules
 Record last verified revision, tests run and outputs, files changed, next highest-priority action, unresolved blockers. Keep changes compatible with main and Nabu Pilot. Do not claim tests or releases that were not verified. Only user-authorized, transparent local actions; never broaden access silently.
+
+## Verification at revision 9a433fa
+- Server go test -race ./... and go vet ./... passed; dashboard node syntax check passed. Offline OTA manifest signature and tamper rejection passed with ephemeral test key (not production).
+- Prior d89c0e6 APK compiled, but lint flagged pre-33 callback receiver registration. Fixed in 9a433fa; latest APK assembled after Kotlin daemon fallback. Final lint/signature/device status recorded separately once confirmed.
+- No Android runtime or release/deploy verification; no live stream, no production OTA key, no independently verified AutoInput action.
