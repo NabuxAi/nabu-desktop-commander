@@ -47,17 +47,27 @@ func validateDeviceCommand(c DeviceCommand) error {
 }
 // Caller holds g.mu. Mobile requests expire quickly and cannot be dispatched to
 // another account or to a desktop agent by mistake.
+// New scoped commands share the free monthly counter. Paid-plan extensions
+// require the existing payment status integration, rather than bypassing limits.
+func (g *Gateway) persistScopedCommand(j *Job)error{
+ u:=g.usageFor(j.Owner,time.Now())
+ if u.Used>=freeMonthlyRequests{return errors.New("monthly request quota reached")}
+ if g.state.MonthlyUsage==nil{g.state.MonthlyUsage=map[string]monthlyUsage{}}
+ old,had:=g.state.MonthlyUsage[j.Owner]
+ u.Used++;g.state.MonthlyUsage[j.Owner]=u;g.state.Jobs[j.ID]=j
+ if e:=g.save();e!=nil{delete(g.state.Jobs,j.ID);if had{g.state.MonthlyUsage[j.Owner]=old}else{delete(g.state.MonthlyUsage,j.Owner)};return errors.New("could not persist request")}
+ if g.notify!=nil{g.signal()}
+ return nil
+}
 func (g *Gateway) enqueueDeviceCommand(subject string,c DeviceCommand)(*Job,error){
  if e:=validateDeviceCommand(c);e!=nil{return nil,e}
  d:=g.state.Devices[c.DeviceID]
  if d==nil||subject==""||d.Owner!=subject||!commandAllowed(d,c){return nil,errors.New("device unavailable or action not locally enabled")}
  if len(g.state.Jobs)>=10000{return nil,errors.New("job history full")}
- for _,j:=range g.state.Jobs{if j.DeviceID==d.ID&&j.Operation=="mobile_action"&&(j.Status=="running"||(j.Status=="queued"&&time.Since(j.Created)<2*time.Minute)){return nil,errors.New("mobile device already has an active request")}}
+ for _,j:=range g.state.Jobs{if j.DeviceID==d.ID&&j.Operation=="mobile_action"&&((j.Status=="running"&&time.Since(j.Started)<3*time.Minute)||(j.Status=="queued"&&time.Since(j.Created)<2*time.Minute)){return nil,errors.New("mobile device already has an active request")}}
  b,_:=json.Marshal(c)
  j:=&Job{ID:token()[:24],DeviceID:d.ID,Operation:"mobile_action",Path:string(b),Owner:subject,CloudSubject:subject,Timeout:90,Status:"queued",Created:time.Now().UTC()}
- g.state.Jobs[j.ID]=j
- if e:=g.save();e!=nil{delete(g.state.Jobs,j.ID);return nil,errors.New("could not persist request")}
- if g.notify!=nil{g.signal()}
+ if e:=g.persistScopedCommand(j);e!=nil{return nil,e}
  return j,nil
 }
 func mobileDispatchAllowed(d *Device,j *Job)bool{
@@ -93,6 +103,5 @@ func (g *Gateway) cloudDeviceCommand(c cloudClaims,grant cloudGrant,name string,
  if len(g.state.Jobs)>=10000{return cloudError("job history full")}
  for _,j:=range g.state.Jobs{if j.DeviceID==d.ID&&j.Operation=="pilot"&&(j.Status=="running"||(j.Status=="queued"&&time.Since(j.Created)<2*time.Minute)){return cloudError("Pilot task already active")}}
  j:=&Job{ID:token()[:24],DeviceID:d.ID,Operation:"pilot",PilotSteps:[]PilotStep{p.Step},Owner:c.Subject,CloudSubject:c.Subject,Timeout:90,Status:"queued",Created:time.Now().UTC()}
- g.state.Jobs[j.ID]=j;if g.save()!=nil{delete(g.state.Jobs,j.ID);return cloudError("could not persist request")}
- if g.notify!=nil{g.signal()};return cloudText(cloudJobStatus(j))
+ if e:=g.persistScopedCommand(j);e!=nil{return cloudError(e.Error())};return cloudText(cloudJobStatus(j))
 }
