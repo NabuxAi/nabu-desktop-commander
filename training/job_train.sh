@@ -46,9 +46,8 @@ python finetune_lora.py --data /data/gen/train.jsonl --out /out/adapter --time-b
 
 evaluate tuned-observe guiowl-observe /out/adapter
 
-git init -q /work/llama.cpp
-git -C /work/llama.cpp fetch -q --depth 1 https://github.com/ggml-org/llama.cpp "$NABU_LLAMA_SHA"
-git -C /work/llama.cpp checkout -q FETCH_HEAD
+mkdir -p /work/llama.cpp
+curl -fsSL "https://codeload.github.com/ggml-org/llama.cpp/tar.gz/$NABU_LLAMA_SHA" | tar -xz --strip-components=1 -C /work/llama.cpp
 python -m pip install -q /work/llama.cpp/gguf-py
 python /work/llama.cpp/convert_hf_to_gguf.py /work/merged --outtype q8_0 --outfile /out/nabu-pilot-2b-q8_0.gguf 2>&1 | tail -n 5
 ls -la /out

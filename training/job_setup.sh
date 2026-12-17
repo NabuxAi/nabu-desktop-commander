@@ -8,12 +8,10 @@ apt-get update -qq
 apt-get install -y -qq --no-install-recommends xvfb xdotool imagemagick python3-tk fonts-dejavu-core git ca-certificates curl >/dev/null
 curl -fsSL "https://go.dev/dl/go1.24.7.linux-amd64.tar.gz" | tar -C /usr/local -xz
 export PATH=/usr/local/go/bin:$PATH
-mkdir -p /work
-git init -q /work/repo
-cd /work/repo
-git fetch -q --depth 1 https://github.com/NabuxAi/nabu-desktop-commander "$NABU_SHA"
-git checkout -q FETCH_HEAD
-cd src
+mkdir -p /work/repo
+# A tarball, not git: the repository uses SHA-256 object names.
+curl -fsSL "https://codeload.github.com/NabuxAi/nabu-desktop-commander/tar.gz/$NABU_SHA" | tar -xz --strip-components=1 -C /work/repo
+cd /work/repo/src
 go build -o /work/nc .
 go test -c -o /work/pilot.test .
-echo "setup done at $(git -C /work/repo rev-parse HEAD)"
+echo "setup done at $NABU_SHA"
