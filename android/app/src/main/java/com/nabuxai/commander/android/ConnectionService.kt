@@ -92,13 +92,13 @@ class ConnectionService : Service() {
         lastStatus=message
         main.post{if(current===this&&!stopping)getSystemService(NotificationManager::class.java).notify(NOTIFICATION,notification(message))}
     }
-    private fun post(path:String,data:JSONObject?=null):String {
-        check(!stopping)
+    private fun post(path:String,data:JSONObject?=null,disconnect:Boolean=false):String {
+        check(!stopping||disconnect)
         val c=URL("https://link.nabuxai.com"+path).openConnection() as HttpsURLConnection
         conn=c
         try{
-            check(!stopping)
-            c.instanceFollowRedirects=false;c.requestMethod="POST";c.connectTimeout=8000;c.readTimeout=26000
+            check(!stopping||disconnect)
+            c.instanceFollowRedirects=false;c.requestMethod="POST";c.connectTimeout=if(disconnect)2000 else 8000;c.readTimeout=if(disconnect)2000 else 26000
             c.setRequestProperty("X-Device-ID",deviceId);c.setRequestProperty("Authorization","Bearer "+secret)
             c.setRequestProperty("Content-Type","application/json")
             if(data!=null){c.doOutput=true;c.outputStream.use{it.write(data.toString().toByteArray(Charsets.UTF_8))}}
@@ -144,6 +144,8 @@ class ConnectionService : Service() {
         }catch(_:Exception){if(!stopping)lastStatus="Disconnected · check account or network"}
         finally{
             pending?.deny();pending=null
+            // Best effort; gateway heartbeat expiry is the fallback if offline.
+            try{post("/v1/agent/android-disconnect",disconnect=true)}catch(_:Exception){}
             main.post{
                 if(current===this)current=null
                 starting=false
