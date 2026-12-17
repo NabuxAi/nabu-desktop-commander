@@ -77,8 +77,9 @@ type Result struct {
 	SHA256    string `json:"sha256,omitempty"`
 }
 type State struct {
-	Devices map[string]*Device `json:"devices"`
-	Jobs    map[string]*Job    `json:"jobs"`
+	Devices      map[string]*Device      `json:"devices"`
+	Jobs         map[string]*Job         `json:"jobs"`
+	MonthlyUsage map[string]monthlyUsage `json:"monthly_usage,omitempty"`
 }
 type Gateway struct {
 	links  map[string]linkRequest
@@ -211,6 +212,7 @@ func (g *Gateway) routes() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /{$}", dashboard)
 	m.HandleFunc("GET /connect", dashboard)
+	m.HandleFunc("GET /landing", landing)
 	m.HandleFunc("POST /v1/agent/register", g.startLink)
 	m.HandleFunc("POST /v1/agent/link", g.startLink)
 	m.HandleFunc("POST /v1/agent/link-status", g.linkStatus)
@@ -222,6 +224,10 @@ func (g *Gateway) routes() http.Handler {
 	m.HandleFunc("POST /auth/nabu/logout", sso.logout)
 	m.HandleFunc("POST /auth/nabu/switch", sso.switchAccount)
 	m.HandleFunc("GET /v1/workspace/devices", workspaceOnly(g.devices))
+	m.HandleFunc("GET /v1/workspace/usage", workspaceOnly(g.usageStatus))
+	m.HandleFunc("GET /v1/workspace/billing", workspaceOnly(g.billingStatus))
+	m.HandleFunc("POST /v1/workspace/billing/start", workspaceOnly(g.billingStart))
+	m.HandleFunc("POST /v1/workspace/billing/cancel", workspaceOnly(g.billingCancel))
 	m.HandleFunc("POST /v1/workspace/devices", workspaceOnly(g.enroll))
 	m.HandleFunc("POST /v1/workspace/pair", workspaceOnly(g.claimDevice))
 	m.HandleFunc("GET /v1/workspace/jobs", workspaceOnly(g.jobs))
@@ -367,6 +373,18 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, e.Error())
 		return
 	}
+	// Never hold the gateway state lock during an external billing request.
+	owner := workspaceSubject(r)
+	pro := false
+	if owner != "" {
+		g.mu.Lock()
+		current := g.usageFor(owner, time.Now())
+		g.mu.Unlock()
+		if current.Used >= freeMonthlyRequests {
+			b, e := payRequest(r, owner, "status")
+			pro = e == nil && b.active(time.Now())
+		}
+	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	d := g.state.Devices[in.DeviceID]
@@ -374,7 +392,6 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 		fail(w, 404, "unknown device")
 		return
 	}
-	owner := workspaceSubject(r)
 	if owner != "" && !isDesktopOperation(in.Operation) {
 		fail(w, 403, "this operation requires the private administrator console")
 		return
@@ -389,10 +406,12 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if len(g.state.Jobs) >= 10000 {
-		fail(w, 429, "job history limit reached; archive state offline")
+	u := g.usageFor(owner, time.Now())
+	if owner != "" && u.Used >= freeMonthlyRequests && !pro {
+		fail(w, 429, "Monthly free quota reached. Upgrade to Pro in the workspace.")
 		return
 	}
+
 	pending := 0
 	for _, j := range g.state.Jobs {
 		if j.DeviceID == in.DeviceID && j.Status == "queued" && time.Since(j.Created) < time.Hour {
@@ -403,10 +422,66 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 		fail(w, 429, "device queue full")
 		return
 	}
+	// Keep the global state bounded, without making the accounting counter depend on history.
+	// Only final jobs can be removed; live/queued work is never discarded.
+	removed := map[string]*Job{}
+	if len(g.state.Jobs) >= 10000 {
+		if g.state.MonthlyUsage == nil {
+			g.state.MonthlyUsage = map[string]monthlyUsage{}
+		}
+		for _, j := range g.state.Jobs {
+			if j.Owner != "" {
+				if _, ok := g.state.MonthlyUsage[j.Owner]; !ok {
+					g.state.MonthlyUsage[j.Owner] = g.usageFor(j.Owner, time.Now())
+				}
+			}
+		}
+		candidates := []*Job{}
+		for _, j := range g.state.Jobs {
+			if j.Status == "completed" || j.Status == "failed" || j.Status == "cancelled" {
+				candidates = append(candidates, j)
+			}
+		}
+		slices.SortFunc(candidates, func(a, b *Job) int { return a.Created.Compare(b.Created) })
+		for _, j := range candidates {
+			if len(g.state.Jobs) < 9000 {
+				break
+			}
+			removed[j.ID] = j
+			delete(g.state.Jobs, j.ID)
+		}
+		if len(g.state.Jobs) >= 10000 {
+			for id, j := range removed {
+				g.state.Jobs[id] = j
+			}
+			fail(w, 429, "Job queue capacity reached")
+			return
+		}
+	}
 	j := &Job{ID: token()[:24], DeviceID: in.DeviceID, Argv: in.Argv, Operation: in.Operation, Path: in.Path, Data: in.Data, ExpectedHash: in.ExpectedHash, Cwd: in.Cwd, Timeout: in.Timeout, Status: "queued", Created: time.Now().UTC(), Owner: owner}
 	g.state.Jobs[j.ID] = j
+	var oldUsage monthlyUsage
+	var hadUsage bool
+	if owner != "" {
+		if g.state.MonthlyUsage == nil {
+			g.state.MonthlyUsage = map[string]monthlyUsage{}
+		}
+		oldUsage, hadUsage = g.state.MonthlyUsage[owner]
+		u.Used++
+		g.state.MonthlyUsage[owner] = u
+	}
 	if !g.persist(w) {
 		delete(g.state.Jobs, j.ID)
+		for id, old := range removed {
+			g.state.Jobs[id] = old
+		}
+		if owner != "" {
+			if hadUsage {
+				g.state.MonthlyUsage[owner] = oldUsage
+			} else {
+				delete(g.state.MonthlyUsage, owner)
+			}
+		}
 		return
 	}
 	g.signal()

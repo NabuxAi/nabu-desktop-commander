@@ -206,7 +206,7 @@ func connectDesktopProfile(launchOnly bool,args []string) error {
 	if err = c.call(ctx, "POST", endpoint, map[string]string{"name": host}, &reply); err != nil {
 		return err
 	}
-	address := nabuOrigin + "/"
+	address := nabuOrigin + "/connect"
 	if !reply.Linked {
 		if len(reply.Verify) != 64 {
 			return errors.New("invalid verification response")
