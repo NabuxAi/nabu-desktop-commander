@@ -61,7 +61,7 @@ func (g *Gateway) mcpHTTP(w http.ResponseWriter, r *http.Request) {
 		g.mu.Lock()
 		devices := []map[string]any{}
 		for _, d := range g.state.Devices {
-			devices = append(devices, map[string]any{"id": d.ID, "name": d.Name, "os": d.OS, "arch": d.Arch, "pilot_enabled":d.PilotEnabled, "online": !d.LastSeen.IsZero() && time.Since(d.LastSeen) < 45*time.Second})
+			devices = append(devices, map[string]any{"id": d.ID, "name": d.Name, "os": d.OS, "arch": d.Arch, "pilot_enabled":d.PilotEnabled, "pilot_input_configured":d.PilotInputEnabled, "online": !d.LastSeen.IsZero() && time.Since(d.LastSeen) < 45*time.Second})
 		}
 		g.mu.Unlock()
 		b, _ := json.Marshal(devices)
@@ -78,5 +78,6 @@ func (g *Gateway) mcpHTTP(w http.ResponseWriter, r *http.Request) {
 // Report configuration, not credentials or a client handshake. Authenticated read only.
 func (g *Gateway) mcpStatus(w http.ResponseWriter, r *http.Request) {
 	secret := os.Getenv("NABU_MCP_READ_TOKEN")
-	write(w, 200, map[string]any{"configured": len(secret) >= 32 && !equal(secret, g.admin), "auth": "separate read-only Bearer token", "oauth": false, "protocol": "2025-03-26", "tools": []map[string]string{{"name": "device_status", "description": "Read enrolled device health only"}}})
+	pilot := os.Getenv("NABU_MCP_PILOT_TOKEN")
+	write(w, 200, map[string]any{"pilot_configured": len(pilot)>=32 && !equal(pilot,g.admin) && !equal(pilot,secret), "configured": len(secret) >= 32 && !equal(secret, g.admin), "auth": "separate read-only Bearer token", "oauth": false, "protocol": "2025-03-26", "tools": []map[string]string{{"name": "device_status", "description": "Read enrolled device health only"}}})
 }
