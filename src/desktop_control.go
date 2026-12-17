@@ -76,8 +76,7 @@ func (g *Gateway) cloudComputerCommand(c cloudClaims,grant cloudGrant,args json.
  if len(g.state.Jobs)>=10000{return cloudError("job history full")}
  for _,j:=range g.state.Jobs{if j.DeviceID==d.ID&&j.Operation=="desktop_control"&&((j.Status=="running"&&time.Since(j.Started)<3*time.Minute)||(j.Status=="queued"&&time.Since(j.Created)<2*time.Minute)){return cloudError("device has an active control request")}}
  b,_:=json.Marshal(p);j:=&Job{ID:token()[:24],DeviceID:d.ID,Owner:c.Subject,CloudSubject:c.Subject,Operation:"desktop_control",Path:string(b),Timeout:90,Status:"queued",Created:time.Now().UTC()}
- g.state.Jobs[j.ID]=j;if g.save()!=nil{delete(g.state.Jobs,j.ID);return cloudError("could not persist request")}
- if g.notify!=nil{g.signal()};return cloudText(cloudJobStatus(j))
+ if e:=g.persistScopedCommand(j);e!=nil{return cloudError(e.Error())};return cloudText(cloudJobStatus(j))
 }
 func controlApprove(ctx context.Context,p ComputerCommand)error{
  raw,_:=json.Marshal(p)
