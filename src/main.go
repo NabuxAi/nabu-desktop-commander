@@ -196,6 +196,7 @@ func (g *Gateway) routes() http.Handler {
 	m.HandleFunc("POST /auth/nabu/logout", sso.logout)
 	m.HandleFunc("GET /v1/jobs", g.adminOnly(g.jobs))
 	m.HandleFunc("POST /v1/jobs/{id}/cancel", g.adminOnly(g.cancelJob))
+	m.HandleFunc("GET /v1/mcp/status", g.adminOnly(g.mcpStatus))
 	m.HandleFunc("POST /mcp", g.mcpHTTP)
 	m.HandleFunc("GET /mcp", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(405) })
 	m.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) { write(w, 200, map[string]string{"status": "ok"}) })
