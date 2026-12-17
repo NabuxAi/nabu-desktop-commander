@@ -10,6 +10,7 @@
  <queries><package android:name="net.dinglisch.android.taskerm"/></queries>
  <application android:label="Nabu Commander" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
   <provider android:name=".UpdateProvider" android:authorities="${applicationId}.updates" android:exported="false" android:grantUriPermissions="true"/>
+  <service android:name=".LivePreviewService" android:exported="false" android:foregroundServiceType="mediaProjection"/>
   <service android:name=".ScreenSnapshotService" android:exported="false" android:foregroundServiceType="mediaProjection"/>
   <service android:name=".ConnectionService" android:exported="false" android:foregroundServiceType="dataSync"/>
   <activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
