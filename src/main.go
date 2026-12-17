@@ -42,6 +42,7 @@ type Device struct {
 	FileEnabled bool      `json:"file_enabled"`
 }
 type Job struct {
+	CloudSubject string `json:"cloud_subject,omitempty"`
 	ID           string    `json:"id"`
 	DeviceID     string    `json:"device_id"`
 	Argv         []string  `json:"argv,omitempty"`
@@ -196,6 +197,8 @@ func (g *Gateway) routes() http.Handler {
 	m.HandleFunc("POST /auth/nabu/logout", sso.logout)
 	m.HandleFunc("GET /v1/jobs", g.adminOnly(g.jobs))
 	m.HandleFunc("POST /v1/jobs/{id}/cancel", g.adminOnly(g.cancelJob))
+	m.HandleFunc("GET /.well-known/oauth-protected-resource", cloudProtectedResource)
+	m.HandleFunc("GET /.well-known/oauth-protected-resource/mcp", cloudProtectedResource)
 	m.HandleFunc("POST /mcp", g.mcpHTTP)
 	m.HandleFunc("GET /mcp", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(405) })
 	m.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) { write(w, 200, map[string]string{"status": "ok"}) })
