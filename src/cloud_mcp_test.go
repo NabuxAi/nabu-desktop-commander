@@ -10,11 +10,11 @@ import (
 
 func TestCloudClaims(t *testing.T) {
  now:=time.Now()
- c:=cloudClaims{Active:true,Subject:"u",Audience:cloudClient,ClientID:cloudClient,Scope:"openid profile",Exp:now.Add(time.Hour).Unix(),TokenUse:"access"}
+ c:=cloudClaims{Active:true,Subject:"u",Audience:cloudResource,ClientID:cloudClient,Scope:"openid profile",Exp:now.Add(time.Hour).Unix(),TokenUse:"access"}
  if !c.valid(now) {t.Fatal("valid claims rejected")}
  c.TokenUse="id";if c.valid(now){t.Fatal("ID token accepted")}
  c.TokenUse="access";c.Audience="other";if c.valid(now){t.Fatal("wrong audience accepted")}
- c.Audience=cloudClient;c.Exp=now.Unix();if c.valid(now){t.Fatal("expired token accepted")}
+ c.Audience=cloudResource;c.Exp=now.Unix();if c.valid(now){t.Fatal("expired token accepted")}
 }
 func TestCloudDiscovery(t *testing.T) {
  g:=&Gateway{}
