@@ -78,6 +78,7 @@ class MainActivity : Activity() {
             }
         }
         button("Check for approved requests") { checkRequest() }
+        button("Enable touch control in Android settings") { startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         button("Enable notifications") { if(Build.VERSION.SDK_INT>=33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),7) }
         button("Disconnect locally") { prefs.edit().putBoolean("disabled",true).apply(); status.text="Disconnected" }
         button("Reconnect") { prefs.edit().putBoolean("disabled",false).apply(); checkRequest() }
@@ -89,6 +90,7 @@ class MainActivity : Activity() {
         val result=mutableListOf("status","open_url","volume","apps")
         if(list(prefs.getString("apps","")!!).isNotEmpty())result.add("open_app")
         if(list(prefs.getString("tasks","")!!).isNotEmpty() && checkSelfPermission("net.dinglisch.android.tasker.PERMISSION_RUN_TASKS")==PackageManager.PERMISSION_GRANTED)result.add("tasker_run")
+        if(CommanderAccessibility.active!=null&&list(prefs.getString("apps","")!!).isNotEmpty())result.addAll(listOf("tap","swipe","type"))
         if(Build.VERSION.SDK_INT<33||checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED)result.add("notification")
         return result
     }
@@ -120,7 +122,23 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this).setTitle("Approve Nabu request?").setMessage("$action\n$target").setNegativeButton("Deny"){_,_->report(job,false,"Denied locally")}
             .setPositiveButton("Approve"){_,_->
                 if(!visible||prefs.getBoolean("disabled",false)||SystemClock.elapsedRealtime()>deadline){report(job,false,"Approval expired");return@setPositiveButton}
-                try { report(job,true,execute(action,target)) }catch(e:Exception){report(job,false,e.message?:"Action failed")}
+                try {
+                    if(action in listOf("tap","swipe","type")) {
+                        val app=target.substringBefore("|")
+                        val data=target.substringAfter("|","")
+                        require(app in list(prefs.getString("apps","")!!)&&data.isNotBlank())
+                        val i=packageManager.getLaunchIntentForPackage(app)?:error("Target app unavailable")
+                        startActivity(i)
+                        Handler(Looper.getMainLooper()).postDelayed({
+                            if(prefs.getBoolean("disabled",false)||SystemClock.elapsedRealtime()>deadline)report(job,false,"Approval expired")
+                            else {
+                                val service=CommanderAccessibility.active
+                                if(service==null)report(job,false,"Accessibility disabled")
+                                else service.performApproved(action,app,data){ok,detail->report(job,ok,detail)}
+                            }
+                        },1800)
+                    } else report(job,true,execute(action,target))
+                }catch(e:Exception){report(job,false,e.message?:"Action failed")}
             }.setOnCancelListener{report(job,false,"Denied locally")}.show()
     }
     private fun execute(action:String,target:String):String {
