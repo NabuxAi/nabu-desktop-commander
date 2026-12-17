@@ -25,3 +25,13 @@ func TestAndroidTaskerScopeAndAllowlist(t *testing.T){
  if len(g.state.Jobs)!=1{t.Fatal("unexpected job count")}
  for _,j:=range g.state.Jobs{if j.Owner!="owner"||j.Operation!="android_tasker"||j.Path!="open_browser"{t.Fatal("incorrect queued job")}}
 }
+
+func TestAndroidNativeActionAllowlist(t *testing.T){
+ if !validAndroidAction("battery_status") || !validAndroidAction("media_mute") || validAndroidAction("shell") || validAndroidAction("read_sms"){t.Fatal("invalid native action allowlist")}
+ d:=&Device{ID:"phone",Owner:"owner",OS:"android",LastSeen:time.Now(),DesktopActions:[]string{"android_action"},DesktopApps:[]string{"battery_status"}}
+ g:=&Gateway{state:State{Devices:map[string]*Device{d.ID:d},Jobs:map[string]*Job{}},path:filepath.Join(t.TempDir(),"state.json"),notify:make(chan struct{})}
+ c:=cloudClaims{Subject:"owner",Scope:"openid commander:control"};grant:=cloudGrant{Devices:[]string{"phone"},AllowAndroid:true}
+ for _,arg:=range []string{`{"device_id":"phone","action":"media_mute"}`,`{"device_id":"phone","action":"shell"}`}{if g.cloudCall(c,grant,"android_action",json.RawMessage(arg))["isError"]!=true{t.Fatal("unapproved action accepted")}}
+ if g.cloudCall(c,grant,"android_action",json.RawMessage(`{"device_id":"phone","action":"battery_status"}`))["isError"]==true{t.Fatal("approved action rejected")}
+ for _,j:=range g.state.Jobs{if j.Operation!="android_action"||j.Path!="battery_status"{t.Fatal("incorrect job")}}
+}
