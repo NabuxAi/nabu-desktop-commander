@@ -52,6 +52,7 @@ jobs:
           - runner: macos-14
             arch: arm64
     runs-on: ${{ matrix.runner }}
+    environment: release
     env:
       OTA_PUBLIC_KEY: ${{ vars.OTA_PUBLIC_KEY }}
     steps:
@@ -60,18 +61,47 @@ jobs:
         with:
           go-version: '1.23.x'
           cache: false
-      - name: Build native macOS package
+      - name: Sign, notarize and verify native macOS package
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          SIGN_IDENTITY: ${{ vars.MACOS_SIGN_IDENTITY }}
+          NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
+          NOTARY_TEAM_ID: ${{ secrets.NOTARY_TEAM_ID }}
+          NOTARY_APP_PASSWORD: ${{ secrets.NOTARY_APP_PASSWORD }}
         run: |
           set -euo pipefail
-          test -n "$OTA_PUBLIC_KEY"
+          : "${OTA_PUBLIC_KEY:?missing OTA key}" "${MACOS_CERT_P12:?missing certificate}" "${MACOS_CERT_PASSWORD:?missing certificate password}" "${SIGN_IDENTITY:?missing Developer ID}" "${NOTARY_APPLE_ID:?missing notary Apple ID}" "${NOTARY_TEAM_ID:?missing team ID}" "${NOTARY_APP_PASSWORD:?missing app password}"
           actual="$(uname -m)"
           expected="${{ matrix.arch }}"
           if [ "$expected" = amd64 ]; then expected=x86_64; fi
           test "$actual" = "$expected"
           export NABU_RELEASE_VERSION="${GITHUB_REF_NAME#v}"
+          keychain="$RUNNER_TEMP/nabu-signing.keychain-db"
+          cert="$RUNNER_TEMP/nabu-signing.p12"
+          keychain_password="$(openssl rand -hex 32)"
+          trap 'security delete-keychain "$keychain" >/dev/null 2>&1 || true; rm -f "$cert"' EXIT
+          printf '%s' "$MACOS_CERT_P12" | base64 -D > "$cert"
+          chmod 600 "$cert"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$cert" -k "$keychain" -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
+          security find-identity -v -p codesigning "$keychain" | grep -F -- "$SIGN_IDENTITY" >/dev/null
           bash macos/build.sh "$RUNNER_TEMP/nabu-app"
+          app="$RUNNER_TEMP/nabu-app/Nabu Desktop Commander.app"
+          submission="$RUNNER_TEMP/nabu-submission.zip"
+          ditto -c -k --keepParent "$app" "$submission"
+          xcrun notarytool submit "$submission" --apple-id "$NOTARY_APPLE_ID" --team-id "$NOTARY_TEAM_ID" --password "$NOTARY_APP_PASSWORD" --wait --output-format json > "$RUNNER_TEMP/notary-result.json"
+          test "$(/usr/bin/plutil -extract status raw -o - "$RUNNER_TEMP/notary-result.json")" = Accepted
+          xcrun stapler staple "$app"
+          xcrun stapler validate "$app"
+          codesign --verify --deep --strict "$app"
+          spctl --assess --type execute "$app"
           mkdir -p release
-          ditto -c -k --keepParent "$RUNNER_TEMP/nabu-app/Nabu Desktop Commander.app" "release/nabu-commander-darwin-${{ matrix.arch }}.zip"
+          ditto -c -k --keepParent "$app" "release/nabu-commander-darwin-${{ matrix.arch }}.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: mac-app-${{ matrix.arch }}
@@ -92,6 +122,8 @@ jobs:
         with:
           path: release
           merge-multiple: true
+      - name: Verify OTA signer
+        run: go test -v scripts/sign-ota.go scripts/sign-ota_test.go
       - name: Sign update metadata
         env:
           OTA_SIGNING_SEED: ${{ secrets.OTA_SIGNING_SEED }}
