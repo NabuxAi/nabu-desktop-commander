@@ -35,7 +35,7 @@ func hasCloudScope(scopes, want string) bool {
  return false
 }
 func (c cloudClaims) valid(now time.Time) bool {
- return c.Active && c.Subject != "" && c.ClientID == cloudClient && c.Audience == cloudClient &&
+ return c.Active && c.Subject != "" && c.ClientID == cloudClient && c.Audience == cloudResource &&
  c.TokenUse == "access" && c.Exp > now.Unix() && hasCloudScope(c.Scope, "openid")
 }
 func (g cloudGrant) permits(id string) bool {
@@ -75,7 +75,9 @@ func cloudAuthenticate(r *http.Request) (cloudClaims, cloudGrant, error) {
 }
 func cloudTool(name,description string, props map[string]any, required []string, read bool) map[string]any {
  if required==nil {required=[]string{}}
- return map[string]any{"name":name,"description":description,"inputSchema":map[string]any{"type":"object","properties":props,"required":required,"additionalProperties":false},"annotations":map[string]any{"readOnlyHint":read,"destructiveHint":!read,"openWorldHint":false}}
+ scopes:=[]string{"openid"}; if !read {scopes=append(scopes,"commander:control")}
+ schemes:=[]map[string]any{{"type":"oauth2","scopes":scopes}}
+ return map[string]any{"name":name,"description":description,"inputSchema":map[string]any{"type":"object","properties":props,"required":required,"additionalProperties":false},"securitySchemes":schemes,"_meta":map[string]any{"securitySchemes":schemes},"annotations":map[string]any{"readOnlyHint":read,"destructiveHint":!read,"openWorldHint":false}}
 }
 func cloudTools(control bool) []map[string]any {
  tools:=[]map[string]any{
