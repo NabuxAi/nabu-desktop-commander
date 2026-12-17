@@ -253,36 +253,118 @@ struct CommanderProfile: Codable, Identifiable {
 struct MainView: View {
     @ObservedObject var model: SetupModel
     @Environment(\.scenePhase) private var phase
-    private let mint = Color(red:0.45,green:0.88,blue:0.70)
+    private let mint = Color(red:0.25,green:0.93,blue:0.75)
+    private let violet = Color(red:0.67,green:0.46,blue:1)
+    private let cyan = Color(red:0,green:0.85,blue:1)
+    private let deep = Color(red:0.075,green:0.047,blue:0.16)
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var glow = false
+    private var pages: [(String,String,String)] {
+        [("Overview","square.grid.2x2","Overview"),("Setup","checkmark.shield","Permissions"),("Connection","desktopcomputer","Devices & accounts"),("Settings","gearshape","Settings")]
+    }
     var body: some View {
         HStack(spacing:0) {
-            VStack(alignment:.leading,spacing:16) {
-                HStack { Image(systemName:"terminal.fill").foregroundStyle(mint); Text("NABU").font(.system(size:23,weight:.bold,design:.monospaced)) }
-                Text("DESKTOP COMMANDER").font(.caption2).tracking(1.1).foregroundStyle(.secondary)
-                Divider()
-                ForEach(["Setup","Connection","Settings"],id:\.self) { p in
-                    Button { model.page=p } label: {
-                        Label(p,systemImage:p=="Setup" ? "checkmark.shield" : p=="Connection" ? "network" : "gearshape")
-                            .frame(maxWidth:.infinity,alignment:.leading).padding(10)
-                            .background(model.page==p ? mint.opacity(0.15) : .clear,in:RoundedRectangle(cornerRadius:8))
+            VStack(alignment:.leading,spacing:14) {
+                HStack(spacing:12) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius:14).fill(LinearGradient(colors:[cyan,violet,.purple],startPoint:.topLeading,endPoint:.bottomTrailing))
+                        Text("N").font(.system(size:28,weight:.black,design:.rounded)).foregroundStyle(.white)
+                    }.frame(width:46,height:46).shadow(color:violet.opacity(0.5),radius:12)
+                    VStack(alignment:.leading,spacing:2) {
+                        Text("Nabu").font(.title2.bold())
+                        Text("Desktop Commander").font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+                Divider().overlay(violet.opacity(0.15))
+                ForEach(pages,id:\.0) { p in
+                    Button {
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration:0.22)) { model.page=p.0 }
+                    } label: {
+                        Label(p.2,systemImage:p.1)
+                            .font(.system(size:13,weight:.medium))
+                            .frame(maxWidth:.infinity,alignment:.leading).padding(12)
+                            .background {
+                                if model.page == p.0 {
+                                    RoundedRectangle(cornerRadius:12).fill(LinearGradient(colors:[violet.opacity(0.68),.purple.opacity(0.35)],startPoint:.leading,endPoint:.trailing))
+                                        .overlay(RoundedRectangle(cornerRadius:12).strokeBorder(violet.opacity(0.8),lineWidth:1))
+                                }
+                            }
                     }.buttonStyle(.plain)
                 }
+                Button { model.openDashboard() } label: {
+                    Label("AI command center",systemImage:"sparkles").frame(maxWidth:.infinity,alignment:.leading).padding(12)
+                }.buttonStyle(.plain).disabled(model.profileBusy)
                 Spacer()
-                Label("Native preview",systemImage:"circle.fill").font(.caption).foregroundStyle(mint)
-            }.padding(20).frame(width:215).background(Color(nsColor:.controlBackgroundColor))
+                Divider()
+                Label(model.deviceStatus,systemImage:"circle.fill").font(.caption).foregroundStyle(model.deviceOnline ? mint : .secondary)
+                Text(model.profiles.first(where:{$0.id == model.activeProfile})?.name ?? "Local profile").font(.caption).foregroundStyle(.secondary)
+            }.padding(20).frame(width:225).background(.ultraThinMaterial)
             ScrollView {
                 VStack(alignment:.leading,spacing:18) {
-                    if model.page=="Setup" { setup }
+                    if model.page=="Overview" { overview }
+                    else if model.page=="Setup" { setup }
                     else if model.page=="Connection" { connection }
                     else { settings }
                     if !model.message.isEmpty { Text(model.message).font(.caption).foregroundStyle(.secondary) }
-                }.padding(30).frame(maxWidth:780,alignment:.leading).frame(maxWidth:.infinity,alignment:.center)
+                }.padding(28).frame(maxWidth:900,alignment:.leading).frame(maxWidth:.infinity,alignment:.center)
             }
-        }.frame(minWidth:800,minHeight:600)
+        }
+        .background {
+            ZStack {
+                deep
+                RadialGradient(colors:[violet.opacity(0.46),.clear],center:.topLeading,startRadius:0,endRadius:520)
+                RadialGradient(colors:[cyan.opacity(0.16),.clear],center:.bottomTrailing,startRadius:0,endRadius:420)
+            }.ignoresSafeArea()
+        }
+        .frame(minWidth:820,minHeight:600)
         .preferredColorScheme(.dark)
-        .onAppear { model.refresh() }
+        .tint(violet)
+        .onAppear {
+            model.refresh()
+            if model.page == "Setup" { model.page = "Overview" }
+            if !reduceMotion { withAnimation(.easeInOut(duration:2.4).repeatForever(autoreverses:true)) { glow=true } }
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in model.stopConnector() }
         .onChange(of:phase) { p in if p == .active { model.refresh() } }
+    }
+    private var overview: some View {
+        VStack(alignment:.leading,spacing:18) {
+            Text("Your computers, in your command.").font(.system(size:32,weight:.bold,design:.rounded))
+            Text("Connect, manage and control your authorized devices.").foregroundStyle(.secondary)
+            ZStack {
+                RoundedRectangle(cornerRadius:24).fill(LinearGradient(colors:[violet.opacity(0.30),deep.opacity(0.55),cyan.opacity(0.12)],startPoint:.topLeading,endPoint:.bottomTrailing))
+                Ellipse().stroke(LinearGradient(colors:[cyan,violet],startPoint:.leading,endPoint:.trailing),lineWidth:2)
+                    .frame(width:250,height:85).rotationEffect(.degrees(-12)).opacity(glow ? 0.45 : 0.95)
+                RoundedRectangle(cornerRadius:21).strokeBorder(violet.opacity(0.4),lineWidth:1).frame(width:130,height:112)
+                Image(systemName:"laptopcomputer").font(.system(size:90,weight:.ultraLight)).foregroundStyle(LinearGradient(colors:[.white,cyan,violet],startPoint:.topLeading,endPoint:.bottomTrailing)).shadow(color:violet.opacity(glow ? 0.8 : 0.3),radius:18)
+                VStack { Spacer(); Text(model.deviceStatus).font(.headline).foregroundStyle(model.deviceOnline ? mint : .secondary).padding(.bottom,16) }
+            }.frame(height:200).overlay(RoundedRectangle(cornerRadius:24).strokeBorder(violet.opacity(0.35),lineWidth:1))
+            HStack(spacing:12) {
+                overviewCard("Connection",model.deviceStatus,"desktopcomputer",model.deviceOnline ? mint : violet)
+                overviewCard("Cloud",model.gatewayStatus,"cloud",cyan)
+                overviewCard("Permissions","\(model.permissions.values.filter{$0}.count) granted","checkmark.shield",mint)
+            }
+            HStack {
+                Button("Check connection") { Task { await model.checkGateway() } }
+                Spacer()
+                Button { model.openDashboard() } label: { Label("Open AI command center",systemImage:"sparkles") }.buttonStyle(.borderedProminent).disabled(model.profileBusy)
+            }
+            Text("Device connection is verified independently of gateway health.").font(.caption).foregroundStyle(.secondary)
+        }.task {
+            while !Task.isCancelled {
+                await model.checkGateway()
+                try? await Task.sleep(nanoseconds:10_000_000_000)
+            }
+        }
+    }
+    private func overviewCard(_ title:String,_ value:String,_ icon:String,_ color:Color) -> some View {
+        VStack(alignment:.leading,spacing:10) {
+            Image(systemName:icon).font(.title2).foregroundStyle(color)
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            Text(value).font(.headline).lineLimit(2)
+        }.padding(16).frame(maxWidth:.infinity,minHeight:115,alignment:.topLeading)
+        .background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:18))
+        .overlay(RoundedRectangle(cornerRadius:18).strokeBorder(violet.opacity(0.24),lineWidth:1))
     }
     private var setup: some View {
         VStack(alignment:.leading,spacing:16) {
@@ -302,14 +384,14 @@ struct MainView: View {
                     Spacer()
                     if model.permissions[a] != true { Button("Grant permission") { model.request(a) } }
                     Button("Settings") { model.settings(a) }.buttonStyle(.borderless)
-                }.padding(14).background(.quaternary,in:RoundedRectangle(cornerRadius:12))
+                }.padding(14).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:16)).overlay(RoundedRectangle(cornerRadius:16).strokeBorder(violet.opacity(0.24),lineWidth:1))
             }
             HStack {
                 Image(systemName:"folder").foregroundStyle(mint)
                 VStack(alignment:.leading) { Text("Project workspace").font(.headline); Text(model.workspace?.path ?? "No folder chosen").font(.caption).foregroundStyle(.secondary) }
                 Spacer()
                 Button("Choose folder") { model.chooseWorkspace() }
-            }.padding(14).background(.quaternary,in:RoundedRectangle(cornerRadius:12))
+            }.padding(14).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:16)).overlay(RoundedRectangle(cornerRadius:16).strokeBorder(violet.opacity(0.24),lineWidth:1))
             HStack {
                 Button("Check again") { model.refresh() }
                 Spacer()
