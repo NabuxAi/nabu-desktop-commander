@@ -23,7 +23,11 @@ html[data-interface=cloud] #auth{max-width:740px;margin:clamp(16px,5vw,64px) aut
 <p class="muted">See which devices are connected, send commands, and track their results.</p>
 <div class="row private-only"><input type="password" id="token" placeholder="Administrator token" autocomplete="off"><button class="primary" id="login">Connect workspace</button></div>
 <div class="cloud-only"><a id="ssoBox" class="sign-in-link hidden" href="/auth/nabu/login">Sign in with NabuAuth</a><p id="authStatus" class="muted auth-status" role="status">Checking sign-in…</p></div>
-</section><div id="app" class="stack hidden"><div id="overview"><div class="eyebrow">Operations workspace</div><h1>Device overview</h1><span class="muted">Manage authorized devices, workspaces and command history.</span></div><section class="metrics"><div class="panel"><small>Devices</small><div class="metric" id="total">—</div></div><div class="panel"><small>Online</small><div class="metric status" id="online">—</div></div><div class="panel"><small>Requests</small><div class="metric" id="count">—</div></div><div class="panel"><small>Latest request</small><div id="lastRequest">—</div><small id="lastRequestTime"></small></div></section><div class="layout"><section class="panel" id="device-panel"><div class="row"><h2 style="flex:1;margin:0">Connected devices</h2><button id="refresh">Refresh</button></div><div id="devices" class="muted">No devices yet</div><details class="cloud-only"><summary>Link an existing device</summary><form id="claimForm" class="row"><label class="sr-only" for="claimCode">Pairing code</label><input id="claimCode" placeholder="32-character pairing code" maxlength="32" autocomplete="off" required><button id="claimSubmit" type="submit">Link device</button></form></details><details><summary>Enroll a new device</summary><div class="row"><label class="sr-only" for="name">Device name</label><input id="name" placeholder="e.g. Mac Studio" maxlength="100"><button id="enroll">Create credentials</button></div><pre id="pair" class="hidden"></pre><button id="savePair" class="hidden">Save agent.json</button><button id="clearPair" class="hidden">Clear credentials</button></details></section><section class="panel stack" id="command-panel"><h2>Command center</h2><div><label for="target">Device</label><select id="target"></select></div>
+</section><div id="app" class="stack hidden"><section class="panel stack hidden" id="verification" role="region" aria-label="Verify computer">
+<h2 id="verifyName">Link this computer</h2>
+<p id="verifyInfo" role="status">Checking device…</p>
+<div class="row"><button class="primary" disabled id="verifyButton">Verify</button><button id="dismissVerify">Cancel</button></div>
+</section><div id="overview"><div class="eyebrow">Operations workspace</div><h1>Device overview</h1><span class="muted">Manage authorized devices, workspaces and command history.</span></div><section class="metrics"><div class="panel"><small>Devices</small><div class="metric" id="total">—</div></div><div class="panel"><small>Online</small><div class="metric status" id="online">—</div></div><div class="panel"><small>Requests</small><div class="metric" id="count">—</div></div><div class="panel"><small>Latest request</small><div id="lastRequest">—</div><small id="lastRequestTime"></small></div></section><div class="layout"><section class="panel" id="device-panel"><div class="row"><h2 style="flex:1;margin:0">Connected devices</h2><button id="refresh">Refresh</button></div><div id="devices" class="muted">No devices yet</div><a class="cloud-only" href="https://github.com/NabuxAi/nabu-desktop-commander/releases/tag/v0.5.1">Download Commander to link a computer</a><details class="private-only"><summary>Enroll a new device</summary><div class="row"><label class="sr-only" for="name">Device name</label><input id="name" placeholder="e.g. Mac Studio" maxlength="100"><button id="enroll">Create credentials</button></div><pre id="pair" class="hidden"></pre><button id="savePair" class="hidden">Save agent.json</button><button id="clearPair" class="hidden">Clear credentials</button></details></section><section class="panel stack" id="command-panel"><h2>Command center</h2><div><label for="target">Device</label><select id="target"></select></div>
 <form id="desktopForm" class="desktop-form stack">
   <div><h3>Desktop commands</h3><p class="muted" id="desktopHelp"></p></div>
   <div class="desktop-input"><label class="sr-only" for="desktopCommand">Desktop instruction</label><input id="desktopCommand" dir="auto" maxlength="2048" placeholder="دیجی‌کالا را جستجو کن" autocomplete="off" required aria-describedby="desktopHelp desktopStatus"><button type="submit" class="primary" id="desktopSend">Send</button></div>
@@ -125,6 +129,7 @@ function btn(label,fn){const b=el('button',label);b.onclick=()=>safe(fn);return 
   for(const id of ['pair','clearPair','savePair'])$(id).classList.add('hidden');
 }
 function resetSession(){
+  clearVerification();
   epoch++;
   ssoSession=false;
   secret='';
@@ -132,7 +137,7 @@ function resetSession(){
   desktopJobID=null;
   desktopDevices=[];
   clearPair();
-  $('claimCode').value='';
+
   $('desktopCommand').value='';
   $('desktopStatus').textContent='';
   $('output').textContent='—';
@@ -174,20 +179,41 @@ $('savePair').onclick=()=>{
   const link=el('a');link.href=href;link.download='agent.json';link.click();
   setTimeout(()=>URL.revokeObjectURL(href),1000);
 };
-$('claimForm').addEventListener('submit',event=>{
-  event.preventDefault();
-  safe(async()=>{
-    $('claimSubmit').disabled=true;
-    try{
-      const {device_id}=await api('/v1/pair','POST',{code:$('claimCode').value});
-      $('claimCode').value='';
-      await refresh();
-      if(desktopDevices.some(({device})=>device.id===device_id))$('target').value=device_id;
-      updateDesktopForm();
-      notice('Device linked');
-    }finally{$('claimSubmit').disabled=false;}
-  });
-});
+const verificationKey='commander-pair';
+if(cloud && /^#verify=[a-f0-9]{64}$/.test(location.hash)){
+  sessionStorage.setItem(verificationKey,location.hash.slice(8));
+  history.replaceState(null,'','/');
+}
+function clearVerification(){
+  sessionStorage.removeItem(verificationKey);
+  $('verification').classList.add('hidden');
+  $('verifyButton').disabled=true;
+}
+$('dismissVerify').onclick=clearVerification;
+async function previewComputer(verify){
+  $('verification').classList.remove('hidden');
+  try{
+    const device=await api('/v1/preview','POST',{verify});
+    $('verifyName').textContent='Link '+device.name+'?';
+    $('verifyInfo').textContent='Verify only if you just opened Commander on this computer. Your account will be able to send desktop commands.';
+    $('verifyButton').disabled=false;
+  }catch(error){$('verifyInfo').textContent=error.message;}
+}
+$('verifyButton').onclick=async()=>{
+  $('verifyButton').disabled=true;
+  try{
+    const verify=sessionStorage.getItem(verificationKey);
+    const result=await api('/v1/verify','POST',{verify});
+    clearVerification();
+    await refresh();
+    $('target').value=result.device_id;
+    updateDesktopForm();
+    notice('Computer linked');
+  }catch(error){
+    $('verifyInfo').textContent=error.message;
+    $('verifyButton').disabled=false;
+  }
+};
 $('op').onchange=()=>{const exec=$('op').value==='exec';$('argsRow').classList.toggle('hidden',!exec);$('editRow').classList.toggle('hidden',$('op').value!=='edit');$('pathLabel').textContent=exec?'Working directory (optional)':'Path relative to configured file root'};$('submit').onclick=()=>safe(async()=>{const op=$('op').value;if(!$('target').value)throw Error('Enroll a device first');const body={device_id:$('target').value,operation:op,timeout_seconds:Number($('timeout').value)};if(op==='exec'){body.argv=JSON.parse($('argv').value);body.cwd=$('path').value;if(!Array.isArray(body.argv)||!body.argv.every(x=>typeof x==='string'))throw Error('Arguments must be a JSON string array')}else body.path=$('path').value;if(op==='edit'){const f=$('editFile').files[0];if(!f||f.size>524288)throw Error('Choose a file up to 512 KiB');body.data_base64=btoa(Array.from(new Uint8Array(await f.arrayBuffer()),x=>String.fromCharCode(x)).join(''));body.expected_sha256=$('expected').value.trim()}const j=await api('/v1/jobs','POST',body);selected=j.id;await refresh();notice('Operation queued')});$('cancel').onclick=()=>safe(async()=>{await api('/v1/jobs/'+selected+'/cancel','POST');await refresh()});async function restoreSSO(){
   if(!cloud)return;
   try{
@@ -196,8 +222,13 @@ $('op').onchange=()=>{const exec=$('op').value==='exec';$('argsRow').classList.t
     const identity=await response.json();
     $('ssoBox').classList.toggle('hidden',!identity.enabled);
     $('authStatus').textContent=identity.enabled?'':'NabuAuth sign-in is unavailable.';
-    if(!identity.authenticated)return;
+    const verify=sessionStorage.getItem(verificationKey);
+    if(!identity.authenticated){
+      if(verify && identity.enabled && !location.search)location.replace('/auth/nabu/login');
+      return;
+    }
     ssoSession=true;
+    if(verify)await previewComputer(verify);
     $('auth').classList.add('hidden');
     $('app').classList.remove('hidden');
     $('logout').classList.remove('hidden');

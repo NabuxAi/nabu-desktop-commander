@@ -79,12 +79,12 @@ enum Access: String, CaseIterable, Identifiable {
     func checkGateway() async {
         gatewayStatus = "Checking…"
         do {
-            var req = URLRequest(url: URL(string:"http://127.0.0.1:8791/health")!)
+            var req = URLRequest(url: URL(string:"https://link.nabuxai.com/health")!)
             req.timeoutInterval = 5
             let (data, response) = try await URLSession.shared.data(for:req)
             let json = try JSONSerialization.jsonObject(with:data) as? [String:String]
-            gatewayStatus = (response as? HTTPURLResponse)?.statusCode == 200 && json?["status"] == "ok" ? "Local gateway online" : "Unexpected response"
-        } catch { gatewayStatus = "Local gateway unavailable" }
+            gatewayStatus = (response as? HTTPURLResponse)?.statusCode == 200 && json?["status"] == "ok" ? "Cloud gateway online" : "Unexpected response"
+        } catch { gatewayStatus = "Cloud gateway unavailable" }
     }
     func setLogin(_ enabled: Bool) {
         do {
@@ -93,7 +93,24 @@ enum Access: String, CaseIterable, Identifiable {
         } catch { message = error.localizedDescription }
         refresh()
     }
-    func openDashboard() { NSWorkspace.shared.open(URL(string:"http://127.0.0.1:8791")!) }
+    private var connector: Process?
+    func openDashboard() {
+        if connector?.isRunning == true {
+            NSWorkspace.shared.open(URL(string:"https://link.nabuxai.com/")!)
+            return
+        }
+        let process = Process()
+        process.executableURL = Bundle.main.url(forAuxiliaryExecutable: "nabu-commander")
+        let service = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/LaunchAgents/com.nabuxai.nabucommander.central-agent.plist")
+        process.arguments = [FileManager.default.fileExists(atPath: service.path) ? "verify" : "connect"]
+        do {
+            try process.run()
+            connector = process
+        } catch { message = error.localizedDescription }
+    }
+    func stopConnector() {
+        if connector?.isRunning == true { connector?.terminate() }
+    }
 }
 
 struct MainView: View {
@@ -126,7 +143,8 @@ struct MainView: View {
             }
         }.frame(minWidth:800,minHeight:600)
         .preferredColorScheme(.dark)
-        .onAppear { model.refresh() }
+        .onAppear { model.refresh(); model.openDashboard() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in model.stopConnector() }
         .onChange(of:phase) { p in if p == .active { model.refresh() } }
     }
     private var setup: some View {
@@ -167,14 +185,14 @@ struct MainView: View {
         VStack(alignment:.leading,spacing:16) {
             Text("Connection").font(.largeTitle.bold())
             Label(model.gatewayStatus,systemImage:"network").font(.headline)
-            Text("Local gateway • 127.0.0.1:8791").foregroundStyle(.secondary)
+            Text("Cloud gateway • link.nabuxai.com").foregroundStyle(.secondary)
             HStack {
                 Button("Check connection") { Task { await model.checkGateway() } }
                 Button("Open command center") { model.openDashboard() }.buttonStyle(.borderedProminent)
             }
             Divider()
             Text("NabuAuth").font(.title2.bold())
-            Text("Central account login and remote device connections require a working HTTPS gateway. Not enabled in this preview.").foregroundStyle(.secondary)
+            Text("Open the command center and verify this Mac with your Nabu account.").foregroundStyle(.secondary)
             Button("Open NabuAuth account") { NSWorkspace.shared.open(URL(string:"https://auth.nabuxai.com")!) }
         }.task { await model.checkGateway() }
     }

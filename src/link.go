@@ -1,0 +1,232 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+)
+
+type linkRequest struct {
+	Device   Device
+	Existing bool
+}
+
+func (g *Gateway) startLink(w http.ResponseWriter, r *http.Request) {
+	var in struct{ Name string }
+	if !decode(w, r, &in) {
+		return
+	}
+	id := r.Header.Get("X-Device-ID")
+	key := bearer(r)
+	if len(id) != 24 || len(key) != 64 || len(in.Name) > 100 || strings.TrimSpace(in.Name) == "" || r.Header.Get("Origin") != "" {
+		fail(w, 400, "Invalid device request")
+		return
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	d := g.state.Devices[id]
+	if d != nil && g.authDevice(r) == nil {
+		fail(w, 401, "Device credentials rejected")
+		return
+	}
+	if d != nil && d.Owner != "" {
+		write(w, 200, map[string]bool{"linked": true})
+		return
+	}
+	if d == nil && r.URL.Path != "/v1/agent/register" {
+		fail(w, 401, "Device has been removed")
+		return
+	}
+	if g.links == nil {
+		g.links = make(map[string]linkRequest)
+	}
+	now := time.Now()
+	for k, v := range g.links {
+		if now.After(*v.Device.PairExpires) || (v.Device.ID == id && v.Device.TokenHash == hash(key)) {
+			delete(g.links, k)
+		}
+	}
+	if len(g.links) >= 512 {
+		fail(w, 429, "Try again later")
+		return
+	}
+	candidate := Device{ID: id, Name: in.Name, TokenHash: hash(key)}
+	if d != nil {
+		candidate = *d
+	}
+	expires := now.Add(10 * time.Minute)
+	candidate.PairExpires = &expires
+	code := token()
+	g.links[hash(code)] = linkRequest{candidate, d != nil}
+	write(w, 201, map[string]string{"verify": code})
+}
+
+func (g *Gateway) verifyLink(w http.ResponseWriter, r *http.Request) {
+	var in struct{ Verify string }
+	if !decode(w, r, &in) {
+		return
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	k := hash(in.Verify)
+	pending, ok := g.links[k]
+	d := pending.Device
+	if !ok || time.Now().After(*d.PairExpires) {
+		fail(w, 410, "Link expired. Open Commander again on your computer.")
+		return
+	}
+	old := g.state.Devices[d.ID]
+	if pending.Existing {
+		if old == nil || old.Owner != "" || old.TokenHash != d.TokenHash {
+			fail(w, 409, "Device is no longer available")
+			return
+		}
+		d = *old
+	} else if old != nil {
+		fail(w, 409, "Device already registered")
+		return
+	}
+	if r.URL.Path == "/v1/workspace/preview" {
+		write(w, 200, map[string]string{"name": d.Name})
+		return
+	}
+	d.Owner = workspaceSubject(r)
+	if !g.canAddDevice(d.Owner) {
+		fail(w, 429, "Device limit reached")
+		return
+	}
+	d.PairHash = ""
+	d.PairExpires = nil
+	g.state.Devices[d.ID] = &d
+	if !g.persist(w) {
+		if old == nil {
+			delete(g.state.Devices, d.ID)
+		} else {
+			g.state.Devices[d.ID] = old
+		}
+		return
+	}
+	delete(g.links, k)
+	write(w, 200, map[string]string{"device_id": d.ID})
+}
+
+func openLink(address string) error {
+	switch runtime.GOOS {
+	case "darwin":
+		return exec.Command("/usr/bin/open", address).Run()
+	case "windows":
+		return exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", address).Run()
+	default:
+		return exec.Command("xdg-open", address).Run()
+	}
+}
+
+func connectDesktop(launchOnly bool) error {
+	root, err := os.UserConfigDir()
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join(root, "NabuCommander")
+	if err = os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	path := filepath.Join(dir, "agent-central.json")
+	pending := path + ".pending"
+	var cfg Config
+	data, err := os.ReadFile(path)
+	fresh := os.IsNotExist(err)
+	if fresh {
+		data, err = os.ReadFile(pending)
+		if os.IsNotExist(err) {
+			cfg = Config{Server: nabuOrigin, DeviceID: token()[:24], Token: token(), AllowDesktopNavigation: true}
+			data, err = json.Marshal(cfg)
+			if err != nil {
+				return err
+			}
+			file, e := os.OpenFile(pending, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+			if e != nil {
+				return e
+			}
+			_, e = file.Write(data)
+			closeErr := file.Close()
+			if e != nil {
+				return e
+			}
+			if closeErr != nil {
+				return closeErr
+			}
+		}
+	}
+	if err != nil {
+		return err
+	}
+	if err = json.Unmarshal(data, &cfg); err != nil {
+		return err
+	}
+	if cfg.Server != nabuOrigin {
+		return errors.New("unexpected cloud address")
+	}
+	c, err := newClient(cfg.Server, cfg.DeviceID, cfg.Token)
+	if err != nil {
+		return err
+	}
+	host, err := os.Hostname()
+	if err != nil {
+		return err
+	}
+	endpoint := "/v1/agent/link"
+	if fresh {
+		endpoint = "/v1/agent/register"
+	}
+	var reply struct {
+		Linked bool
+		Verify string
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	if err = c.call(ctx, "POST", endpoint, map[string]string{"name": host}, &reply); err != nil {
+		return err
+	}
+	address := nabuOrigin + "/"
+	if !reply.Linked {
+		if len(reply.Verify) != 64 {
+			return errors.New("invalid verification response")
+		}
+		address += "#verify=" + reply.Verify
+	}
+	if err = openLink(address); err != nil {
+		return fmt.Errorf("open the verification browser: %w", err)
+	}
+	if fresh {
+		for !reply.Linked {
+			if !sleep(ctx, 3*time.Second) {
+				return errors.New("verification expired")
+			}
+			err = c.call(ctx, "POST", "/v1/agent/link-status", nil, &reply)
+			if err != nil && strings.HasPrefix(err.Error(), "HTTP 4") {
+				return err
+			}
+		}
+		if err = os.Rename(pending, path); err != nil {
+			return err
+		}
+	}
+	if launchOnly {
+		return nil
+	}
+	return agent([]string{"--config", path})
+}
+func (g *Gateway) linkStatus(w http.ResponseWriter, r *http.Request) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	d := g.authDevice(r)
+	write(w, 200, map[string]bool{"linked": d != nil && d.Owner != ""})
+}

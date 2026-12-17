@@ -27,7 +27,7 @@ import (
 	"time"
 )
 
-const version = "0.5.0"
+const version = "0.5.1"
 const maxOutput = 128 * 1024
 const maxBody = 2 * 1024 * 1024
 
@@ -78,6 +78,7 @@ type State struct {
 	Jobs    map[string]*Job    `json:"jobs"`
 }
 type Gateway struct {
+	links  map[string]linkRequest
 	mu     sync.Mutex
 	state  State
 	path   string
@@ -202,6 +203,11 @@ func (g *Gateway) routes() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /{$}", dashboard)
 	m.HandleFunc("GET /connect", dashboard)
+	m.HandleFunc("POST /v1/agent/register", g.startLink)
+	m.HandleFunc("POST /v1/agent/link", g.startLink)
+	m.HandleFunc("POST /v1/agent/link-status", g.linkStatus)
+	m.HandleFunc("POST /v1/workspace/preview", workspaceOnly(g.verifyLink))
+	m.HandleFunc("POST /v1/workspace/verify", workspaceOnly(g.verifyLink))
 	m.HandleFunc("GET /auth/nabu/login", sso.start)
 	m.HandleFunc("GET /auth/nabu/callback", sso.callback)
 	m.HandleFunc("GET /auth/nabu/status", sso.status)
@@ -853,11 +859,14 @@ func admin(args []string) error {
 func main() {
 	log.SetFlags(log.LstdFlags | log.LUTC)
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "Nabu Desktop Commander: gateway | agent | admin | token | mcp | version")
-		os.Exit(2)
+		os.Args = append(os.Args, "connect")
 	}
 	var e error
 	switch os.Args[1] {
+	case "connect":
+		e = connectDesktop(false)
+	case "verify":
+		e = connectDesktop(true)
 	case "version":
 		fmt.Println(version)
 	case "mcp":
