@@ -27,7 +27,7 @@ func (g *Gateway) jobs(w http.ResponseWriter, r *http.Request) {
 	out := []Job{}
 	for _, j := range g.state.Jobs {
 		c := *j
-		if c.Status == "queued" && time.Since(c.Created) >= time.Hour {
+		if c.Status == "queued" && (time.Since(c.Created) >= time.Hour || (c.Operation=="pilot" && time.Since(c.Created)>=2*time.Minute)) {
 			c.Status = "expired"
 		}
 		if c.Status == "running" && time.Since(c.Started) > time.Duration(c.Timeout+60)*time.Second {
