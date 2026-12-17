@@ -11,7 +11,7 @@ import (
 func (g *Gateway) mcpHTTP(w http.ResponseWriter, r *http.Request) {
 	secret := os.Getenv("NABU_MCP_READ_TOKEN")
 	if len(secret) < 32 || equal(secret, g.admin) || !equal(secret, bearer(r)) {
-		fail(w, 401, "unauthorized")
+		g.cloudMCP(w, r)
 		return
 	}
 	if r.Header.Get("Origin") != "" {
