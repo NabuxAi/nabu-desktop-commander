@@ -155,7 +155,7 @@ func TestLinuxModelEval(t *testing.T) {
 		json.Unmarshal(b, &s)
 		win.Process.Kill()
 		win.Wait()
-		steps := strings.Count(trace.String(), "\n")
+		steps := strings.Count(trace.String(), "\n") - strings.Count(trace.String(), "] seen: ")
 		ok, done := c.ok(s), strings.HasPrefix(res, "done:")
 		if ok {
 			solved++

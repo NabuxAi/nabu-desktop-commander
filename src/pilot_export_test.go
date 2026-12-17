@@ -18,10 +18,15 @@ func owlOutput(thought, args string) string {
 // writeRun logs a run the way runPilotLoop does and returns the screenshots.
 func writeRun(t *testing.T, dir, task string, outputs []string, bad int) [][]byte {
 	t.Helper()
+	return writeRunDialect(t, dir, "", task, outputs, bad)
+}
+
+func writeRunDialect(t *testing.T, dir, dialect, task string, outputs []string, bad int) [][]byte {
+	t.Helper()
 	var pngs [][]byte
 	for i, out := range outputs {
 		png := []byte(fmt.Sprintf("screen-%s-%d", filepath.Base(dir), i))
-		s := PilotLogStep{Task: task, OS: "linux", Step: i + 1, Output: out, Action: &Action{Kind: "wait"}}
+		s := PilotLogStep{Task: task, OS: "linux", Step: i + 1, Dialect: dialect, Output: out, Action: &Action{Kind: "wait"}}
 		if i == bad {
 			s.Action, s.Error = nil, "could not parse"
 		}
@@ -113,7 +118,7 @@ func TestExportMatchesInference(t *testing.T) {
 			t.Errorf("example %d: the last message is not the step's answer: %+v", i, last)
 		}
 		got := flattenExport(t, base, ex.Messages[:len(ex.Messages)-1])
-		want := flattenInference(t, guiOwlMessages(task, steps, pngs[i]))
+		want := flattenInference(t, guiOwlMessages(guiOwlSystem, task, steps, pngs[i]))
 		if strings.Join(got, "\x00") != strings.Join(want, "\x00") {
 			t.Errorf("example %d differs from the inference conversation:\n got %q\nwant %q", i, got, want)
 		}

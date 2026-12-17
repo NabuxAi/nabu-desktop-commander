@@ -69,6 +69,55 @@ const guiOwlSystem = "" +
 	"- If finishing, use action=terminate in the tool call.\n" +
 	""
 
+// guiOwlObserveSystem is the prompt of the fine-tuned Nabu Pilot model
+// (dialect "guiowl-observe"): the same computer_use tool as GUI-Owl, but every
+// answer starts with what the model sees, so that the step is grounded in the
+// screenshot before it is turned into a command.
+var guiOwlObserveSystem = strings.Replace(guiOwlSystem, guiOwlFormat, guiOwlObserveFormat, 1)
+
+const guiOwlFormat = "" +
+	"Response format for every step:\n" +
+	"1) Action: a short imperative describing what to do in the UI.\n" +
+	"2) A single <tool_call>...</tool_call> block containing only the JSON: {\"name\": <function-name>, \"arguments\": <args-json-object>}.\n" +
+	"\n" +
+	"Rules:\n" +
+	"- Output exactly in the order: Action, <tool_call>.\n" +
+	"- Be brief: one for Action.\n" +
+	"- Do not output anything else outside those two parts.\n"
+
+const guiOwlObserveFormat = "" +
+	"Response format for every step:\n" +
+	"1) Observation: one sentence on what the screenshot shows that matters for the instruction: the state of the relevant controls and whether the goal is already reached.\n" +
+	"2) Action: a short imperative describing what to do in the UI.\n" +
+	"3) A single <tool_call>...</tool_call> block containing only the JSON: {\"name\": <function-name>, \"arguments\": <args-json-object>}.\n" +
+	"\n" +
+	"Rules:\n" +
+	"- Output exactly in the order: Observation, Action, <tool_call>.\n" +
+	"- Be brief: one sentence for Observation, one for Action.\n" +
+	"- Describe only what is visible in the screenshot.\n" +
+	"- Do not output anything else outside those three parts.\n"
+
+// owlDialect reports whether a dialect uses GUI-Owl tool calls.
+func owlDialect(d string) bool { return d == "guiowl" || d == "guiowl-observe" }
+
+// owlSystemFor is the system prompt for a GUI-Owl-style dialect.
+func owlSystemFor(d string) string {
+	if d == "guiowl-observe" {
+		return guiOwlObserveSystem
+	}
+	return guiOwlSystem
+}
+
+// owlObservation is the model's description of the screenshot, if it gave one.
+func owlObservation(output string) string {
+	i := strings.Index(output, "Observation:")
+	if i < 0 {
+		return ""
+	}
+	line := strings.SplitN(output[i+len("Observation:"):], "\n", 2)[0]
+	return strings.TrimSpace(strings.SplitN(line, "Action:", 2)[0])
+}
+
 // owlStep is one earlier step of the run as GUI-Owl needs to see it again:
 // its own answer and, for the most recent steps, the screenshot it answered.
 type owlStep struct {
@@ -118,13 +167,13 @@ func owlThought(output string) string {
 // (computer_use/utils.py build_messages): steps older than the image window
 // are summarized in the instruction, the recent ones are replayed as
 // screenshot and answer turns, and the current screenshot comes last.
-func guiOwlMessages(task string, steps []owlStep, png []byte) []any {
+func guiOwlMessages(system, task string, steps []owlStep, png []byte) []any {
 	image := func(b []byte) map[string]any {
 		return map[string]any{"type": "image_url", "image_url": map[string]string{"url": "data:image/png;base64," + base64.StdEncoding.EncodeToString(b)}}
 	}
 	first := owlFirstKept(steps, func(s owlStep) bool { return s.PNG != nil })
 	text := map[string]any{"type": "text", "text": guiOwlInstruction(task, steps[:first])}
-	messages := []any{map[string]any{"role": "system", "content": guiOwlSystem}}
+	messages := []any{map[string]any{"role": "system", "content": system}}
 	for i, s := range steps[first:] {
 		content := []any{image(s.PNG)}
 		if i == 0 {
@@ -259,7 +308,7 @@ func parseGUIOwl(output string, ptr [2]int) (Action, string, error) {
 // parsePilotOutput turns a model answer into a validated action and the line
 // to remember as history, according to the endpoint's dialect.
 func parsePilotOutput(dialect, output string, ptr [2]int) (Action, string, error) {
-	if dialect == "guiowl" {
+	if owlDialect(dialect) {
 		a, thought, e := parseGUIOwl(output, ptr)
 		if e == nil && thought == "" {
 			b, _ := json.Marshal(a)

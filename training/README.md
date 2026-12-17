@@ -32,6 +32,17 @@ the 2B model (see the README baseline): it rarely reports that it is done, and
 it does not scroll a list to a row. It does not teach anything about real
 applications; for that, checked runs from real use are needed.
 
+Runs are generated in the `guiowl-observe` dialect by default
+(`NABU_GEN_DIALECT=guiowl` for the stock format): every answer starts with an
+observation written from the true state of the form (field contents, checkbox,
+country, visible rows and selection, status line), so the model learns to say
+what it sees before it acts. Only what is on the screen is described. Several
+generators can run side by side with `NABU_GEN_DISPLAY` and `NABU_GEN_PREFIX`.
+
+Known limit: Tk draws Persian text without bidirectional reordering, so typed
+Persian names appear in reversed letter order in the screenshots while the
+observation gives them correctly.
+
 ## 2. Export
 
 ```sh
@@ -65,7 +76,18 @@ python training/finetune_lora.py --data /data/gen/train.jsonl --out nabu-pilot-2
 - 5 % of the runs are held out (whole runs, not single steps) and the
   validation loss is printed before and after.
 
-## 5. Use the result (not run yet)
+## Hugging Face Jobs
+
+`job_generate.sh` (CPU) generates shards in parallel, exports them and uploads
+one archive to a private dataset repository. `job_train.sh` (GPU) evaluates the
+base model twice (stock prompt and observe prompt) with `serve_hf.py`, trains
+within a time budget, evaluates the fine-tuned model, converts it to a q8_0
+GGUF with llama.cpp and uploads adapter, GGUF, logs and evaluation runs to a
+private model repository. Checked before the first GPU run: one CPU training
+step with the real model, merge, GGUF conversion, and a llama.cpp answer from
+the converted file with the original `mmproj`.
+
+## 5. Use the result
 
 Merge the adapter into the base model (`PeftModel.merge_and_unload()`),
 convert the merged language model to GGUF with llama.cpp's
