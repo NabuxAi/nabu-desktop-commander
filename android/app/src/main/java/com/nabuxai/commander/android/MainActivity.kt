@@ -15,6 +15,8 @@ import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.SecureRandom
+import java.security.MessageDigest
+import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
 
 // Foreground, explicitly enrolled client. Each remote action is reviewed on the
@@ -101,7 +103,7 @@ class MainActivity : Activity() {
     override fun onDestroy() { timer.removeCallbacks(tick);voice?.shutdown();super.onDestroy() }
     private fun notifyOffline() { if(id().isNotEmpty())worker.execute{try{call("/v1/agent/disconnect")}catch(_:Exception){}} }
     private fun capabilities(): List<String> {
-        val result=mutableListOf("status","open_url","volume","apps","file_info")
+        val result=mutableListOf("status","open_url","volume","apps","file_info","file_share")
         if(voiceReady)result.add("speak")
         if(list(prefs.getString("apps","")!!).isNotEmpty())result.add("open_app")
         if(list(prefs.getString("tasks","")!!).isNotEmpty() && checkSelfPermission("net.dinglisch.android.tasker.PERMISSION_RUN_TASKS")==PackageManager.PERMISSION_GRANTED)result.add("tasker_run")
@@ -124,9 +126,16 @@ class MainActivity : Activity() {
             }
         }
     }
-    private fun report(job: JSONObject,ok:Boolean,detail:String) {
+    private fun report(job: JSONObject,ok:Boolean,detail:String, bytes:ByteArray?=null) {
         runOnUiThread { reviewing=false }
-        worker.execute { try { call("/v1/agent/result/"+job.getString("id"),JSONObject().put("exit_code",if(ok)0 else 1).put("stdout",if(ok)detail else "").put("error",if(ok)"" else detail)) }
+        worker.execute { try {
+            val result=JSONObject().put("exit_code",if(ok)0 else 1).put("stdout",if(ok)detail else "").put("error",if(ok)"" else detail)
+            if(bytes!=null&&ok){
+                result.put("data_base64",android.util.Base64.encodeToString(bytes,android.util.Base64.NO_WRAP))
+                result.put("sha256",MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it.toInt() and 255)})
+            }
+            call("/v1/agent/result/"+job.getString("id"),result)
+        }
         catch(_:Exception){runOnUiThread{status.text="Result delivery unavailable; do not repeat the action automatically"}} }
     }
     private fun review(job: JSONObject) {
@@ -140,7 +149,7 @@ class MainActivity : Activity() {
             .setPositiveButton("Approve"){_,_->
                 if(!visible||!accepting||prefs.getBoolean("disabled",false)||SystemClock.elapsedRealtime()>deadline){report(job,false,"Approval expired");return@setPositiveButton}
                 try {
-                    if(action=="file_info") {
+                    if(action=="file_info"||action=="file_share") {
                         fileJob=job;fileDeadline=deadline
                         startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 51)
                     } else if(action in listOf("tap","swipe","type")) {
@@ -174,7 +183,30 @@ class MainActivity : Activity() {
             contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE),null,null,null)?.use { c ->
                 if(c.moveToFirst()){if(!c.isNull(0))name=c.getString(0);if(!c.isNull(1))size=c.getLong(1)}
             }
-            report(job,true,JSONObject().put("name",name.take(200)).put("size_bytes",size).put("mime",contentResolver.getType(uri)?:"unknown").toString())
+            val cmd=JSONObject(job.getString("path"))
+            val safeName=name.replace(Regex("[/\\\\\\r\\n\\u0000]"),"_").take(80).ifBlank{"Document"}
+            val mime=contentResolver.getType(uri)?:"unknown"
+            if(cmd.optString("action")!="file_share"){
+                report(job,true,JSONObject().put("name",safeName).put("size_bytes",size).put("mime",mime).toString());return
+            }
+            if(size>524288){report(job,false,"File exceeds 512 KiB");return}
+            val confirmation=AlertDialog.Builder(this).setTitle("Share selected file with your linked account?")
+                .setMessage("$safeName\n$size bytes (if known). Up to 512 KiB; temporary server memory for 10 minutes. Only your linked account can download it.")
+                .setNegativeButton("Cancel"){_,_->report(job,false,"File sharing denied")}
+                .setPositiveButton("Share"){_,_->
+                    if(!visible||!accepting||prefs.getBoolean("disabled",false)||SystemClock.elapsedRealtime()>fileDeadline){report(job,false,"Sharing expired");return@setPositiveButton}
+                    worker.execute {
+                        try{
+                            val bytes=contentResolver.openInputStream(uri)?.use{ input->
+                                val output=ByteArrayOutputStream();val buffer=ByteArray(8192)
+                                while(true){val n=input.read(buffer);if(n<0)break;if(output.size()+n>524288)error("File exceeds 512 KiB");output.write(buffer,0,n)}
+                                output.toByteArray()
+                            }?:error("File unavailable")
+                            report(job,true,JSONObject().put("name",safeName).put("size_bytes",bytes.size).put("mime",mime).toString(),bytes)
+                        }catch(e:Exception){report(job,false,"Unable to share selected file")}
+                    }
+                }.setOnCancelListener{report(job,false,"File sharing denied")}.show()
+            timer.postDelayed({if(confirmation.isShowing)confirmation.cancel()},maxOf(0L,fileDeadline-SystemClock.elapsedRealtime()))
         }catch(e:Exception){report(job,false,"File metadata unavailable")}
     }
     private fun execute(action:String,target:String):String {
