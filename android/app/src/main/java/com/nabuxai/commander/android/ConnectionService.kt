@@ -1,0 +1,164 @@
+package com.nabuxai.commander.android
+
+import android.app.*
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.*
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URL
+import javax.net.ssl.HttpsURLConnection
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+// The service receives jobs, never executes phone actions itself.
+// A visible, unlocked Activity must explicitly approve each request.
+class ConnectionService : Service() {
+    class Request(val id:String,val op:String,val task:String) {
+        val expires=SystemClock.elapsedRealtime()+45_000
+        val done=CountDownLatch(1)
+        @Volatile var result:String?=null
+        private var decided=false
+        @Synchronized fun decide(action:()->String?):Boolean {
+            if(decided||SystemClock.elapsedRealtime()>=expires)return false
+            decided=true
+            try{result=action()}catch(_:Exception){}finally{done.countDown()}
+            return true
+        }
+        @Synchronized fun deny(){decided=true;done.countDown()}
+    }
+    companion object {
+        const val START="com.nabuxai.commander.android.START"
+        const val STOP="com.nabuxai.commander.android.STOP"
+        const val CHANNEL="commander_connection"
+        private const val NOTIFICATION=321
+        @Volatile var current:ConnectionService?=null
+            private set
+        @Volatile var starting=false
+        @Volatile var lastStatus="Disconnected"
+        fun active()=starting||current!=null
+    }
+    @Volatile var profile="default"
+        private set
+    @Volatile var pending:Request?=null
+        private set
+    @Volatile private var stopping=false
+    @Volatile private var conn:HttpsURLConnection?=null
+    @Volatile private var worker:Thread?=null
+    private val main=Handler(Looper.getMainLooper())
+    private lateinit var deviceId:String
+    private lateinit var secret:String
+    private var tasks=emptySet<String>()
+    private var native=emptySet<String>()
+    private val allowedNative=setOf("battery_status","media_volume_up","media_volume_down","media_mute","media_unmute")
+    override fun onBind(intent:Intent?)=null
+    override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
+        if(intent?.action==STOP){requestStop();return START_NOT_STICKY}
+        if(worker!=null)return START_NOT_STICKY
+        starting=false
+        if(intent?.action!=START){stopSelf();return START_NOT_STICKY}
+        val id=intent.getStringExtra("profile")?:""
+        if(id!="default"&&!id.matches(Regex("^[a-f0-9]{32}$"))){stopSelf();return START_NOT_STICKY}
+        profile=id
+        val prefs=getSharedPreferences(if(id=="default")"device" else "device_"+id,MODE_PRIVATE)
+        deviceId=prefs.getString("id","")?:""
+        secret=prefs.getString("token","")?:""
+        tasks=(prefs.getString("aliases","")?:"").lineSequence().map{it.trim()}.filter{it.isNotEmpty()}.toSet()
+        native=if(prefs.getBoolean("native",false))allowedNative else emptySet()
+        if(!deviceId.matches(Regex("^[a-f0-9]{24}$"))||!secret.matches(Regex("^[a-f0-9]{64}$"))||tasks.size>50||tasks.any{!it.matches(Regex("^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$"))||it in allowedNative}){
+            lastStatus="Link account and review approved actions first";stopSelf();return START_NOT_STICKY
+        }
+        val manager=getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(NotificationChannel(CHANNEL,"Commander connection",NotificationManager.IMPORTANCE_LOW))
+        if(!manager.areNotificationsEnabled()||manager.getNotificationChannel(CHANNEL)?.importance==NotificationManager.IMPORTANCE_NONE){lastStatus="Enable connection notifications first";stopSelf();return START_NOT_STICKY}
+        try {
+            if(Build.VERSION.SDK_INT>=29)startForeground(NOTIFICATION,notification("Connecting"),ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            else startForeground(NOTIFICATION,notification("Connecting"))
+        }catch(_:Exception){lastStatus="Cannot start visible connection";stopSelf();return START_NOT_STICKY}
+        current=this
+        lastStatus="Connecting"
+        worker=Thread{runSession()}.also{it.start()}
+        return START_NOT_STICKY
+    }
+    private fun notification(message:String):Notification {
+        val open=PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val stop=PendingIntent.getService(this,1,Intent(this,ConnectionService::class.java).setAction(STOP),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setContentTitle("Nabu Commander").setContentText(message).setContentIntent(open).setOngoing(true)
+            .addAction(Notification.Action.Builder(null,"Disconnect",stop).build()).build()
+    }
+    private fun status(message:String){
+        lastStatus=message
+        main.post{if(current===this&&!stopping)getSystemService(NotificationManager::class.java).notify(NOTIFICATION,notification(message))}
+    }
+    private fun post(path:String,data:JSONObject?=null):String {
+        check(!stopping)
+        val c=URL("https://link.nabuxai.com"+path).openConnection() as HttpsURLConnection
+        conn=c
+        try{
+            check(!stopping)
+            c.instanceFollowRedirects=false;c.requestMethod="POST";c.connectTimeout=8000;c.readTimeout=26000
+            c.setRequestProperty("X-Device-ID",deviceId);c.setRequestProperty("Authorization","Bearer "+secret)
+            c.setRequestProperty("Content-Type","application/json")
+            if(data!=null){c.doOutput=true;c.outputStream.use{it.write(data.toString().toByteArray(Charsets.UTF_8))}}
+            val code=c.responseCode
+            if(code !in 200..299)error("Gateway HTTP "+code)
+            return c.inputStream.bufferedReader().use{it.readText()}
+        }finally{c.disconnect();if(conn===c)conn=null}
+    }
+    private fun runSession(){
+        try {
+            check(JSONObject(post("/v1/agent/link-status")).optBoolean("linked"))
+            while(!stopping){
+                val tasker=checkSelfPermission("net.dinglisch.android.tasker.PERMISSION_SEND_COMMAND")==android.content.pm.PackageManager.PERMISSION_GRANTED
+                post("/v1/agent/heartbeat",JSONObject().put("host",Build.MODEL.take(90)).put("os","android")
+                    .put("arch",Build.SUPPORTED_ABIS.firstOrNull()?:"unknown").put("exec_enabled",false).put("file_enabled",false)
+                    .put("desktop_actions",JSONArray(buildList<String>{if(tasks.isNotEmpty()&&tasker)add("android_tasker");if(native.isNotEmpty())add("android_action")}))
+                    .put("desktop_apps",JSONArray(((if(tasker)tasks else emptySet())+native).toList())))
+                status("Connected · local approval required")
+                val raw=post("/v1/agent/poll")
+                if(stopping)break
+                if(raw.trim()=="null")continue
+                val j=JSONObject(raw)
+                val id=j.getString("id");check(id.matches(Regex("^[a-f0-9]{24}$")))
+                val op=j.optString("operation");val task=j.optString("path")
+                val valid=j.optString("device_id")==deviceId&&((op=="android_tasker"&&tasker&&task in tasks)||(op=="android_action"&&task in native))
+                var outcome:String?=null
+                if(valid){
+                    val request=Request(id,op,task)
+                    pending=request
+                    status("Request pending · open app to approve")
+                    request.done.await(45,TimeUnit.SECONDS)
+                    request.deny()
+                    outcome=request.result
+                    pending=null
+                }
+                if(!stopping){
+                    val result=JSONObject().put("exit_code",if(outcome!=null)0 else 1)
+                    if(outcome!=null)result.put("stdout",outcome)else result.put("error","Request denied, expired or unavailable")
+                    post("/v1/agent/result/"+id,result)
+                }
+            }
+        }catch(_:Exception){if(!stopping)lastStatus="Disconnected · check account or network"}
+        finally{
+            pending?.deny();pending=null
+            main.post{
+                if(current===this)current=null
+                starting=false
+                if(stopping)lastStatus="Disconnected"
+                stopForeground(STOP_FOREGROUND_REMOVE);stopSelf()
+            }
+        }
+    }
+    fun requestStop(){
+        stopping=true;lastStatus="Disconnecting"
+        pending?.deny();conn?.disconnect()
+        if(worker==null){starting=false;lastStatus="Disconnected";stopSelf()}
+    }
+    override fun onTimeout(startId:Int,fgsType:Int){requestStop();stopSelf()}
+    override fun onDestroy(){
+        requestStop()
+        super.onDestroy()
+    }
+}
