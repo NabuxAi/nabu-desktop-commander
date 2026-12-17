@@ -5,6 +5,7 @@ permissions:
 jobs:
   test:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
@@ -17,6 +18,22 @@ jobs:
         with:
           go-version: '1.23.x'
           cache: false
-      - run: go test ./...
-      - run: go vet ./...
-      - run: go build ./...
+      - name: Test and capture diagnostics
+        shell: bash
+        run: |
+          set +e
+          go test -v ./... > ci-test.log 2>&1
+          status=$?
+          cat ci-test.log
+          exit "$status"
+      - name: Vet
+        run: go vet ./...
+      - name: Build
+        run: go build ./...
+      - name: Upload test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-test-${{ matrix.os }}
+          path: src/ci-test.log
+          if-no-files-found: warn
