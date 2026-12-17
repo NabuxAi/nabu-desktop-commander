@@ -7,6 +7,8 @@ import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.net.Uri
 import android.os.*
+import android.provider.OpenableColumns
+import android.speech.tts.TextToSpeech
 import android.widget.*
 import org.json.JSONObject
 import org.json.JSONArray
@@ -26,6 +28,14 @@ class MainActivity : Activity() {
     private lateinit var allowedTasks: EditText
     private var visible = false
     private var busy = false
+    private var reviewing = false
+    private var accepting = false
+    private var fileJob: JSONObject? = null
+    private var fileDeadline = 0L
+    private var voice: TextToSpeech? = null
+    @Volatile private var voiceReady = false
+    private val timer = Handler(Looper.getMainLooper())
+    private val tick = object: Runnable { override fun run() { if(visible && accepting && !reviewing) checkRequest(); if(visible) timer.postDelayed(this,2000) } }
     private val rng = SecureRandom()
     private fun randomHex(n: Int) = ByteArray(n).also(rng::nextBytes).joinToString("") { "%02x".format(it.toInt() and 255) }
     private fun id() = prefs.getString("id", "")!!
@@ -57,6 +67,7 @@ class MainActivity : Activity() {
     }
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        voice = TextToSpeech(this) { code -> voiceReady = code == TextToSpeech.SUCCESS }
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32,32,32,32) }
         status = TextView(this).apply { text = "Not connected" }
         allowedApps = EditText(this).apply { hint = "Allowed app package names, one per line"; setText(prefs.getString("apps","")) }
@@ -77,17 +88,21 @@ class MainActivity : Activity() {
                 }
             }
         }
-        button("Check for approved requests") { checkRequest() }
+        button("Start foreground connection") { accepting=true; prefs.edit().putBoolean("disabled",false).apply(); checkRequest() }
+        button("Check requests now") { checkRequest() }
         button("Enable touch control in Android settings") { startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         button("Enable notifications") { if(Build.VERSION.SDK_INT>=33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),7) }
-        button("Disconnect locally") { prefs.edit().putBoolean("disabled",true).apply(); status.text="Disconnected" }
-        button("Reconnect") { prefs.edit().putBoolean("disabled",false).apply(); checkRequest() }
+        button("Disconnect locally") { accepting=false; prefs.edit().putBoolean("disabled",true).apply(); status.text="Disconnected"; notifyOffline() }
+        button("Reconnect") { accepting=true; prefs.edit().putBoolean("disabled",false).apply(); checkRequest() }
         setContentView(ScrollView(this).apply { addView(layout) })
     }
-    override fun onResume() { super.onResume(); visible=true }
-    override fun onPause() { visible=false; super.onPause() }
+    override fun onResume() { super.onResume(); visible=true; timer.removeCallbacks(tick);timer.post(tick) }
+    override fun onPause() { visible=false;timer.removeCallbacks(tick);notifyOffline();super.onPause() }
+    override fun onDestroy() { timer.removeCallbacks(tick);voice?.shutdown();super.onDestroy() }
+    private fun notifyOffline() { if(id().isNotEmpty())worker.execute{try{call("/v1/agent/disconnect")}catch(_:Exception){}} }
     private fun capabilities(): List<String> {
-        val result=mutableListOf("status","open_url","volume","apps")
+        val result=mutableListOf("status","open_url","volume","apps","file_info")
+        if(voiceReady)result.add("speak")
         if(list(prefs.getString("apps","")!!).isNotEmpty())result.add("open_app")
         if(list(prefs.getString("tasks","")!!).isNotEmpty() && checkSelfPermission("net.dinglisch.android.tasker.PERMISSION_RUN_TASKS")==PackageManager.PERMISSION_GRANTED)result.add("tasker_run")
         if(CommanderAccessibility.active!=null&&list(prefs.getString("apps","")!!).isNotEmpty())result.addAll(listOf("tap","swipe","type"))
@@ -95,7 +110,7 @@ class MainActivity : Activity() {
         return result
     }
     private fun checkRequest() {
-        if(!visible||id().isEmpty()||prefs.getBoolean("disabled",false))return
+        if(!visible||!accepting||reviewing||id().isEmpty()||prefs.getBoolean("disabled",false))return
         work {
             val linked=call("/v1/agent/link-status")?.optBoolean("linked")==true
             check(linked){"Verify this device in the browser first"}
@@ -103,13 +118,14 @@ class MainActivity : Activity() {
             call("/v1/agent/heartbeat",hb)
             val job=call("/v1/agent/poll")
             runOnUiThread {
-                if(!visible||prefs.getBoolean("disabled",false)) { if(job!=null)report(job,false,"Device no longer accepting requests");return@runOnUiThread }
+                if(!visible||!accepting||prefs.getBoolean("disabled",false)) { if(job!=null)report(job,false,"Device no longer accepting requests");return@runOnUiThread }
                 status.text="Gateway reachable — "+if(job==null)"no queued requests" else "request awaiting local approval"
                 if(job!=null)review(job)
             }
         }
     }
     private fun report(job: JSONObject,ok:Boolean,detail:String) {
+        runOnUiThread { reviewing=false }
         worker.execute { try { call("/v1/agent/result/"+job.getString("id"),JSONObject().put("exit_code",if(ok)0 else 1).put("stdout",if(ok)detail else "").put("error",if(ok)"" else detail)) }
         catch(_:Exception){runOnUiThread{status.text="Result delivery unavailable; do not repeat the action automatically"}} }
     }
@@ -118,12 +134,16 @@ class MainActivity : Activity() {
         val cmd=try{JSONObject(job.getString("path"))}catch(_:Exception){report(job,false,"Invalid action");return}
         val action=cmd.optString("action");val target=cmd.optString("target")
         if(action !in capabilities()){report(job,false,"Action not locally enabled");return}
+        reviewing=true
         val deadline=SystemClock.elapsedRealtime()+30_000
         AlertDialog.Builder(this).setTitle("Approve Nabu request?").setMessage("$action\n$target").setNegativeButton("Deny"){_,_->report(job,false,"Denied locally")}
             .setPositiveButton("Approve"){_,_->
-                if(!visible||prefs.getBoolean("disabled",false)||SystemClock.elapsedRealtime()>deadline){report(job,false,"Approval expired");return@setPositiveButton}
+                if(!visible||!accepting||prefs.getBoolean("disabled",false)||SystemClock.elapsedRealtime()>deadline){report(job,false,"Approval expired");return@setPositiveButton}
                 try {
-                    if(action in listOf("tap","swipe","type")) {
+                    if(action=="file_info") {
+                        fileJob=job;fileDeadline=deadline
+                        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 51)
+                    } else if(action in listOf("tap","swipe","type")) {
                         val app=target.substringBefore("|")
                         val data=target.substringAfter("|","")
                         require(app in list(prefs.getString("apps","")!!)&&data.isNotBlank())
@@ -141,10 +161,26 @@ class MainActivity : Activity() {
                 }catch(e:Exception){report(job,false,e.message?:"Action failed")}
             }.setOnCancelListener{report(job,false,"Denied locally")}.show()
     }
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode!=51)return
+        val job=fileJob?:return
+        fileJob=null
+        val uri=data?.data
+        if(resultCode!=RESULT_OK||uri==null||!accepting||prefs.getBoolean("disabled",false)||SystemClock.elapsedRealtime()>fileDeadline){report(job,false,"File selection cancelled or expired");return}
+        try {
+            var name="Selected document";var size=-1L
+            contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE),null,null,null)?.use { c ->
+                if(c.moveToFirst()){if(!c.isNull(0))name=c.getString(0);if(!c.isNull(1))size=c.getLong(1)}
+            }
+            report(job,true,JSONObject().put("name",name.take(200)).put("size_bytes",size).put("mime",contentResolver.getType(uri)?:"unknown").toString())
+        }catch(e:Exception){report(job,false,"File metadata unavailable")}
+    }
     private fun execute(action:String,target:String):String {
         check(action in capabilities()){"Action disabled"}
         check(!(getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isDeviceLocked){"Unlock the device locally"}
         return when(action) {
+            "speak" -> { require(target.isNotBlank()&&target.length<=1024);check(voiceReady);check(voice?.speak(target,TextToSpeech.QUEUE_FLUSH,null,"nabu-"+SystemClock.elapsedRealtime())==TextToSpeech.SUCCESS); "Speech queued on device; playback completion not verified" }
             "status" -> "Android "+Build.VERSION.RELEASE+"; battery "+(getSystemService(BATTERY_SERVICE) as BatteryManager).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)+"%"
             "apps" -> list(prefs.getString("apps","")!!).joinToString("\n").ifBlank{"No apps allowlisted"}
             "open_url" -> { val u=Uri.parse(target);require(u.scheme in listOf("https","http")&&!u.host.isNullOrEmpty()&&u.userInfo==null);startActivity(Intent(Intent.ACTION_VIEW,u));"URL handed to Android; page outcome not verified" }
