@@ -37,6 +37,8 @@ enum Access: String, CaseIterable, Identifiable {
     @Published var gatewayStatus = "Not checked"
     @Published var deviceStatus = "Not connected"
     @Published var deviceOnline = false
+    @Published var updateStatus = "Not checked"
+    @Published var updateBusy = false
     @Published var loginStatus = "Not configured"
     @Published var message = ""
     @Published var page = "Setup"
@@ -112,6 +114,35 @@ enum Access: String, CaseIterable, Identifiable {
         } catch {
             if gatewayStatus == "Checking…" { gatewayStatus = "Cloud gateway unavailable" }
             deviceStatus = "Not connected"
+        }
+    }
+    func checkUpdate(download: Bool = false) {
+        guard !updateBusy, let executable = Bundle.main.url(forAuxiliaryExecutable: "nabu-commander") else { return }
+        updateBusy = true
+        updateStatus = download ? "Downloading verified package…" : "Checking for updates…"
+        let process = Process()
+        process.executableURL = executable
+        process.arguments = download ? ["update", "--download"] : ["update"]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+        process.terminationHandler = { [weak self] finished in
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            let output = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let success = finished.terminationStatus == 0
+            Task { @MainActor in
+                self?.updateBusy = false
+                self?.updateStatus = output.isEmpty ? (success ? "Update check complete" : "Update unavailable") : output
+                if success && download {
+                    if let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first {
+                        NSWorkspace.shared.open(root.appendingPathComponent("NabuCommander/updates"))
+                    }
+                }
+            }
+        }
+        do { try process.run() } catch {
+            updateBusy = false
+            updateStatus = error.localizedDescription
         }
     }
     func setLogin(_ enabled: Bool) {
@@ -242,6 +273,14 @@ struct MainView: View {
                 Button("Enable login item") { model.setLogin(true) }
                 Button("Disable login item") { model.setLogin(false) }
             }
+            Divider()
+            Text("Software updates").font(.headline)
+            Text(model.updateStatus).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+            HStack {
+                Button("Check for updates") { model.checkUpdate() }
+                Button("Download verified update") { model.checkUpdate(download:true) }
+            }.disabled(model.updateBusy)
+            Text("Packages are verified before download is made available. Install the new application explicitly.").font(.caption).foregroundStyle(.secondary)
             Divider()
             Text("Voice models").font(.headline)
             Text("TinyASR · Qwen / LM Studio · Cilla").foregroundStyle(mint)
