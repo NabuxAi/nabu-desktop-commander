@@ -642,7 +642,10 @@ $('accountPicker').onchange=()=>safe(async()=>{
   try {
     const response=await fetch('/auth/nabu/switch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({account}),cache:'no-store',signal:AbortSignal.timeout(8000)});
     if(!response.ok)throw Error('Account switch failed. Please sign in again.');
-    resetSession();location.reload();
+    const pendingVerify=sessionStorage.getItem(verificationKey);
+    resetSession();
+    if(pendingVerify)sessionStorage.setItem(verificationKey,pendingVerify);
+    location.reload();
   } finally { $('accountPicker').disabled=false;$('accountPicker').value=activeAccount; }
 });
 $('refresh').onclick=()=>safe(refresh);
@@ -679,7 +682,7 @@ async function previewComputer(verify){
   try{
     const device=await api('/v1/preview','POST',{verify});
     $('verifyName').textContent='Link '+device.name+'?';
-    $('verifyInfo').textContent='Verify only if you just opened Commander on this computer. Your account will be able to send desktop commands.';
+    $('verifyInfo').textContent='Verify only if you just opened Commander on this computer. The selected account will own this device. Switch accounts before verifying if needed.';
     $('verifyButton').disabled=false;
   }catch(error){$('verifyInfo').textContent=error.message;}
 }
