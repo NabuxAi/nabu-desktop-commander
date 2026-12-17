@@ -22,8 +22,11 @@ func TestCloudDiscovery(t *testing.T) {
  g.routes().ServeHTTP(w,httptest.NewRequest("GET","/.well-known/oauth-protected-resource/mcp",nil))
  if w.Code!=200 || !strings.Contains(w.Body.String(),cloudResource) {t.Fatal(w.Code,w.Body.String())}
  w=httptest.NewRecorder()
- g.routes().ServeHTTP(w,httptest.NewRequest("POST","/mcp",strings.NewReader("{}")))
+ g.routes().ServeHTTP(w,httptest.NewRequest("POST","/mcp",strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"device_status","arguments":{}}}`)))
  if w.Code!=401 || !strings.Contains(w.Header().Get("WWW-Authenticate"),cloudMetadata) {t.Fatal(w.Code,w.Header())}
+ w=httptest.NewRecorder()
+ g.routes().ServeHTTP(w,httptest.NewRequest("POST","/mcp",strings.NewReader(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`)))
+ if w.Code!=200 || !strings.Contains(w.Body.String(),"desktop_action") || !strings.Contains(w.Body.String(),"securitySchemes") {t.Fatal(w.Code,w.Body.String())}
 }
 func TestCloudIsolation(t *testing.T) {
  g:=&Gateway{state:State{Devices:map[string]*Device{"mine":{ID:"mine",Name:"allowed",OS:"darwin",ExecEnabled:true,LastSeen:time.Now()},"other":{ID:"other",Name:"private"}},Jobs:map[string]*Job{"private-job":{ID:"private-job",DeviceID:"mine",CloudSubject:"other"}}}}
