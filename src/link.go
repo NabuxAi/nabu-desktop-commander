@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"flag"
+	"regexp"
 	"net/http"
 	"os"
 	"os/exec"
@@ -130,11 +132,20 @@ func openLink(address string) error {
 }
 
 func connectDesktop(launchOnly bool) error {
-	root, err := os.UserConfigDir()
+ return connectDesktopProfile(launchOnly, nil)
+}
+
+func connectDesktopProfile(launchOnly bool,args []string) error {
+ flags := flag.NewFlagSet("connect",flag.ContinueOnError)
+ profile := flags.String("profile","default","local account profile")
+ if err:=flags.Parse(args);err!=nil{return err}
+ if flags.NArg()!=0 || (*profile!="default"&&!regexp.MustCompile("^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$").MatchString(*profile)){return errors.New("invalid account profile")}
+ root, err := os.UserConfigDir()
 	if err != nil {
 		return err
 	}
 	dir := filepath.Join(root, "NabuCommander")
+	if *profile!="default" {dir=filepath.Join(dir,"profiles",*profile)}
 	if err = os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
@@ -228,5 +239,7 @@ func (g *Gateway) linkStatus(w http.ResponseWriter, r *http.Request) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	d := g.authDevice(r)
-	write(w, 200, map[string]bool{"linked": d != nil && d.Owner != ""})
+	linked := d != nil && d.Owner != ""
+	online := linked && !d.LastSeen.IsZero() && time.Since(d.LastSeen) < 45*time.Second
+	write(w, 200, map[string]bool{"linked": linked, "online": online})
 }

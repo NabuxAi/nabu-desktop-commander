@@ -16,6 +16,11 @@ func workspaceOnly(handler http.HandlerFunc) http.HandlerFunc {
 			fail(w, http.StatusUnauthorized, "sign in to NabuAuth")
 			return
 		}
+		if expected := r.Header.Get("X-Nabu-Account"); expected != "" && expected != owner {
+			fail(w, http.StatusConflict, "active account changed; reload workspace")
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
 		if r.Method != http.MethodGet && r.Header.Get("Origin") != nabuOrigin {
 			fail(w, http.StatusForbidden, "invalid origin")
 			return

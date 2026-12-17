@@ -1,0 +1,136 @@
+package main
+
+import (
+ "bytes"
+ "context"
+ "crypto/ed25519"
+ "crypto/sha256"
+ "encoding/base64"
+ "encoding/hex"
+ "encoding/json"
+ "errors"
+ "flag"
+ "fmt"
+ "io"
+ "net/http"
+ "net/url"
+ "os"
+ "path/filepath"
+ "runtime"
+ "strconv"
+ "strings"
+ "time"
+)
+
+// Release builds inject this pinned Ed25519 public key through -ldflags.
+// An empty or malformed key disables updates rather than trusting unsigned data.
+var updatePublicKey string
+
+const updateRepo = "https://github.com/NabuxAi/nabu-desktop-commander/releases/"
+const updateManifest = updateRepo+"latest/download/ota-manifest.json"
+const updateMaxBytes int64 = 512 << 20
+
+type otaAsset struct {
+ Name string `json:"name"`
+ SHA256 string `json:"sha256"`
+ Size int64 `json:"size"`
+}
+type otaManifest struct {
+ Version string `json:"version"`
+ Expires string `json:"expires"`
+ Assets map[string]otaAsset `json:"assets"`
+}
+type otaEnvelope struct {
+ Payload string `json:"payload"`
+ Signature string `json:"signature"`
+}
+func otaVersion(v string) ([3]int,error) {
+ var out [3]int
+ parts:=strings.Split(strings.TrimPrefix(v,"v"),".")
+ if len(parts)!=3 {return out,errors.New("invalid stable release version")}
+ for i,p:=range parts {
+  n,e:=strconv.Atoi(p)
+  if e!=nil || n<0 || strconv.Itoa(n)!=p {return out,errors.New("invalid release version")}
+  out[i]=n
+ }
+ return out,nil
+}
+func otaNewer(next,current string) (bool,error) {
+ a,e:=otaVersion(next);if e!=nil{return false,e}
+ b,e:=otaVersion(current);if e!=nil{return false,e}
+ for i:=range a {if a[i]!=b[i]{return a[i]>b[i],nil}}
+ return false,nil
+}
+func otaVerify(data []byte,key ed25519.PublicKey,now time.Time)(otaManifest,error){
+ var m otaManifest
+ var env otaEnvelope
+ if len(key)!=ed25519.PublicKeySize{return m,errors.New("OTA signing key is not configured")}
+ if err:=json.Unmarshal(data,&env);err!=nil{return m,err}
+ raw,err:=base64.StdEncoding.DecodeString(env.Payload);if err!=nil{return m,err}
+ sig,err:=base64.StdEncoding.DecodeString(env.Signature)
+ if err!=nil||!ed25519.Verify(key,raw,sig){return m,errors.New("invalid OTA manifest signature")}
+ if err=json.Unmarshal(raw,&m);err!=nil{return m,err}
+ if _,err=otaVersion(m.Version);err!=nil{return m,err}
+ until,err:=time.Parse(time.RFC3339,m.Expires)
+ if err!=nil||!now.Before(until){return m,errors.New("OTA manifest expired")}
+ for _,a:=range m.Assets{
+  digest,e:=hex.DecodeString(a.SHA256)
+  if e!=nil||len(digest)!=32||a.Size<=0||a.Size>updateMaxBytes||a.Name==""||strings.ContainsAny(a.Name,"/\\?#%")||a.Name=="."||a.Name==".." {return m,errors.New("invalid signed asset")}
+ }
+ return m,nil
+}
+func otaHTTP() *http.Client {
+ return &http.Client{Timeout:5*time.Minute,CheckRedirect:func(r *http.Request,via []*http.Request)error{
+  h:=r.URL.Hostname()
+  if r.URL.Scheme!="https"||r.URL.User!=nil||r.URL.Port()!=""||len(via)>=8||(h!="github.com"&&h!="release-assets.githubusercontent.com"&&h!="objects.githubusercontent.com"){
+   return errors.New("untrusted release redirect")
+  };return nil
+ }}
+}
+func otaGet(ctx context.Context,c *http.Client,address string)(io.ReadCloser,error){
+ req,e:=http.NewRequestWithContext(ctx,"GET",address,nil);if e!=nil{return nil,e}
+ res,e:=c.Do(req);if e!=nil{return nil,e}
+ if res.StatusCode!=200{res.Body.Close();return nil,fmt.Errorf("update server returned HTTP %d",res.StatusCode)}
+ return res.Body,nil
+}
+func otaDownload(ctx context.Context,c *http.Client,m otaManifest,a otaAsset,dir string)(string,error){
+ body,e:=otaGet(ctx,c,updateRepo+"download/v"+strings.TrimPrefix(m.Version,"v")+"/"+url.PathEscape(a.Name))
+ if e!=nil{return "",e};defer body.Close()
+ if e=os.MkdirAll(dir,0700);e!=nil{return "",e}
+ file,e:=os.CreateTemp(dir,".ota-*");if e!=nil{return "",e}
+ tmp:=file.Name();defer os.Remove(tmp);defer file.Close()
+ hash:=sha256.New()
+ n,e:=io.Copy(io.MultiWriter(file,hash),io.LimitReader(body,a.Size+1))
+ if e!=nil{return "",e}
+ expected,_:=hex.DecodeString(a.SHA256)
+ if n!=a.Size||!bytes.Equal(hash.Sum(nil),expected){return "",errors.New("update size or checksum mismatch")}
+ if e=file.Sync();e!=nil{return "",e};if e=file.Close();e!=nil{return "",e}
+ target:=filepath.Join(dir,a.Name)
+ if e=os.Rename(tmp,target);e!=nil{return "",e}
+ return target,nil
+}
+func update(args []string)error{
+ f:=flag.NewFlagSet("update",flag.ContinueOnError)
+ download:=f.Bool("download",false,"download a verified update package for manual installation")
+ install:=f.Bool("install",false,"install the signed update after exiting Commander")
+ if e:=f.Parse(args);e!=nil{return e}
+ key,e:=base64.StdEncoding.DecodeString(updatePublicKey)
+ if e!=nil||len(key)!=ed25519.PublicKeySize{return errors.New("OTA unavailable: this build has no trusted release signing key")}
+ ctx,cancel:=context.WithTimeout(context.Background(),6*time.Minute);defer cancel()
+ c:=otaHTTP()
+ body,e:=otaGet(ctx,c,updateManifest);if e!=nil{return e}
+ data,e:=io.ReadAll(io.LimitReader(body,1<<20+1));body.Close();if e!=nil{return e}
+ if len(data)>1<<20{return errors.New("manifest too large")}
+ m,e:=otaVerify(data,ed25519.PublicKey(key),time.Now());if e!=nil{return e}
+ newer,e:=otaNewer(m.Version,version);if e!=nil{return e}
+ if !newer{fmt.Println("Already up to date:",version);return nil}
+ a,ok:=m.Assets[runtime.GOOS+"-"+runtime.GOARCH];if !ok{return errors.New("no signed package for this platform")}
+ fmt.Printf("Update available: %s → %s (%s)\n",version,m.Version,a.Name)
+ if !*download&&!*install{return nil}
+ root,e:=os.UserCacheDir();if e!=nil{return e}
+ target,e:=otaDownload(ctx,c,m,a,filepath.Join(root,"NabuCommander","updates",m.Version));if e!=nil{return e}
+ fmt.Println("Verified package downloaded:",target)
+ if *install{return otaLaunchInstaller(target,data,false)}
+ fmt.Println("Install using the platform installer. No running app or agent was replaced.")
+ return nil
+}

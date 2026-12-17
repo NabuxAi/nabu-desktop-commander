@@ -29,12 +29,75 @@ enum Access: String, CaseIterable, Identifiable {
     }
 }
 
+struct CommanderProfile: Codable, Identifiable {
+    let id: String
+    let name: String
+}
+
 @MainActor final class SetupModel: ObservableObject {
+    @Published var profiles: [CommanderProfile] = [CommanderProfile(id:"default",name:"Default account")]
+    @Published var activeProfile = "default"
+    @Published var newProfileName = ""
+    @Published var profileBusy = false
+    private var healthGeneration = 0
+    init() {
+        if let data = UserDefaults.standard.data(forKey:"commander.profiles"),
+           let saved = try? JSONDecoder().decode([CommanderProfile].self,from:data), !saved.isEmpty {
+            profiles = saved
+        }
+        let chosen = UserDefaults.standard.string(forKey:"commander.activeProfile") ?? "default"
+        if profiles.contains(where:{$0.id == chosen}) { activeProfile = chosen }
+    }
+    private func persistProfiles() {
+        if let data = try? JSONEncoder().encode(profiles) { UserDefaults.standard.set(data,forKey:"commander.profiles") }
+        UserDefaults.standard.set(activeProfile,forKey:"commander.activeProfile")
+    }
+    private var legacyService: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/LaunchAgents/com.nabuxai.nabucommander.central-agent.plist")
+    }
+    private func profileConfig(_ id: String) -> URL {
+        let base = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/NabuCommander")
+        return (id == "default" ? base : base.appendingPathComponent("profiles").appendingPathComponent(id)).appendingPathComponent("agent-central.json")
+    }
+    func addProfile() {
+        let name = newProfileName.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard !name.isEmpty, name.count <= 60, profiles.count < 10 else { return }
+        profiles.append(CommanderProfile(id:UUID().uuidString.lowercased(),name:name))
+        newProfileName = ""
+        persistProfiles()
+        message = "Profile created. Select it and verify the correct NabuAuth account in the browser."
+    }
+    func selectProfile(_ id: String) async {
+        guard id != activeProfile, profiles.contains(where:{$0.id == id}), !profileBusy else {return}
+        guard !FileManager.default.fileExists(atPath:legacyService.path) else {
+            message = "A legacy login agent is configured. Disable it explicitly before switching local accounts."
+            return
+        }
+        profileBusy = true
+        defer { profileBusy = false }
+        stopConnector()
+        for _ in 0..<50 {
+            if connector?.isRunning != true { break }
+            try? await Task.sleep(nanoseconds:100_000_000)
+        }
+        guard connector?.isRunning != true else { message = "Previous agent is still stopping; account was not changed."; return }
+        activeProfile = id
+        persistProfiles()
+        healthGeneration += 1
+        deviceOnline = false
+        deviceStatus = "Not connected"
+        message = "Account profile selected. Connect explicitly to start this profile."
+        await checkGateway()
+    }
     @Published var permissions: [Access: Bool] = [:]
     @Published var workspace: URL?
     @Published var voiceEnabled = false
     @Published var desktopEnabled = false
     @Published var gatewayStatus = "Not checked"
+    @Published var deviceStatus = "Not connected"
+    @Published var deviceOnline = false
+    @Published var updateStatus = "Not checked"
+    @Published var updateBusy = false
     @Published var loginStatus = "Not configured"
     @Published var message = ""
     @Published var page = "Setup"
@@ -77,14 +140,85 @@ enum Access: String, CaseIterable, Identifiable {
         if panel.runModal() == .OK { workspace = panel.url }
     }
     func checkGateway() async {
+        healthGeneration += 1
+        let generation = healthGeneration
+        let profile = activeProfile
         gatewayStatus = "Checking…"
+        deviceStatus = "Checking device…"
+        deviceOnline = false
         do {
             var req = URLRequest(url: URL(string:"https://link.nabuxai.com/health")!)
             req.timeoutInterval = 5
             let (data, response) = try await URLSession.shared.data(for:req)
+            guard generation == healthGeneration else { return }
             let json = try JSONSerialization.jsonObject(with:data) as? [String:String]
             gatewayStatus = (response as? HTTPURLResponse)?.statusCode == 200 && json?["status"] == "ok" ? "Cloud gateway online" : "Unexpected response"
-        } catch { gatewayStatus = "Cloud gateway unavailable" }
+            guard gatewayStatus == "Cloud gateway online" else { deviceStatus = "Not connected"; return }
+            let config = profileConfig(profile)
+            guard let local = try? Data(contentsOf: config),
+                  let credentials = try? JSONSerialization.jsonObject(with: local) as? [String: Any],
+                  let id = credentials["device_id"] as? String,
+                  let token = credentials["token"] as? String else {
+                deviceStatus = "Not linked"; return
+            }
+            var status = URLRequest(url: URL(string: "https://link.nabuxai.com/v1/agent/link-status")!)
+            status.httpMethod = "POST"
+            status.timeoutInterval = 5
+            status.setValue(id, forHTTPHeaderField: "X-Device-ID")
+            status.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+            let (body, reply) = try await URLSession.shared.data(for: status)
+            guard generation == healthGeneration else { return }
+            guard (reply as? HTTPURLResponse)?.statusCode == 200,
+                  let state = try JSONSerialization.jsonObject(with: body) as? [String: Bool] else {
+                deviceStatus = "Not connected"; return
+            }
+            deviceOnline = state["linked"] == true && state["online"] == true && (connector?.isRunning == true || (profile == "default" && FileManager.default.fileExists(atPath:legacyService.path)))
+            deviceStatus = deviceOnline ? "Connected" : state["linked"] == true ? "Linked · offline" : "Not linked"
+        } catch {
+            guard generation == healthGeneration else { return }
+            if gatewayStatus == "Checking…" { gatewayStatus = "Cloud gateway unavailable" }
+            deviceStatus = "Not connected"
+        }
+    }
+    func checkUpdate(download: Bool = false, install: Bool = false) {
+        guard !updateBusy, let executable = Bundle.main.url(forAuxiliaryExecutable: "nabu-commander") else { return }
+        if install {
+            let alert = NSAlert()
+            alert.messageText = "Install verified update?"
+            alert.informativeText = "Commander will quit after staging the signed package. Stop any separately running agent first. Reopen the app after installation."
+            alert.addButton(withTitle:"Install and quit")
+            alert.addButton(withTitle:"Cancel")
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+        updateBusy = true
+        updateStatus = download ? "Downloading verified package…" : "Checking for updates…"
+        let process = Process()
+        process.executableURL = executable
+        process.arguments = install ? ["update","--install"] : download ? ["update", "--download"] : ["update"]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+        process.terminationHandler = { [weak self] finished in
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            let output = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let success = finished.terminationStatus == 0
+            Task { @MainActor in
+                self?.updateBusy = false
+                self?.updateStatus = output.isEmpty ? (success ? "Update check complete" : "Update unavailable") : output
+                if success && install && output.contains("Verified installer started") {
+                    self?.stopConnector()
+                    NSApplication.shared.terminate(nil)
+                } else if success && download {
+                    if let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first {
+                        NSWorkspace.shared.open(root.appendingPathComponent("NabuCommander/updates"))
+                    }
+                }
+            }
+        }
+        do { try process.run() } catch {
+            updateBusy = false
+            updateStatus = error.localizedDescription
+        }
     }
     func setLogin(_ enabled: Bool) {
         do {
@@ -101,15 +235,18 @@ enum Access: String, CaseIterable, Identifiable {
         }
         let process = Process()
         process.executableURL = Bundle.main.url(forAuxiliaryExecutable: "nabu-commander")
-        let service = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/LaunchAgents/com.nabuxai.nabucommander.central-agent.plist")
-        process.arguments = [FileManager.default.fileExists(atPath: service.path) ? "verify" : "connect"]
+        guard !profileBusy else { return }
+        process.arguments = [activeProfile == "default" && FileManager.default.fileExists(atPath:legacyService.path) ? "verify" : "connect", "--profile", activeProfile]
         do {
             try process.run()
             connector = process
         } catch { message = error.localizedDescription }
     }
     func stopConnector() {
-        if connector?.isRunning == true { connector?.terminate() }
+        if connector?.isRunning == true { connector?.interrupt() }
+        healthGeneration += 1
+        deviceOnline = false
+        deviceStatus = "Not connected"
     }
 }
 
@@ -143,7 +280,7 @@ struct MainView: View {
             }
         }.frame(minWidth:800,minHeight:600)
         .preferredColorScheme(.dark)
-        .onAppear { model.refresh(); model.openDashboard() }
+        .onAppear { model.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in model.stopConnector() }
         .onChange(of:phase) { p in if p == .active { model.refresh() } }
     }
@@ -185,16 +322,36 @@ struct MainView: View {
         VStack(alignment:.leading,spacing:16) {
             Text("Connection").font(.largeTitle.bold())
             Label(model.gatewayStatus,systemImage:"network").font(.headline)
+            Label(model.deviceStatus,systemImage:"circle.fill").foregroundStyle(model.deviceOnline ? mint : .secondary)
             Text("Cloud gateway • link.nabuxai.com").foregroundStyle(.secondary)
             HStack {
                 Button("Check connection") { Task { await model.checkGateway() } }
-                Button("Open command center") { model.openDashboard() }.buttonStyle(.borderedProminent)
+                Button("Connect / open command center") { model.openDashboard() }.buttonStyle(.borderedProminent).disabled(model.profileBusy)
             }
+            Divider()
+            Text("Local account profiles").font(.title2.bold())
+            Picker("Active profile",selection:Binding(get:{model.activeProfile},set:{ id in Task { await model.selectProfile(id) } })) {
+                ForEach(model.profiles) { profile in Text(profile.name).tag(profile.id) }
+            }.disabled(model.profileBusy)
+            HStack {
+                TextField("New account label",text:$model.newProfileName)
+                Button("Add profile") { model.addProfile() }.disabled(model.profiles.count >= 10 || model.newProfileName.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+            }
+            Button("Disconnect local agent") { model.stopConnector() }
+            Text("Each profile requires its own browser verification. Labels are local, not proof of cloud identity.").font(.caption).foregroundStyle(.secondary)
             Divider()
             Text("NabuAuth").font(.title2.bold())
             Text("Open the command center and verify this Mac with your Nabu account.").foregroundStyle(.secondary)
-            Button("Open NabuAuth account") { NSWorkspace.shared.open(URL(string:"https://auth.nabuxai.com")!) }
-        }.task { await model.checkGateway() }
+            HStack {
+                Button("Manage / switch accounts") { NSWorkspace.shared.open(URL(string:"https://link.nabuxai.com/")!) }
+                Button("Add account") { NSWorkspace.shared.open(URL(string:"https://link.nabuxai.com/auth/nabu/login?add=1")!) }
+            }
+        }.task {
+            while !Task.isCancelled {
+                await model.checkGateway()
+                try? await Task.sleep(nanoseconds: 10_000_000_000)
+            }
+        }
     }
     private var settings: some View {
         VStack(alignment:.leading,spacing:16) {
@@ -205,6 +362,15 @@ struct MainView: View {
                 Button("Enable login item") { model.setLogin(true) }
                 Button("Disable login item") { model.setLogin(false) }
             }
+            Divider()
+            Text("Software updates").font(.headline)
+            Text(model.updateStatus).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+            HStack {
+                Button("Check for updates") { model.checkUpdate() }
+                Button("Download verified update") { model.checkUpdate(download:true) }
+                Button("Install update") { model.checkUpdate(download:true,install:true) }
+            }.disabled(model.updateBusy)
+            Text("Packages are verified before installation. The previous version is retained for recovery.").font(.caption).foregroundStyle(.secondary)
             Divider()
             Text("Voice models").font(.headline)
             Text("TinyASR · Qwen / LM Studio · Cilla").foregroundStyle(mint)

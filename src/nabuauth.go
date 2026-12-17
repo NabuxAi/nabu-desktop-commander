@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -30,10 +31,16 @@ type nabuSession struct {
 	subject string
 	expires time.Time
 }
+type nabuAccount struct {
+	session nabuSession
+	label string
+}
+
 type nabuSSO struct {
 	mu       sync.Mutex
 	flows    map[string]nabuFlow
 	sessions map[string]nabuSession
+	accounts map[string]map[string]nabuAccount
 	allowed  map[string]bool
 	secret   string
 	client   *http.Client
@@ -52,7 +59,7 @@ func newNabuSSO() *nabuSSO {
 			secret = strings.TrimSpace(string(b))
 		}
 	}
-	a := &nabuSSO{flows: map[string]nabuFlow{}, sessions: map[string]nabuSession{}, allowed: map[string]bool{}, secret: secret}
+	a := &nabuSSO{flows: map[string]nabuFlow{}, sessions: map[string]nabuSession{}, accounts: map[string]map[string]nabuAccount{}, allowed: map[string]bool{}, secret: secret}
 	for _, sub := range strings.Split(os.Getenv("NABUAUTH_ALLOWED_SUBJECTS"), ",") {
 		if v := strings.TrimSpace(sub); v != "" {
 			a.allowed[v] = true
@@ -84,6 +91,7 @@ func (a *nabuSSO) prune(now time.Time) {
 	for k, v := range a.sessions {
 		if now.After(v.expires) {
 			delete(a.sessions, k)
+			delete(a.accounts, k)
 		}
 	}
 }
@@ -126,6 +134,9 @@ func (a *nabuSSO) start(w http.ResponseWriter, r *http.Request) {
 	nabuCookie(w, "__Host-nabu-flow", id, 300)
 	challenge := sha256.Sum256([]byte(verifier))
 	q := url.Values{"response_type": {"code"}, "client_id": {nabuClient}, "redirect_uri": {nabuCallback}, "scope": {"openid profile"}, "state": {state}, "code_challenge": {base64.RawURLEncoding.EncodeToString(challenge[:])}, "code_challenge_method": {"S256"}}
+	if r.URL.Query().Get("add") == "1" {
+		q.Set("prompt", "select_account")
+	}
 	http.Redirect(w, r, nabuIssuer+"/oauth/authorize?"+q.Encode(), http.StatusSeeOther)
 }
 func nabuDecode(r *http.Response, out any) error {
@@ -187,6 +198,8 @@ func (a *nabuSSO) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	var user struct {
 		Sub string `json:"sub"`
+		Name string `json:"name"`
+		Email string `json:"email"`
 	}
 	if nabuDecode(res, &user) != nil || !a.permits(user.Sub) {
 		fail(w, 403, "account not authorized for this workspace")
@@ -204,7 +217,33 @@ func (a *nabuSSO) callback(w http.ResponseWriter, r *http.Request) {
 		fail(w, 429, "too many sessions")
 		return
 	}
-	a.sessions[sid] = nabuSession{user.Sub, time.Now().Add(nabuSessionTTL)}
+	now := time.Now()
+	group := map[string]nabuAccount{}
+	if old, err := r.Cookie("__Host-nabu-session"); err == nil {
+		if previous, ok := a.sessions[old.Value]; ok && a.permits(previous.subject) {
+			for id, account := range a.accounts[old.Value] {
+				if account.session.expires.After(now) && a.permits(id) { group[id] = account }
+			}
+			if _, ok := group[previous.subject]; !ok { group[previous.subject] = nabuAccount{previous, previous.subject} }
+			if _, ok := group[user.Sub]; !ok && len(group) >= 10 {
+				a.mu.Unlock()
+				fail(w, 429, "Account limit reached. Sign out before adding another account.")
+				return
+			}
+			delete(a.sessions, old.Value)
+			delete(a.accounts, old.Value)
+		}
+	}
+	label := user.Name
+	if user.Email != "" {
+		if label != "" { label += " · " }
+		label += user.Email
+	}
+	if label == "" { label = user.Sub }
+	session := nabuSession{user.Sub, now.Add(nabuSessionTTL)}
+	group[user.Sub] = nabuAccount{session, label}
+	a.sessions[sid] = session
+	a.accounts[sid] = group
 	a.mu.Unlock()
 	nabuCookie(w, "__Host-nabu-session", sid, int(nabuSessionTTL.Seconds()))
 	http.Redirect(w, r, "/connect", http.StatusSeeOther)
@@ -217,11 +256,60 @@ func (a *nabuSSO) logout(w http.ResponseWriter, r *http.Request) {
 	if c, e := r.Cookie("__Host-nabu-session"); e == nil {
 		a.mu.Lock()
 		delete(a.sessions, c.Value)
+		delete(a.accounts, c.Value)
 		a.mu.Unlock()
 	}
 	nabuCookie(w, "__Host-nabu-session", "", -1)
 	write(w, 200, map[string]bool{"ok": true})
 }
 func (a *nabuSSO) status(w http.ResponseWriter, r *http.Request) {
-	write(w, 200, map[string]bool{"enabled": a.enabled(), "authenticated": a.subject(r) != ""})
+	w.Header().Set("Cache-Control", "no-store")
+	type accountView struct {
+		ID string `json:"id"`
+		Label string `json:"label"`
+	}
+	views := []accountView{}
+	active := ""
+	if c, err := r.Cookie("__Host-nabu-session"); err == nil && a.enabled() {
+		a.mu.Lock()
+		now := time.Now()
+		a.prune(now)
+		if session, ok := a.sessions[c.Value]; ok && a.permits(session.subject) {
+			active = session.subject
+			for id, account := range a.accounts[c.Value] {
+				if account.session.expires.After(now) && a.permits(id) { views = append(views, accountView{id, account.label}) }
+			}
+			if len(views) == 0 { views = append(views, accountView{active, active}) }
+		}
+		a.mu.Unlock()
+	}
+	sort.Slice(views, func(i,j int) bool { return views[i].Label < views[j].Label })
+	write(w, 200, map[string]any{"enabled": a.enabled(), "authenticated": active != "", "active_account": active, "accounts": views})
+}
+
+func (a *nabuSSO) switchAccount(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Header.Get("Origin") != nabuOrigin { fail(w, 403, "invalid origin"); return }
+	if !a.enabled() { fail(w, 503, "NabuAuth is not configured"); return }
+	var in struct { Account string `json:"account"` }
+	if !decode(w,r,&in) { return }
+	c, err := r.Cookie("__Host-nabu-session")
+	if err != nil { fail(w, 401, "sign in again"); return }
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	now := time.Now()
+	a.prune(now)
+	current, ok := a.sessions[c.Value]
+	if !ok || !a.permits(current.subject) { fail(w, 401, "sign in again"); return }
+	group := a.accounts[c.Value]
+	target, ok := group[in.Account]
+	if !ok || !a.permits(in.Account) || !target.session.expires.After(now) { fail(w, 403, "account unavailable; sign in again"); return }
+	sid := nabuRandom()
+	if sid == "" { fail(w, 500, "session unavailable"); return }
+	delete(a.sessions,c.Value)
+	delete(a.accounts,c.Value)
+	a.sessions[sid] = target.session
+	a.accounts[sid] = group
+	nabuCookie(w,"__Host-nabu-session",sid,int(target.session.expires.Sub(now).Seconds()))
+	write(w,200,map[string]bool{"ok":true})
 }
