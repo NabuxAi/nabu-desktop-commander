@@ -497,7 +497,7 @@ func (g *Gateway) job(w http.ResponseWriter, r *http.Request) {
 		fail(w, 404, "not found")
 		return
 	}
-	if j.Status == "queued" && (time.Since(j.Created) >= time.Hour || (j.Operation=="pilot" && time.Since(j.Created)>=2*time.Minute)) {
+	if j.Status == "queued" && (time.Since(j.Created) >= time.Hour || ((j.Operation=="pilot" || j.Operation=="android_tasker") && time.Since(j.Created)>=2*time.Minute)) {
 		c := *j
 		c.Status = "expired"
 		write(w, 200, c)
