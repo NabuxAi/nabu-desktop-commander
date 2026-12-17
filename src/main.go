@@ -27,7 +27,7 @@ import (
 	"time"
 )
 
-const version = "0.5.1"
+var version = "0.6.0"
 const maxOutput = 128 * 1024
 const maxBody = 2 * 1024 * 1024
 
@@ -876,6 +876,8 @@ func main() {
 		e = connectDesktop(true)
 	case "version":
 		fmt.Println(version)
+	case "update":
+		e = update(os.Args[2:])
 	case "mcp":
 		e = mcp(os.Args[2:])
 	case "gateway":
