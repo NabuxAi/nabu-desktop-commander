@@ -2,6 +2,7 @@ package main
 
 import (
  "regexp"
+ "net/http"
  "time"
 )
 var androidAlias = regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$")
@@ -26,4 +27,15 @@ func (g *Gateway) queueAndroidCloud(c cloudClaims,d *Device,operation,task strin
  if g.save()!=nil{delete(g.state.Jobs,j.ID);if existed{g.state.MonthlyUsage[c.Subject]=previous}else{delete(g.state.MonthlyUsage,c.Subject)};return cloudError("could not persist request")}
  if g.notify!=nil{g.signal()}
  return cloudJobStatus(j)
+}
+
+// An authenticated Android agent may clear its own live presence on graceful stop.
+func (g *Gateway) androidDisconnect(w http.ResponseWriter,r *http.Request){
+ if r.Header.Get("Origin")!=""{fail(w,403,"browser origin not supported");return}
+ g.mu.Lock();defer g.mu.Unlock()
+ d:=g.authDevice(r)
+ if d==nil||d.OS!="android"||d.Owner==""{fail(w,401,"unauthorized Android device");return}
+ d.LastSeen=time.Time{}
+ d.DesktopActions=nil;d.DesktopApps=nil
+ write(w,200,map[string]string{"status":"offline"})
 }
