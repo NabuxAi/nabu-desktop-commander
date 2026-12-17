@@ -40,8 +40,10 @@ type Device struct {
 	LastSeen    time.Time `json:"last_seen,omitempty"`
 	ExecEnabled bool      `json:"exec_enabled"`
 	FileEnabled bool      `json:"file_enabled"`
+	PilotEnabled bool     `json:"pilot_enabled,omitempty"`
 }
 type Job struct {
+	PilotSteps []PilotStep `json:"pilot_steps,omitempty"`
 	ID           string    `json:"id"`
 	DeviceID     string    `json:"device_id"`
 	Argv         []string  `json:"argv,omitempty"`
@@ -81,6 +83,7 @@ type Config struct {
 	Server             string   `json:"server"`
 	DeviceID           string   `json:"device_id"`
 	Token              string   `json:"token"`
+	AllowPilot         bool     `json:"allow_pilot"`
 	AllowExec          bool     `json:"allow_exec"`
 	AllowedExecutables []string `json:"allowed_executables,omitempty"`
 	WorkspaceRoot      string   `json:"workspace_root,omitempty"`
@@ -88,6 +91,7 @@ type Config struct {
 	AllowFileWrite     bool     `json:"allow_file_write"`
 }
 type Heartbeat struct {
+	PilotEnabled bool `json:"pilot_enabled,omitempty"`
 	Host        string `json:"host"`
 	OS          string `json:"os"`
 	Arch        string `json:"arch"`
@@ -204,6 +208,7 @@ func (g *Gateway) routes() http.Handler {
 	m.HandleFunc("GET /v1/devices", g.adminOnly(g.devices))
 	m.HandleFunc("DELETE /v1/devices/{id}", g.adminOnly(g.revoke))
 	m.HandleFunc("POST /v1/jobs", g.adminOnly(g.submit))
+	m.HandleFunc("POST /v1/pilot/tasks", g.adminOnly(g.submitPilot))
 	m.HandleFunc("GET /v1/jobs/{id}", g.adminOnly(g.job))
 	m.HandleFunc("POST /v1/agent/heartbeat", g.heartbeat)
 	m.HandleFunc("POST /v1/agent/poll", g.poll)
@@ -341,7 +346,7 @@ func (g *Gateway) job(w http.ResponseWriter, r *http.Request) {
 		fail(w, 404, "not found")
 		return
 	}
-	if j.Status == "queued" && time.Since(j.Created) >= time.Hour {
+	if j.Status == "queued" && (time.Since(j.Created) >= time.Hour || (j.Operation=="pilot" && time.Since(j.Created)>=2*time.Minute)) {
 		c := *j
 		c.Status = "expired"
 		write(w, 200, c)
@@ -372,6 +377,7 @@ func (g *Gateway) heartbeat(w http.ResponseWriter, r *http.Request) {
 	d.Arch = in.Arch
 	d.ExecEnabled = in.ExecEnabled
 	d.FileEnabled = in.FileEnabled
+	d.PilotEnabled = in.PilotEnabled
 	d.LastSeen = time.Now().UTC()
 	write(w, 200, map[string]string{"status": "ok"})
 }
@@ -389,7 +395,7 @@ func (g *Gateway) poll(w http.ResponseWriter, r *http.Request) {
 		d.LastSeen = time.Now().UTC()
 		var selected *Job
 		for _, j := range g.state.Jobs {
-			if j.DeviceID == d.ID && j.Status == "queued" && time.Since(j.Created) < time.Hour && (selected == nil || j.Created.Before(selected.Created)) {
+			if j.DeviceID == d.ID && j.Status == "queued" && time.Since(j.Created) < time.Hour && (j.Operation != "pilot" || time.Since(j.Created)<2*time.Minute) && (selected == nil || j.Created.Before(selected.Created)) {
 				selected = j
 			}
 		}
@@ -567,6 +573,7 @@ func (l *limited) Write(p []byte) (int, error) {
 	return n, nil
 }
 func execute(ctx context.Context, j *Job, cfg Config) Result {
+	if j.Operation == "pilot" { return pilotExecute(ctx,j,cfg) }
 	if j.Operation == "download" || j.Operation == "edit" {
 		return transferJob(j, cfg)
 	}
@@ -658,7 +665,7 @@ func agent(args []string) error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
 	host, _ := os.Hostname()
-	hb := Heartbeat{Host: host, OS: runtime.GOOS, Arch: runtime.GOARCH, ExecEnabled: cfg.AllowExec, FileEnabled: cfg.FileRoot != ""}
+	hb := Heartbeat{PilotEnabled: cfg.AllowPilot && runtime.GOOS=="darwin", Host: host, OS: runtime.GOOS, Arch: runtime.GOARCH, ExecEnabled: cfg.AllowExec, FileEnabled: cfg.FileRoot != ""}
 	log.Printf("agent %s; server %s; remote execution enabled=%v", cfg.DeviceID, cfg.Server, cfg.AllowExec)
 	go func() {
 		for {
