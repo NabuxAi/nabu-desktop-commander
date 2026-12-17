@@ -95,6 +95,7 @@ type Gateway struct {
 	notify chan struct{}
 }
 type Config struct {
+	AllowRemoteScreenshot bool `json:"allow_remote_screenshot"`
 	CloudAdvancedOptIns []CloudAdvancedCapability `json:"cloud_advanced_opt_ins,omitempty"`
 	Server                 string            `json:"server"`
 	DeviceID               string            `json:"device_id"`
