@@ -37,12 +37,12 @@ Use this file as the durable handoff for subsequent development runs. Inspect cu
 GitHub Actions job failed before starting: account locked due to billing issue (run 50031892569). Do not alter billing. Local Mac has SDK 35, Java 17 at /opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home, and verified Gradle 8.9 distribution at /tmp/nabu-gradle.p1UQvf/gradle-8.9/bin/gradle (temporary path, rediscover if missing). Worktree /tmp/nabu-android-qa.kaZ6Xy/repo is temporary. Latest local build and lint succeeded despite earlier daemon warnings; use offline Gradle where possible. Device status and Tasker compatibility require actual phone tests. Release key provisioning and production deployment not verified.
 
 ## Next concrete step
-Verify APK and lint at latest code revision, then test Tasker/AutoInput callback and selected-document transfer on actual Android. Implement consent-bound, owner-only live screen transport (one-shot local snapshot exists) and PC-to-phone file delivery. Provision production signing only through an authorized release process; merge/deploy only after verified checks. Keep per-action approval and truthful results.
+Latest APK and lint verified at 9a433fa. Test Tasker/AutoInput callback and selected-document transfer on actual Android. Implement consent-bound, owner-only live screen transport (one-shot local snapshot exists) and PC-to-phone file delivery. Provision production signing only through an authorized release process; merge/deploy only after verified checks. Keep per-action approval and truthful results.
 
 ## Handoff rules
 Record last verified revision, tests run and outputs, files changed, next highest-priority action, unresolved blockers. Keep changes compatible with main and Nabu Pilot. Do not claim tests or releases that were not verified. Only user-authorized, transparent local actions; never broaden access silently.
 
 ## Verification at revision 9a433fa
 - Server go test -race ./... and go vet ./... passed; dashboard node syntax check passed. Offline OTA manifest signature and tamper rejection passed with ephemeral test key (not production).
-- Prior d89c0e6 APK compiled, but lint flagged pre-33 callback receiver registration. Fixed in 9a433fa; latest APK assembled after Kotlin daemon fallback. Final lint/signature/device status recorded separately once confirmed.
+- Prior d89c0e6 APK compiled, but lint flagged pre-33 callback receiver registration. Fixed in 9a433fa; latest APK assembled after Kotlin daemon fallback. Final assembleDebug and lintDebug passed; APK Signature Scheme v2 verified. File: Mac Downloads/Nabu-Android-Commander-0.1.0-9a433fa-debug.apk, 878653 bytes, SHA-256 0e827479c2117b310861794aac0c4a3c023d06cf710b9de95e4ba7a8346c9ad3. ADB still lists zero attached devices.
 - No Android runtime or release/deploy verification; no live stream, no production OTA key, no independently verified AutoInput action.
