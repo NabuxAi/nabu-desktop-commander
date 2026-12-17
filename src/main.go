@@ -40,6 +40,7 @@ type Device struct {
 	LastSeen    time.Time `json:"last_seen,omitempty"`
 	ExecEnabled bool      `json:"exec_enabled"`
 	FileEnabled bool      `json:"file_enabled"`
+	PilotInputEnabled bool `json:"pilot_input_enabled,omitempty"`
 	PilotEnabled bool     `json:"pilot_enabled,omitempty"`
 }
 type Job struct {
@@ -83,6 +84,7 @@ type Config struct {
 	Server             string   `json:"server"`
 	DeviceID           string   `json:"device_id"`
 	Token              string   `json:"token"`
+	PilotInputHelper string `json:"pilot_input_helper,omitempty"`
 	AllowPilot         bool     `json:"allow_pilot"`
 	AllowExec          bool     `json:"allow_exec"`
 	AllowedExecutables []string `json:"allowed_executables,omitempty"`
@@ -91,6 +93,7 @@ type Config struct {
 	AllowFileWrite     bool     `json:"allow_file_write"`
 }
 type Heartbeat struct {
+	PilotInputEnabled bool `json:"pilot_input_enabled,omitempty"`
 	PilotEnabled bool `json:"pilot_enabled,omitempty"`
 	Host        string `json:"host"`
 	OS          string `json:"os"`
@@ -378,6 +381,7 @@ func (g *Gateway) heartbeat(w http.ResponseWriter, r *http.Request) {
 	d.ExecEnabled = in.ExecEnabled
 	d.FileEnabled = in.FileEnabled
 	d.PilotEnabled = in.PilotEnabled
+	d.PilotInputEnabled = in.PilotInputEnabled
 	d.LastSeen = time.Now().UTC()
 	write(w, 200, map[string]string{"status": "ok"})
 }
@@ -665,7 +669,7 @@ func agent(args []string) error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
 	host, _ := os.Hostname()
-	hb := Heartbeat{PilotEnabled: cfg.AllowPilot && runtime.GOOS=="darwin", Host: host, OS: runtime.GOOS, Arch: runtime.GOARCH, ExecEnabled: cfg.AllowExec, FileEnabled: cfg.FileRoot != ""}
+	hb := Heartbeat{PilotInputEnabled:pilotInputConfigured(cfg), PilotEnabled: cfg.AllowPilot && runtime.GOOS=="darwin", Host: host, OS: runtime.GOOS, Arch: runtime.GOARCH, ExecEnabled: cfg.AllowExec, FileEnabled: cfg.FileRoot != ""}
 	log.Printf("agent %s; server %s; remote execution enabled=%v", cfg.DeviceID, cfg.Server, cfg.AllowExec)
 	go func() {
 		for {
