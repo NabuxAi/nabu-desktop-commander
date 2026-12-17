@@ -8,7 +8,7 @@ import (
 var androidAlias = regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$")
 func validAndroidTask(s string) bool {return androidAlias.MatchString(s)}
 func validAndroidAction(s string) bool {switch s {case "battery_status","media_volume_up","media_volume_down","media_mute","media_unmute":return true};return false}
-func isAndroidOperation(s string) bool{return s=="android_tasker"||s=="android_action"}
+func isAndroidOperation(s string) bool{return s=="android_tasker"||s=="android_action"||s=="android_file"}
 
 // Caller holds g.mu and has verified OAuth scope, ownership and local allowlist.
 func (g *Gateway) queueAndroidCloud(c cloudClaims,d *Device,operation,task string)map[string]any{
