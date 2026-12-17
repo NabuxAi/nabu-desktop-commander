@@ -83,6 +83,7 @@ type State struct {
 	MonthlyUsage map[string]monthlyUsage `json:"monthly_usage,omitempty"`
 }
 type Gateway struct {
+	androidFiles map[string]*androidFile
 	links  map[string]linkRequest
 	mu     sync.Mutex
 	state  State
@@ -234,6 +235,7 @@ func (g *Gateway) routes() http.Handler {
 	m.HandleFunc("GET /v1/workspace/jobs", workspaceOnly(g.jobs))
 	m.HandleFunc("POST /v1/workspace/jobs", workspaceOnly(g.submit))
 	m.HandleFunc("GET /v1/workspace/jobs/{id}", workspaceOnly(g.job))
+	m.HandleFunc("GET /v1/workspace/jobs/{id}/android-file",workspaceOnly(g.downloadAndroidFile))
 	m.HandleFunc("POST /v1/workspace/jobs/{id}/cancel", workspaceOnly(g.cancelJob))
 	m.HandleFunc("POST /v1/devices/{id}/pairing", g.adminOnly(g.pairingCode))
 	m.HandleFunc("GET /v1/jobs", g.adminOnly(g.jobs))
@@ -358,7 +360,7 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 	}
 	switch in.Operation {
 	case "exec", "list", "read", "download", "edit":
-	case "open_url", "search_web", "open_folder", "open_app", "android_tasker", "android_action":
+	case "open_url", "search_web", "open_folder", "open_app", "android_tasker", "android_action", "android_file":
 		if err := validateDesktopTarget(in.Operation, in.Path); err != nil {
 			fail(w, 400, err.Error())
 			return
@@ -373,6 +375,7 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 	}
 	// Never hold the gateway state lock during an external billing request.
 	owner := workspaceSubject(r)
+	if in.Operation=="android_file" && owner=="" {fail(w,403,"file transfer requires an owner workspace");return}
 	pro := false
 	if owner != "" {
 		g.mu.Lock()
@@ -609,6 +612,8 @@ func (g *Gateway) result(w http.ResponseWriter, r *http.Request) {
 		fail(w, 409, "not dispatched")
 		return
 	}
+	var androidPayload *androidFile
+	if j.Operation=="android_file" {var err error;androidPayload,err=g.stageAndroidFile(j,d,&in);if err!=nil{fail(w,400,err.Error());return}}
 	old := *j
 	j.Result = &in
 	j.Data = ""
@@ -621,6 +626,7 @@ func (g *Gateway) result(w http.ResponseWriter, r *http.Request) {
 		*j = old
 		return
 	}
+	g.keepAndroidFile(j.ID,androidPayload)
 	log.Printf("finished job %s status %s", j.ID, j.Status)
 	write(w, 200, map[string]string{"status": "recorded"})
 }
