@@ -7,7 +7,7 @@ Required deployment configuration (server-side secrets only):
 - Register a distinct confidential introspection client and inject its ID and secret as NABU_MCP_INTROSPECTION_CLIENT_ID and NABU_MCP_INTROSPECTION_CLIENT_SECRET.
 - Configure NABU_MCP_SUBJECT_GRANTS as JSON mapping each verified NabuAuth subject to {"devices":["enrolled-device-id"],"allow_mute":false}. Grant mute only after explicit device authorization and local policy verification.
 - Route HTTPS POST /mcp and GET /.well-known/oauth-protected-resource/mcp (also root metadata path) to the gateway.
-- The currently inspected NabuAuth source uses the OAuth client ID as token audience. Before production, implement and verify RFC 8707 resource binding and audience validation at issuer and resource server; do not deploy merely on the strength of client-ID matching.
+- Depends on NabuAuth PR #33 for a dedicated resource-bound access token and issuer identification. Deploy issuer and gateway together after CI and OAuth integration checks. Confirm the exact stable callback URL is actually assigned in OpenAI's developer console.
 - Enable the commander:control scope in NabuAuth and the OAuth client only after review; request it in the existing plugin configuration only then. Read-only tools work independently.
 - The fixed mute action supports macOS only and requires the existing agent's local execution policy to allow /usr/bin/osascript. No raw commands or policy bypass. A queued request is not a verified execution; only a successful result with true confirms mute. Windows/Linux and other actions are not implemented by this draft.
 
