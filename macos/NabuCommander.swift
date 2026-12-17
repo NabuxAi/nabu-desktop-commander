@@ -100,7 +100,7 @@ struct CommanderProfile: Codable, Identifiable {
     @Published var updateBusy = false
     @Published var loginStatus = "Not configured"
     @Published var message = ""
-    @Published var page = "Setup"
+    @Published var page = "Overview"
     var required: [Access] {
         (desktopEnabled ? [.screen, .accessibility] : []) + (voiceEnabled ? [.microphone] : [])
     }
@@ -250,39 +250,155 @@ struct CommanderProfile: Codable, Identifiable {
     }
 }
 
+private let auroraViolet = Color(red:0.60,green:0.38,blue:0.99)
+private let auroraCyan = Color(red:0.31,green:0.86,blue:1)
+private let auroraMint = Color(red:0.35,green:0.91,blue:0.72)
+
+private struct AuroraGlass: ViewModifier {
+    var tint: Color = auroraViolet
+    func body(content: Content) -> some View {
+        content.padding(16)
+            .background(LinearGradient(colors:[tint.opacity(0.23),Color.white.opacity(0.035)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:18))
+            .overlay(RoundedRectangle(cornerRadius:18).strokeBorder(tint.opacity(0.36),lineWidth:1))
+            .shadow(color:.black.opacity(0.17),radius:12,y:6)
+    }
+}
+private struct AuroraButton: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.system(size:15,weight:.semibold))
+            .padding(.vertical,13).padding(.horizontal,25)
+            .frame(maxWidth:.infinity)
+            .background(LinearGradient(colors:[auroraViolet,Color(red:0.30,green:0.27,blue:0.91),auroraCyan],startPoint:.bottomLeading,endPoint:.topTrailing),in:RoundedRectangle(cornerRadius:17))
+            .overlay(RoundedRectangle(cornerRadius:17).strokeBorder(.white.opacity(0.55),lineWidth:1))
+            .shadow(color:auroraViolet.opacity(0.52),radius:14,y:5)
+            .opacity(enabled ? 1 : 0.45)
+            .scaleEffect(configuration.isPressed && !reduced ? 0.97 : 1)
+            .animation(reduced ? nil : .spring(response:0.24,dampingFraction:0.75),value:configuration.isPressed)
+    }
+}
+private struct AuroraMark: View {
+    var body: some View {
+        Image(systemName:"sparkle").resizable().scaledToFit()
+            .foregroundStyle(LinearGradient(colors:[.white,auroraCyan,auroraViolet],startPoint:.topLeading,endPoint:.bottomTrailing))
+            .shadow(color:auroraViolet.opacity(0.8),radius:9)
+    }
+}
+private struct AuroraDevice: View {
+    var online: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var floating = false
+    var body: some View {
+        ZStack {
+            Ellipse().fill(auroraViolet.opacity(0.3)).frame(width:310,height:75).blur(radius:30).offset(y:45)
+            ForEach(0..<3) { i in
+                Ellipse().stroke(LinearGradient(colors:[auroraCyan.opacity(0.9),auroraViolet.opacity(0.9),.white.opacity(0.65)],startPoint:.leading,endPoint:.trailing),lineWidth:i == 0 ? 2 : 0.7)
+                    .frame(width:CGFloat(310+i*29),height:CGFloat(64+i*16)).opacity(i == 0 ? 0.95 : 0.26).offset(y:50)
+            }
+            VStack(spacing:0) {
+                ZStack {
+                    RoundedRectangle(cornerRadius:10).fill(Color(red:0.07,green:0.06,blue:0.17))
+                    RoundedRectangle(cornerRadius:6).fill(LinearGradient(colors:[Color(red:0.06,green:0.13,blue:0.36),auroraViolet.opacity(0.85),Color(red:0.12,green:0.09,blue:0.34)],startPoint:.topLeading,endPoint:.bottomTrailing)).padding(6)
+                    Ellipse().fill(auroraCyan.opacity(0.45)).frame(width:140,height:45).blur(radius:22).rotationEffect(.degrees(-23))
+                    AuroraMark().frame(width:63,height:63)
+                }.frame(width:212,height:130)
+                    .overlay(RoundedRectangle(cornerRadius:10).strokeBorder(LinearGradient(colors:[.white.opacity(0.95),auroraViolet,auroraCyan],startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:2))
+                RoundedRectangle(cornerRadius:5).fill(LinearGradient(colors:[.white,Color(red:0.54,green:0.52,blue:0.76),auroraCyan],startPoint:.top,endPoint:.bottom)).frame(width:252,height:10)
+            }.rotation3DEffect(.degrees(-8),axis:(x:0,y:1,z:0)).offset(y:floating ? -9 : 0)
+            .shadow(color:auroraViolet.opacity(0.5),radius:20,y:8)
+        }.frame(height:185).frame(maxWidth:.infinity)
+        .accessibilityHidden(true)
+        .onAppear { if !reduced { withAnimation(.easeInOut(duration:3).repeatForever(autoreverses:true)) { floating = true } } }
+        .onChange(of:reduced) { value in if value { withAnimation(nil) { floating = false } } else { withAnimation(.easeInOut(duration:3).repeatForever(autoreverses:true)) { floating = true } } }
+    }
+}
 struct MainView: View {
     @ObservedObject var model: SetupModel
     @Environment(\.scenePhase) private var phase
-    private let mint = Color(red:0.45,green:0.88,blue:0.70)
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    private let mint = auroraMint
+    private let links = [("Overview","square.grid.2x2"),("Connection","desktopcomputer"),("AI Control","sparkles"),("Requests","terminal"),("Setup","checkmark.shield"),("Accounts","person.crop.circle"),("Settings","gearshape")]
     var body: some View {
         HStack(spacing:0) {
-            VStack(alignment:.leading,spacing:16) {
-                HStack { Image(systemName:"terminal.fill").foregroundStyle(mint); Text("NABU").font(.system(size:23,weight:.bold,design:.monospaced)) }
-                Text("DESKTOP COMMANDER").font(.caption2).tracking(1.1).foregroundStyle(.secondary)
-                Divider()
-                ForEach(["Setup","Connection","Settings"],id:\.self) { p in
-                    Button { model.page=p } label: {
-                        Label(p,systemImage:p=="Setup" ? "checkmark.shield" : p=="Connection" ? "network" : "gearshape")
-                            .frame(maxWidth:.infinity,alignment:.leading).padding(10)
-                            .background(model.page==p ? mint.opacity(0.15) : .clear,in:RoundedRectangle(cornerRadius:8))
+            VStack(alignment:.leading,spacing:12) {
+                HStack(spacing:10) {
+                    AuroraMark().frame(width:38,height:38)
+                    VStack(alignment:.leading,spacing:2) {
+                        Text("Nabu").font(.system(size:25,weight:.bold))
+                        Text("Desktop Commander").font(.system(size:11)).foregroundStyle(.white.opacity(0.68))
+                    }
+                }.padding(.bottom,24)
+                ForEach(links,id:\.0) { item in
+                    Button { withAnimation(reduced ? nil : .easeInOut(duration:0.18)) { model.page=item.0 } } label: {
+                        HStack(spacing:12) {
+                            Image(systemName:item.1).font(.system(size:17)).frame(width:23)
+                            Text(item.0 == "Setup" ? "Permissions" : item.0).font(.system(size:14,weight:model.page == item.0 ? .semibold : .regular))
+                            Spacer(minLength:0)
+                        }.padding(12)
+                            .background(model.page==item.0 ? auroraViolet.opacity(0.35) : .clear,in:RoundedRectangle(cornerRadius:12))
+                            .overlay(RoundedRectangle(cornerRadius:12).strokeBorder(model.page==item.0 ? Color.white.opacity(0.25) : .clear,lineWidth:1))
                     }.buttonStyle(.plain)
                 }
                 Spacer()
-                Label("Native preview",systemImage:"circle.fill").font(.caption).foregroundStyle(mint)
-            }.padding(20).frame(width:215).background(Color(nsColor:.controlBackgroundColor))
+                Label(model.deviceOnline ? "Device connected" : "Device not connected",systemImage:"circle.fill").font(.caption).foregroundStyle(model.deviceOnline ? mint : .white.opacity(0.6))
+            }.padding(19).frame(width:220).background(Color.white.opacity(0.055))
             ScrollView {
-                VStack(alignment:.leading,spacing:18) {
-                    if model.page=="Setup" { setup }
-                    else if model.page=="Connection" { connection }
-                    else { settings }
-                    if !model.message.isEmpty { Text(model.message).font(.caption).foregroundStyle(.secondary) }
-                }.padding(30).frame(maxWidth:780,alignment:.leading).frame(maxWidth:.infinity,alignment:.center)
+                VStack(alignment:.leading,spacing:17) {
+                    switch model.page {
+                    case "Overview": overview
+                    case "Setup": setup
+                    case "Connection","Accounts": connection
+                    case "AI Control": portal("AI Control","Open the authorized cloud workspace to select a device and send supported commands.","sparkles")
+                    case "Requests": portal("Requests","Open the cloud workspace to inspect real request history and results.","terminal")
+                    default: settings
+                    }
+                    if !model.message.isEmpty { Text(model.message).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
+                }.padding(26).frame(maxWidth:820,alignment:.leading).frame(maxWidth:.infinity,alignment:.center)
             }
-        }.frame(minWidth:800,minHeight:600)
+        }.frame(minWidth:850,minHeight:640)
+        .background {
+            ZStack {
+                Color(red:0.075,green:0.045,blue:0.18)
+                LinearGradient(colors:[auroraViolet.opacity(0.32),.clear,auroraCyan.opacity(0.12)],startPoint:.topLeading,endPoint:.bottomTrailing)
+                RadialGradient(colors:[auroraViolet.opacity(0.37),.clear],center:.init(x:0.68,y:0.27),startRadius:10,endRadius:410)
+            }.ignoresSafeArea()
+        }
         .preferredColorScheme(.dark)
-        .onAppear { model.refresh() }
+        .tint(auroraViolet)
+        .task { model.refresh(); while !Task.isCancelled { await model.checkGateway(); try? await Task.sleep(nanoseconds:10_000_000_000) } }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in model.stopConnector() }
         .onChange(of:phase) { p in if p == .active { model.refresh() } }
+    }
+    private func card(_ title:String,_ value:String,_ symbol:String,_ color:Color) -> some View {
+        HStack(spacing:12) {
+            Image(systemName:symbol).font(.system(size:25,weight:.medium)).foregroundStyle(color).frame(width:45,height:45)
+                .background(color.opacity(0.14),in:RoundedRectangle(cornerRadius:13))
+            VStack(alignment:.leading,spacing:4) { Text(title).font(.system(size:15,weight:.semibold)); Text(value).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+            Spacer(minLength:0)
+        }.frame(maxWidth:.infinity,alignment:.leading).modifier(AuroraGlass(tint:color))
+    }
+    private var overview: some View {
+        VStack(spacing:14) {
+            AuroraDevice(online:model.deviceOnline)
+            Text(model.deviceOnline ? "Your Mac is connected." : "Your Mac, in your control.").font(.system(size:34,weight:.bold)).multilineTextAlignment(.center)
+            Label(model.deviceOnline ? "Connected" : "Not connected",systemImage:"circle.fill").foregroundStyle(model.deviceOnline ? mint : .secondary).font(.subheadline)
+            LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:12) {
+                Button { model.page="Connection" } label:{card("Devices",model.deviceStatus,"desktopcomputer",auroraCyan)}.buttonStyle(.plain)
+                Button { model.page="Requests" } label:{card("Requests","View live history","waveform.path",auroraViolet)}.buttonStyle(.plain)
+                Button { model.page="Setup" } label:{card("Permissions",model.ready ? "Setup complete" : "Review local permissions","checkmark.shield",mint)}.buttonStyle(.plain)
+                Button { model.page="Connection" } label:{card("Cloud",model.gatewayStatus,"cloud",auroraViolet)}.buttonStyle(.plain)
+            }
+            Button { model.page = model.ready ? "AI Control" : "Setup" } label: { Label(model.ready ? "Launch AI Control" : "Set up AI Control",systemImage:"sparkle") }.buttonStyle(AuroraButton())
+        }.frame(maxWidth:.infinity)
+    }
+    private func portal(_ title:String,_ detail:String,_ symbol:String) -> some View {
+        VStack(spacing:20) {
+            AuroraDevice(online:model.deviceOnline)
+            Label(title,systemImage:symbol).font(.largeTitle.bold())
+            Text(detail).multilineTextAlignment(.center).foregroundStyle(.secondary)
+            Button("Open command center") { model.openDashboard() }.buttonStyle(AuroraButton()).disabled(model.profileBusy)
+        }.frame(maxWidth:.infinity).modifier(AuroraGlass())
     }
     private var setup: some View {
         VStack(alignment:.leading,spacing:16) {
@@ -302,18 +418,18 @@ struct MainView: View {
                     Spacer()
                     if model.permissions[a] != true { Button("Grant permission") { model.request(a) } }
                     Button("Settings") { model.settings(a) }.buttonStyle(.borderless)
-                }.padding(14).background(.quaternary,in:RoundedRectangle(cornerRadius:12))
+                }.modifier(AuroraGlass(tint:auroraCyan))
             }
             HStack {
                 Image(systemName:"folder").foregroundStyle(mint)
                 VStack(alignment:.leading) { Text("Project workspace").font(.headline); Text(model.workspace?.path ?? "No folder chosen").font(.caption).foregroundStyle(.secondary) }
                 Spacer()
                 Button("Choose folder") { model.chooseWorkspace() }
-            }.padding(14).background(.quaternary,in:RoundedRectangle(cornerRadius:12))
+            }.modifier(AuroraGlass(tint:auroraCyan))
             HStack {
                 Button("Check again") { model.refresh() }
                 Spacer()
-                Button("Continue") { model.page="Connection" }.buttonStyle(.borderedProminent).tint(mint).disabled(!model.ready)
+                Button("Continue") { model.page="Connection" }.buttonStyle(.borderedProminent).tint(auroraViolet).disabled(!model.ready)
             }
             Text("Full Disk Access, global input monitoring and broad Automation permissions are not required by this preview. You can change or revoke permissions in System Settings at any time.").font(.caption).foregroundStyle(.secondary)
         }
@@ -345,11 +461,6 @@ struct MainView: View {
             HStack {
                 Button("Manage / switch accounts") { NSWorkspace.shared.open(URL(string:"https://link.nabuxai.com/")!) }
                 Button("Add account") { NSWorkspace.shared.open(URL(string:"https://link.nabuxai.com/auth/nabu/login?add=1")!) }
-            }
-        }.task {
-            while !Task.isCancelled {
-                await model.checkGateway()
-                try? await Task.sleep(nanoseconds: 10_000_000_000)
             }
         }
     }
@@ -383,11 +494,25 @@ struct MainView: View {
     @StateObject private var model = SetupModel()
     var body: some Scene {
         WindowGroup("Nabu Desktop Commander") { MainView(model:model) }
-        MenuBarExtra("Nabu Commander",systemImage:"terminal") {
-            Button("Open command center") { model.openDashboard() }
-            Button("Refresh permissions") { model.refresh() }
-            Divider()
-            Button("Quit") { NSApplication.shared.terminate(nil) }
-        }
+        MenuBarExtra("Nabu Commander",systemImage:"sparkle") {
+            VStack(alignment:.leading,spacing:13) {
+                HStack {
+                    AuroraMark().frame(width:32,height:32)
+                    VStack(alignment:.leading) {
+                        Text("Nabu Commander").font(.headline)
+                        Label(model.deviceOnline ? "Connected" : "Not connected",systemImage:"circle.fill").font(.caption).foregroundStyle(model.deviceOnline ? auroraMint : .secondary)
+                    }
+                }
+                Divider()
+                Label(model.gatewayStatus,systemImage:"cloud").font(.caption)
+                Button("Open command center") { model.openDashboard() }.buttonStyle(AuroraButton()).disabled(model.profileBusy)
+                Button("Check connection") { Task { await model.checkGateway() } }
+                Button("Refresh permissions") { model.refresh() }
+                Divider()
+                Button("Quit") { NSApplication.shared.terminate(nil) }
+            }.padding(18).frame(width:290)
+            .background(Color(red:0.10,green:0.07,blue:0.22))
+            .preferredColorScheme(.dark)
+        }.menuBarExtraStyle(.window)
     }
 }
