@@ -357,7 +357,7 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 	}
 	switch in.Operation {
 	case "exec", "list", "read", "download", "edit":
-	case "open_url", "search_web", "open_folder", "open_app":
+	case "open_url", "search_web", "open_folder", "open_app", "android_tasker":
 		if err := validateDesktopTarget(in.Operation, in.Path); err != nil {
 			fail(w, 400, err.Error())
 			return
@@ -396,6 +396,10 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 	if isDesktopOperation(in.Operation) {
 		if time.Since(d.LastSeen) > 45*time.Second || !slices.Contains(d.DesktopActions, in.Operation) {
 			fail(w, 409, "the selected device is offline or does not allow this desktop action")
+			return
+		}
+		if in.Operation == "android_tasker" && (d.OS != "android" || !slices.Contains(d.DesktopApps,in.Path)) {
+			fail(w, 409, "Android task is not locally approved")
 			return
 		}
 		if in.Operation == "open_app" && !slices.Contains(d.DesktopApps, in.Path) {
@@ -548,6 +552,7 @@ func (g *Gateway) poll(w http.ResponseWriter, r *http.Request) {
 			if j.DeviceID == d.ID && j.Status == "queued" && time.Since(j.Created) < time.Hour &&
 				(j.Operation != "pilot" || time.Since(j.Created) < 2*time.Minute) &&
 				(!isDesktopOperation(j.Operation) || slices.Contains(d.DesktopActions, j.Operation)) &&
+				(j.Operation != "android_tasker" || (d.OS=="android" && slices.Contains(d.DesktopApps,j.Path) && time.Since(j.Created)<2*time.Minute)) &&
 				(selected == nil || j.Created.Before(selected.Created)) {
 				selected = j
 			}
