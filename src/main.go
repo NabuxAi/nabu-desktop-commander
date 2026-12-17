@@ -84,6 +84,7 @@ type State struct {
 }
 type Gateway struct {
 	mobileAttachments map[string]mobileAttachment
+ browserStreams map[string]*browserStream
 	links  map[string]linkRequest
 	mu     sync.Mutex
 	state  State
@@ -244,6 +245,9 @@ func (g *Gateway) routes() http.Handler {
 	m.HandleFunc("POST /v1/workspace/jobs", workspaceOnly(g.submit))
 	m.HandleFunc("POST /v1/workspace/device-command", workspaceOnly(g.workspaceDeviceCommand))
  m.HandleFunc("POST /v1/workspace/browser",workspaceOnly(g.workspaceBrowser))
+ m.HandleFunc("GET /v1/workspace/browser/{id}/frame",workspaceOnly(g.browserViewFrame))
+ m.HandleFunc("POST /v1/workspace/browser/{id}/stop",workspaceOnly(g.browserStopFrame))
+ m.HandleFunc("POST /v1/agent/browser/{id}/frame",g.browserReceiveFrame)
  m.HandleFunc("GET /v1/workspace/browser/{id}",workspaceOnly(g.workspaceBrowserResult))
 	m.HandleFunc("GET /v1/workspace/jobs/{id}", workspaceOnly(g.job))
 	m.HandleFunc("GET /v1/workspace/jobs/{id}/attachment", workspaceOnly(g.workspaceMobileAttachment))
@@ -899,7 +903,8 @@ func agent(args []string) error {
 			continue
 		}
 		log.Printf("running job %s", j.ID)
-		r := execute(ctx, j, cfg)
+		jobCtx:=context.WithValue(ctx,browserFrameSenderKey{},browserFrameSender(func(frameCtx context.Context, frame string)error{return c.call(frameCtx,"POST","/v1/agent/browser/"+url.PathEscape(j.ID)+"/frame",map[string]string{"data":frame},nil)}))
+  r := execute(jobCtx, j, cfg)
 		for ctx.Err() == nil {
 			e = c.call(ctx, "POST", "/v1/agent/result/"+url.PathEscape(j.ID), r, nil)
 			if e == nil {
