@@ -100,7 +100,7 @@ func cloudJobStatus(j *Job) map[string]any {
  if status=="queued" && (time.Since(j.Created)>=time.Hour || (isAndroidOperation(j.Operation) && time.Since(j.Created)>=2*time.Minute)) { status="expired" }
  if status=="running" && time.Since(j.Started)>time.Duration(j.Timeout+60)*time.Second { status="unknown" }
  out:=map[string]any{"request_id":j.ID,"device_id":j.DeviceID,"status":status,"created":j.Created}
- if j.Result!=nil {out["exit_code"]=j.Result.ExitCode;if j.Operation=="android_tasker" {out["tasker_handoff"]=status=="completed";out["task_completion_verified"]=false} else if j.Operation=="android_action" {out["result"]=j.Result.Stdout;out["action_verified"]=status=="completed"} else {out["mute_verified"]=status=="completed" && strings.TrimSpace(j.Result.Stdout)=="true"}}
+ if j.Result!=nil {out["exit_code"]=j.Result.ExitCode;if j.Operation=="android_tasker" {out["tasker_handoff"]=status=="completed"||j.Result.Stdout=="Tasker reported failure";out["tasker_reported_status"]="unknown";if j.Result.Stdout=="Tasker reported success"{out["tasker_reported_status"]="success"}else if j.Result.Stdout=="Tasker reported failure"{out["tasker_reported_status"]="failed"};out["task_completion_verified"]=false} else if j.Operation=="android_action" {out["result"]=j.Result.Stdout;out["action_verified"]=status=="completed"} else {out["mute_verified"]=status=="completed" && strings.TrimSpace(j.Result.Stdout)=="true"}}
  return out
 }
 func (g *Gateway) cloudCall(c cloudClaims, grant cloudGrant, name string, args json.RawMessage) map[string]any {
