@@ -51,6 +51,8 @@ type Device struct {
 	PilotEnabled      bool       `json:"pilot_enabled,omitempty"`
 }
 type Job struct {
+	CloudAdvancedScope string `json:"cloud_advanced_scope,omitempty"`
+	CloudAdvancedExpires time.Time `json:"cloud_advanced_expires,omitempty"`
 	CloudSubject string `json:"cloud_subject,omitempty"`
 	PilotSteps []PilotStep `json:"pilot_steps,omitempty"`
 	ID           string    `json:"id"`
