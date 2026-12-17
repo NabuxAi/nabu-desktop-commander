@@ -20,6 +20,10 @@ type PilotStep struct {
  Action string `json:"action"`
  URL string `json:"url,omitempty"`
  Muted *bool `json:"muted,omitempty"`
+ X *int `json:"x,omitempty"`
+ Y *int `json:"y,omitempty"`
+ Text string `json:"text,omitempty"`
+ Seconds int `json:"seconds,omitempty"`
 }
 type PilotPlan struct {
  DeviceID string `json:"device_id"`
@@ -34,13 +38,23 @@ type PilotOutcome struct {
 }
 func validatePilot(steps []PilotStep, timeout int) error {
  if len(steps)<1 || len(steps)>20 || timeout<10 || timeout>180 { return errors.New("1-20 steps and timeout 10-180 seconds required") }
+ total:=0
  for _,s:=range steps {
+  total+=len(s.URL)+len(s.Text)
+  if total>1500{return errors.New("plan content exceeds local approval limit")}
+  inputFields:=s.X!=nil||s.Y!=nil||s.Text!=""||s.Seconds!=0
   switch s.Action {
   case "open_url":
    u,e:=url.Parse(s.URL)
-   if e!=nil || (u.Scheme!="https" && u.Scheme!="http") || u.Hostname()=="" || u.User!=nil || len(s.URL)>2048 || s.Muted!=nil { return errors.New("open_url requires an HTTP(S) URL without credentials") }
+   if e!=nil || (u.Scheme!="https" && u.Scheme!="http") || u.Hostname()=="" || u.User!=nil || len(s.URL)>1024 || s.Muted!=nil || inputFields { return errors.New("open_url requires an HTTP(S) URL without credentials") }
   case "set_mute":
-   if s.Muted==nil || s.URL!="" { return errors.New("set_mute requires muted boolean") }
+   if s.Muted==nil || s.URL!="" || inputFields { return errors.New("set_mute requires muted boolean") }
+  case "mouse_click":
+   if s.X==nil||s.Y==nil||*s.X<0||*s.Y<0||*s.X>20000||*s.Y>20000||s.URL!=""||s.Muted!=nil||s.Text!=""||s.Seconds!=0{return errors.New("mouse_click requires explicit nonnegative main-display coordinates")}
+  case "keyboard_text":
+   if s.Text==""||len(s.Text)>512||strings.ContainsAny(s.Text,"\x00\r\n\t")||s.URL!=""||s.Muted!=nil||s.X!=nil||s.Y!=nil||s.Seconds!=0{return errors.New("keyboard_text requires bounded single-line text")}
+  case "wait":
+   if s.Seconds<1||s.Seconds>10||s.URL!=""||s.Muted!=nil||s.X!=nil||s.Y!=nil||s.Text!=""{return errors.New("wait requires 1-10 seconds")}
   default: return errors.New("unsupported Pilot action")
   }
  }
@@ -51,6 +65,7 @@ func (g *Gateway) queuePilot(p PilotPlan) (*Job,error) {
  g.mu.Lock();defer g.mu.Unlock()
  d:=g.state.Devices[p.DeviceID]
  if d==nil || d.OS!="darwin" || !d.PilotEnabled || d.LastSeen.IsZero() || time.Since(d.LastSeen)>=45*time.Second {return nil,errors.New("online macOS device with local Pilot opt-in required")}
+ for _,s:=range p.Steps{if (s.Action=="mouse_click"||s.Action=="keyboard_text")&&!d.PilotInputEnabled{return nil,errors.New("device has not opted in to native input helper")}}
  if len(g.state.Jobs)>=10000{return nil,errors.New("job history full")}
  for _,j:=range g.state.Jobs{
   if j.DeviceID==p.DeviceID && j.Operation=="pilot" && (j.Status=="running" || (j.Status=="queued" && time.Since(j.Created)<2*time.Minute)){return nil,errors.New("device already has an active Pilot task")}
@@ -95,7 +110,14 @@ func pilotExecute(ctx context.Context,j *Job,cfg Config) Result {
  // Local user reviews the exact requested actions before any are executed.
  var lines []string
  for i,s:=range j.PilotSteps{
-  if s.Action=="set_mute"{lines=append(lines,fmt.Sprintf("%d. Set output mute: %t",i+1,*s.Muted))}else{lines=append(lines,fmt.Sprintf("%d. Open URL: %s",i+1,s.URL))}
+  switch s.Action{
+  case "set_mute":lines=append(lines,fmt.Sprintf("%d. Set output mute: %t",i+1,*s.Muted))
+  case "open_url":lines=append(lines,fmt.Sprintf("%d. Open URL: %q",i+1,s.URL))
+  case "mouse_click":lines=append(lines,fmt.Sprintf("%d. Click main display: %d, %d",i+1,*s.X,*s.Y))
+  case "keyboard_text":lines=append(lines,fmt.Sprintf("%d. Type text: %q",i+1,s.Text))
+  case "wait":lines=append(lines,fmt.Sprintf("%d. Wait: %d seconds",i+1,s.Seconds))
+  }
+  if (s.Action=="mouse_click"||s.Action=="keyboard_text")&&!pilotInputConfigured(cfg){return deny("native input helper not enabled locally")}
  }
  script:=`on run argv
  display dialog (item 1 of argv) with title "Nabu Pilot — Remote task approval" buttons {"Deny", "Approve"} default button "Deny" cancel button "Deny" giving up after 30
@@ -111,6 +133,13 @@ end run`
   case "open_url":
    if e:=exec.CommandContext(ctx,"/usr/bin/open",s.URL).Run();e!=nil{return "",e}
    return "OS accepted URL open request; page contents not verified",nil
+  case "wait":
+   select {case <-ctx.Done():return "",ctx.Err();case <-time.After(time.Duration(s.Seconds)*time.Second):return "wait elapsed",nil}
+  case "mouse_click","keyboard_text":
+   args:=[]string{"type",s.Text};if s.Action=="mouse_click"{args=[]string{"click",fmt.Sprint(*s.X),fmt.Sprint(*s.Y)}}
+   if !pilotInputConfigured(cfg){return "",errors.New("native input helper unavailable")}
+   b,e:=exec.CommandContext(ctx,cfg.PilotInputHelper,args...).CombinedOutput();if e!=nil{return "",fmt.Errorf("native input rejected: %s",strings.TrimSpace(string(b)))}
+   return "Native input events posted; application outcome not verified",nil
   case "set_mute":
    value:="false";if *s.Muted{value="true"}
    b,e:=exec.CommandContext(ctx,"/usr/bin/osascript","-e","set volume output muted "+value,"-e","output muted of (get volume settings)").Output()
@@ -120,4 +149,9 @@ end run`
   }
   return "",errors.New("unsupported action")
  })
+}
+
+func pilotInputConfigured(cfg Config) bool {
+ if !cfg.AllowPilot || runtime.GOOS!="darwin" || !filepath.IsAbs(cfg.PilotInputHelper){return false}
+ info,e:=os.Stat(cfg.PilotInputHelper);return e==nil && info.Mode().IsRegular() && info.Mode().Perm()&0111!=0
 }
