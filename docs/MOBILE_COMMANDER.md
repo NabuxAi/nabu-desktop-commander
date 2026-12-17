@@ -29,9 +29,7 @@ only on a device you own or are authorized to administer. Do not distribute
 this remote-control accessibility implementation on Google Play without
 confirming compliance with the current accessibility policy.
 
-No unattended remote access, bypass of OS permission prompts, screen capture,
-file transfer, shell, microphone/camera access or lock-screen control is
-implemented in this mobile preview.
+No unattended remote access, bypass of OS permission prompts, continuous screen capture, shell, microphone/camera access or lock-screen control is implemented in this mobile preview. See the single-frame and file-sharing preview below.
 
 ## iOS
 
@@ -99,5 +97,25 @@ No broad storage permission is requested.
 {"device_id":"PHONE_ID","action":"file_info"}
 ```
 
-Screen capture, continuous streaming, remote microphone input and full file
-transfer are still not implemented.
+Continuous streaming, remote microphone input and large-file transfer are still not implemented.
+
+
+## Temporary attachments and Android screenshot preview
+
+`file_share` is available on both phones. The user selects one document with
+the system picker and approves sharing again. A maximum of 512 KiB is accepted.
+The server verifies the SHA-256 and stores document bytes in bounded temporary
+memory for ten minutes; bytes are not included in persisted job history.
+Filename, size, hash and request metadata remain in the job history. The linked
+account can download through the authenticated workspace URL returned by
+`request_result`. Restarting the server discards pending attachments.
+
+`screen_snapshot` is Android-only. It uses a single MediaProjection session
+with OS consent, a foreground notification and stop control. It captures one
+frame, stops the projection, and displays the exact image for a second approval
+before sending. It does not record microphone audio or create a live stream.
+On iOS, a user can manually select a saved screenshot using `file_share`;
+a ReplayKit broadcast extension is not yet implemented.
+
+The new Mobile CI workflow builds debug APK and unsigned iOS simulator
+artifacts. It does not configure production signing, App Store submission or OTA.
