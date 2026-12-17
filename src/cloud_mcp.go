@@ -146,17 +146,23 @@ func (g *Gateway) cloudCall(c cloudClaims, grant cloudGrant, name string, args j
 func (g *Gateway) cloudMCP(w http.ResponseWriter,r *http.Request) {
  // Browser origins are not accepted by this server-to-server endpoint.
  if r.Header.Get("Origin")!="" {fail(w,403,"browser origins not supported");return}
- c,grant,e:=cloudAuthenticate(r)
- if e!=nil {cloudChallenge(w);return}
  var req rpcRequest
  if !decode(w,r,&req) {return}
  if req.JSONRPC!="2.0" {fail(w,400,"invalid JSON-RPC");return}
+ // Public discovery exposes schemas only; every invocation still requires OAuth.
+ var c cloudClaims
+ var grant cloudGrant
+ if bearer(r)!="" || req.Method=="tools/call" {
+  var e error
+  c,grant,e=cloudAuthenticate(r)
+  if e!=nil {cloudChallenge(w);return}
+ }
  if len(req.ID)==0 || string(req.ID)=="null" {w.WriteHeader(202);return}
  resp:=map[string]any{"jsonrpc":"2.0","id":req.ID}
  switch req.Method {
  case "initialize":resp["result"]=map[string]any{"protocolVersion":"2025-03-26","capabilities":map[string]any{"tools":map[string]any{}},"serverInfo":map[string]string{"name":"nabu-commander-cloud","version":version}}
  case "ping":resp["result"]=map[string]any{}
- case "tools/list":resp["result"]=map[string]any{"tools":cloudTools(grant.AllowMute && hasCloudScope(c.Scope,"commander:control"))}
+ case "tools/list":resp["result"]=map[string]any{"tools":cloudTools(true)}
  case "tools/call":
   var p struct{Name string `json:"name"`;Arguments json.RawMessage `json:"arguments"`}
   if json.Unmarshal(req.Params,&p)!=nil {resp["error"]=map[string]any{"code":-32602,"message":"invalid tool parameters"}} else {resp["result"]=g.cloudCall(c,grant,p.Name,p.Arguments)}
