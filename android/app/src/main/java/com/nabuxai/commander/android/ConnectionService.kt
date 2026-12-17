@@ -171,7 +171,7 @@ class ConnectionService : Service() {
                 status("Connected · local approval required")
                 val raw=post("/v1/agent/poll")
                 if(stopping)break
-                if(raw.trim()=="null")continue
+                if(raw.isBlank()||raw.trim()=="null")continue
                 val j=JSONObject(raw)
                 val id=j.getString("id");check(id.matches(Regex("^[a-f0-9]{24}$")))
                 val op=j.optString("operation");val task=j.optString("path")
