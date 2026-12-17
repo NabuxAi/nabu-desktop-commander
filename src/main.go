@@ -886,13 +886,15 @@ func main() {
 	var e error
 	switch os.Args[1] {
 	case "connect":
-		e = connectDesktop(false)
+		e = connectDesktopProfile(false,os.Args[2:])
 	case "verify":
-		e = connectDesktop(true)
+		e = connectDesktopProfile(true,os.Args[2:])
 	case "version":
 		fmt.Println(version)
 	case "update":
 		e = update(os.Args[2:])
+	case "update-apply":
+		e = otaApply(os.Args[2:])
 	case "mcp":
 		e = mcp(os.Args[2:])
 	case "gateway":
