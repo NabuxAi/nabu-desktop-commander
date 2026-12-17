@@ -32,6 +32,7 @@ const maxOutput = 128 * 1024
 const maxBody = 2 * 1024 * 1024
 
 type Device struct {
+	CloudAdvancedOptIns []CloudAdvancedCapability `json:"cloud_advanced_opt_ins,omitempty"`
 	ID             string     `json:"id"`
 	Name           string     `json:"name"`
 	TokenHash      string     `json:"token_hash,omitempty"`
@@ -92,6 +93,7 @@ type Gateway struct {
 	notify chan struct{}
 }
 type Config struct {
+	CloudAdvancedOptIns []CloudAdvancedCapability `json:"cloud_advanced_opt_ins,omitempty"`
 	Server                 string            `json:"server"`
 	DeviceID               string            `json:"device_id"`
 	Token                  string            `json:"token"`
@@ -109,6 +111,7 @@ type Config struct {
 	AllowDesktop           bool              `json:"allow_desktop_control"`
 }
 type Heartbeat struct {
+	CloudAdvancedOptIns []CloudAdvancedCapability `json:"cloud_advanced_opt_ins,omitempty"`
 	PilotInputEnabled bool `json:"pilot_input_enabled,omitempty"`
 	PilotEnabled      bool `json:"pilot_enabled,omitempty"`
 	Host           string   `json:"host"`
@@ -544,6 +547,7 @@ func (g *Gateway) heartbeat(w http.ResponseWriter, r *http.Request) {
 	d.DesktopApps = in.DesktopApps
 	d.PilotEnabled = in.PilotEnabled
 	d.PilotInputEnabled = in.PilotInputEnabled
+	d.CloudAdvancedOptIns = normalizeCloudAdvancedOptIns(in.CloudAdvancedOptIns)
 	d.LastSeen = time.Now().UTC()
 	write(w, 200, map[string]string{"status": "ok"})
 }
@@ -849,6 +853,7 @@ func agent(args []string) error {
 	hb := Heartbeat{Host: host, OS: runtime.GOOS, Arch: runtime.GOARCH, ExecEnabled: cfg.AllowExec, FileEnabled: cfg.FileRoot != ""}
 	hb.DesktopActions, hb.DesktopApps = desktopCapabilities(cfg)
 	hb.DesktopActions = append(hb.DesktopActions, controlCapabilities(cfg)...)
+	hb.CloudAdvancedOptIns = cloudAdvancedLocalOptIns(cfg)
 	hb.PilotInputEnabled, hb.PilotEnabled = pilotInputConfigured(cfg), cfg.AllowPilot && runtime.GOOS == "darwin"
 	log.Printf("agent %s; server %s; remote execution enabled=%v", cfg.DeviceID, cfg.Server, cfg.AllowExec)
 	go func() {
