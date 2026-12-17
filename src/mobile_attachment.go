@@ -35,7 +35,7 @@ func (g *Gateway) prepareMobileAttachment(j *Job,in *Result)(*mobileAttachment,e
  if j.Operation!="mobile_action"{return nil,nil}
  var cmd DeviceCommand
  if json.Unmarshal([]byte(j.Path),&cmd)!=nil{return nil,errors.New("invalid mobile request")}
- if cmd.Action!="file_share"{
+ if cmd.Action!="file_share"&&cmd.Action!="screen_snapshot"{
   if in.Data!=""||in.SHA256!=""{return nil,errors.New("unexpected mobile attachment")}
   return nil,nil
  }
