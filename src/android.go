@@ -21,7 +21,7 @@ func (g *Gateway) queueAndroidCloud(c cloudClaims,d *Device,operation,task strin
  if pending>=50{return cloudError("device queue full")}
  if g.state.MonthlyUsage==nil{g.state.MonthlyUsage=map[string]monthlyUsage{}}
  previous,existed:=g.state.MonthlyUsage[c.Subject]
- j:=&Job{ID:token()[:24],DeviceID:d.ID,CloudSubject:c.Subject,Owner:c.Subject,Operation:operation,Path:task,Timeout:60,Status:"queued",Created:now}
+ j:=&Job{ID:token()[:24],DeviceID:d.ID,CloudSubject:c.Subject,Owner:c.Subject,Operation:operation,Path:task,Timeout:120,Status:"queued",Created:now}
  g.state.Jobs[j.ID]=j
  u.Used++;g.state.MonthlyUsage[c.Subject]=u
  if g.save()!=nil{delete(g.state.Jobs,j.ID);if existed{g.state.MonthlyUsage[c.Subject]=previous}else{delete(g.state.MonthlyUsage,c.Subject)};return cloudError("could not persist request")}
