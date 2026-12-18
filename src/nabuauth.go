@@ -135,7 +135,12 @@ func (a *nabuSSO) start(w http.ResponseWriter, r *http.Request) {
 	challenge := sha256.Sum256([]byte(verifier))
 	q := url.Values{"response_type": {"code"}, "client_id": {nabuClient}, "redirect_uri": {nabuCallback}, "scope": {"openid profile"}, "state": {state}, "code_challenge": {base64.RawURLEncoding.EncodeToString(challenge[:])}, "code_challenge_method": {"S256"}}
 	if r.URL.Query().Get("add") == "1" {
-		q.Set("prompt", "select_account")
+		// NabuAuth handles prompt=login but ignores select_account.
+		// Keep the Commander session until the new login succeeds.
+		q.Set("prompt", "login")
+	} else {
+		// Show the current identity and the provider's "Not you?" action.
+		q.Set("prompt", "consent")
 	}
 	http.Redirect(w, r, nabuIssuer+"/oauth/authorize?"+q.Encode(), http.StatusSeeOther)
 }
