@@ -45,7 +45,7 @@ func TestCommanderProfileConnection(t *testing.T) {
 		var body any
 		switch r.URL.String() {
 		case nabuIssuer + "/oauth/introspect":
-			body = map[string]any{"active": true, "sub": owner, "exp": int64(4102444800), "token_use": "access", "scope": scope, "aud": cloudClient, "client_id": cloudClient}
+			body = map[string]any{"active": true, "sub": owner, "exp": int64(4102444800), "token_use": "access", "scope": scope, "aud": cloudResource, "iss": nabuIssuer, "client_id": cloudClient}
 		case nabuIssuer + "/oauth/userinfo":
 			if r.Method != "GET" || !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
 				t.Fatal("missing bearer")
@@ -76,7 +76,9 @@ func TestCommanderProfileConnection(t *testing.T) {
 	if strings.Count(list, `"openai/profile":true`) != 1 || !strings.Contains(list, `"outputSchema"`) || !strings.Contains(list, `"name":"get_profile"`) {
 		t.Fatal("profile discovery failed")
 	}
-	call("tools/call", "{}", false, 401)
+	if !strings.Contains(call("tools/call", "{}", false, 200), `"mcp/www_authenticate"`) {
+		t.Fatal("missing sign-in prompt")
+	}
 	for _, args := range []string{`{"account":"202"}`, `null`, `[]`} {
 		if !strings.Contains(call("tools/call", args, true, 200), "-32602") {
 			t.Fatal("accepted a selector or invalid input")
