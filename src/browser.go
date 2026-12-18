@@ -26,7 +26,7 @@ import (
 )
 
 const browserOperation = "browser_action"
-var browserActions = []string{"tabs","new_tab","navigate","close_tab","snapshot","click","fill","screenshot","console","network","performance","qa","lighthouse","webmcp","stop","live","click_at","mobile","desktop","expect_text","scenario"}
+var browserActions = []string{"tabs","new_tab","navigate","close_tab","snapshot","click","fill","screenshot","console","network","performance","qa","lighthouse","webmcp","stop","live","click_at","mobile","desktop","expect_text","scenario","press_key"}
 var browserHostPattern=regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
 var browserUID=regexp.MustCompile("^[A-Za-z0-9_:-]{1,128}$")
 
@@ -36,6 +36,8 @@ type BrowserCommand struct {
  PageID int `json:"page_id,omitempty"`
  URL string `json:"url,omitempty"`
  UID string `json:"uid,omitempty"`
+ Locator *BrowserLocator `json:"locator,omitempty"`
+ Key string `json:"key,omitempty"`
  Text string `json:"text,omitempty"`
  X *int `json:"x,omitempty"`
  Y *int `json:"y,omitempty"`
@@ -55,7 +57,12 @@ func validateBrowser(p BrowserCommand)error{
  if nav!=(p.URL!=""){return errors.New("URL required only for navigation")}
  if nav{if _,e:=browserURL(p.URL);e!=nil{return e}}
  element:=p.Action=="click"||p.Action=="fill"
- if element {if !browserUID.MatchString(p.UID){return errors.New("invalid element UID")}}else if p.UID!=""{return errors.New("unexpected UID")}
+ if element {
+  if (p.UID!="")== (p.Locator!=nil){return errors.New("provide exactly one UID or stable locator")}
+  if p.UID!=""&&!browserUID.MatchString(p.UID){return errors.New("invalid element UID")}
+  if p.Locator!=nil&&!validBrowserLocator(*p.Locator,p.Action){return errors.New("invalid stable locator")}
+ }else if p.UID!=""||p.Locator!=nil{return errors.New("unexpected element target")}
+ if p.Action=="press_key"{if !validBrowserKey(p.Key){return errors.New("unsupported browser key")}}else if p.Key!=""{return errors.New("unexpected keyboard key")}
  if p.Action=="fill"||p.Action=="expect_text"{if len(p.Text)>512||strings.ContainsRune(p.Text,0){return errors.New("invalid fill text")}}else if p.Text!=""{return errors.New("unexpected text")}
  if p.Action=="expect_text"&&strings.TrimSpace(p.Text)==""{return errors.New("expected visible text required")}
  if p.Action=="click_at"{if p.X==nil||p.Y==nil||*p.X<0||*p.Y<0||*p.X>4095||*p.Y>4095{return errors.New("invalid viewport coordinates")}}else if p.X!=nil||p.Y!=nil{return errors.New("unexpected coordinates")}
@@ -112,8 +119,8 @@ func (g *Gateway) submitBrowser(owner string,p BrowserCommand)map[string]any{
 func browserToolDefinition(public bool)map[string]any{
  t:=cloudTool("browser_action","Queue a locally approved action on an isolated Chrome session. First list tabs or open a tab; use snapshot element UIDs for click/fill. Never send passwords or secrets; browser requests and textual results may be stored in job history. QA collects snapshot, console, network and a Lighthouse snapshot audit. Navigation must match local host policy.",map[string]any{
  "device_id":map[string]string{"type":"string"},"action":map[string]any{"type":"string","enum":browserActions},"page_id":map[string]string{"type":"integer"},"url":map[string]string{"type":"string"},"uid":map[string]string{"type":"string"},"text":map[string]string{"type":"string"},
- "x":map[string]string{"type":"integer"},"y":map[string]string{"type":"integer"},
- "steps":map[string]any{"type":"array","maxItems":12,"items":map[string]any{"type":"object","additionalProperties":false,"required":[]string{"action"},"properties":map[string]any{"action":map[string]string{"type":"string"},"url":map[string]string{"type":"string"},"uid":map[string]string{"type":"string"},"text":map[string]string{"type":"string"}}}},
+ "x":map[string]string{"type":"integer"},"y":map[string]string{"type":"integer"},"locator":browserLocatorSchema(),"key":map[string]any{"type":"string","enum":browserKeys},
+ "steps":map[string]any{"type":"array","maxItems":12,"items":map[string]any{"type":"object","additionalProperties":false,"required":[]string{"action"},"properties":map[string]any{"action":map[string]string{"type":"string"},"url":map[string]string{"type":"string"},"uid":map[string]string{"type":"string"},"text":map[string]string{"type":"string"},"locator":browserLocatorSchema(),"key":map[string]any{"type":"string","enum":browserKeys}}}},
  },[]string{"device_id","action"},false)
  if public{browserPublicSchemes(t)}
  return t
@@ -156,8 +163,10 @@ func startBrowser(ctx context.Context,cfg Config)(*browserRPC,error){
  dir,e:=os.MkdirTemp("","nabu-browser-");if e!=nil{return nil,e}
  cleanup:=true;defer func(){if cleanup{_ = os.RemoveAll(dir)}}()
  patterns,e:=browserPatterns(cfg.BrowserAllowedHosts);if e!=nil{return nil,e}
+ resolved,e:=browserResolveHosts(ctx,cfg.BrowserAllowedHosts);if e!=nil{return nil,e}
+ rules,e:=browserPinnedRules(resolved);if e!=nil{return nil,e}
  config:=filepath.Join(dir,"config.json")
- settings,_:=json.Marshal(map[string]any{"allowedUrlPattern":patterns,"categoryExperimentalWebmcp":true,"chromeArg":[]string{"--enable-features=WebMCP","--disable-quic","--force-webrtc-ip-handling-policy=disable_non_proxied_udp"}})
+ settings,_:=json.Marshal(map[string]any{"allowedUrlPattern":patterns,"categoryExperimentalWebmcp":true,"chromeArg":[]string{"--enable-features=WebMCP","--disable-quic","--disable-background-networking","--host-resolver-rules="+rules,"--force-webrtc-ip-handling-policy=disable_non_proxied_udp"}})
  if e=os.WriteFile(config,settings,0600);e!=nil{return nil,e}
  node,e:=exec.LookPath("node");if e!=nil{return nil,e}
  // No remote command, script, endpoint, path or browser profile is accepted.
@@ -192,7 +201,7 @@ type browserContent struct{Type string;Text string;Data string;MimeType string}
 func(s *browserRPC)tool(ctx context.Context,name string,args map[string]any)([]browserContent,error){
  raw,e:=s.call(ctx,"tools/call",map[string]any{"name":name,"arguments":args});if e!=nil{return nil,e}
  var r struct{IsError bool;Content []browserContent}
- if json.Unmarshal(raw,&r)!=nil||r.IsError{return nil,errors.New("Chrome MCP tool failed: "+name)}
+ if json.Unmarshal(raw,&r)!=nil||r.IsError||r.Content==nil{return nil,errors.New("Chrome MCP tool failed: "+name)}
  return r.Content,nil
 }
 func browserToolArgs(p BrowserCommand)(string,map[string]any){
@@ -209,6 +218,7 @@ func browserToolArgs(p BrowserCommand)(string,map[string]any){
  case "console":a["pageSize"]=30;return "list_console_messages",a
  case "network":a["pageSize"]=30;return "list_network_requests",a
  case "click_at":a["x"]=p.X;a["y"]=p.Y;return "click_at",a
+ case "press_key":a["key"]=p.Key;return "press_key",a
  case "mobile":a["viewport"]="390x844x2,mobile,touch";return "emulate",a
  case "desktop":a["viewport"]="1280x720x1";return "emulate",a
  case "expect_text":a["text"]=[]string{p.Text};a["visible"]=true;a["timeout"]=5000;return "wait_for",a
@@ -253,7 +263,8 @@ func executeBrowser(ctx context.Context,j *Job,cfg Config)Result{
   for _,v:=range []string{"snapshot","console","network"}{q:=p;q.Action=v;n,a:=browserToolArgs(q);c,e:=s.tool(ctx,n,a);if e!=nil{return fail(e)};fmt.Fprintf(&out,"%s:\n%s\n",v,browserText(c))}
   c,e:=s.tool(ctx,"lighthouse_audit",map[string]any{"pageId":p.PageID,"mode":"snapshot"});if e!=nil{return fail(e)};fmt.Fprintf(&out,"lighthouse:\n%s",browserText(c));return Result{Stdout:out.b.String(),Truncated:out.truncated}
  }
- n,a:=browserToolArgs(p);c,e:=s.tool(ctx,n,a);if e!=nil{return fail(e)}
+ c,e:=runBrowserTypedTool(ctx,s,p);if e!=nil{return fail(e)}
  if p.Action=="screenshot"{r,e:=browserScreenshot(c);if e!=nil{return deny(e.Error())};return r}
  var out limited;for _,v:=range c{if v.Type=="text"{fmt.Fprintln(&out,v.Text)}};return Result{Stdout:out.b.String(),Truncated:out.truncated}
 }
+

@@ -5,6 +5,9 @@ on:
       - 'src/browser*.go'
       - 'src/cloud_mcp.go'
       - 'src/dashboard.html'
+      - 'scripts/browser-*.sh'
+      - 'scripts/browser-*.py'
+      - 'scripts/test-browser*'
       - '.github/workflows/browser-ci.yml'
   workflow_dispatch:
 permissions:
@@ -22,20 +25,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Verify installed Chrome
+      - name: Run full local-compatible release gate
         shell: bash
-        run: |
-          google-chrome --version
-          major=$(google-chrome --version | grep -oE '[0-9]+' | head -1)
-          test "$major" -ge 150
-      - name: Install pinned Chrome DevTools MCP
-        run: npm install --prefix "$RUNNER_TEMP/nabu-mcp" --no-audit --no-fund chrome-devtools-mcp@1.17.0
-      - name: Go checks and real browser smoke test
-        working-directory: src
-        shell: bash
-        run: |
-          export NABU_BROWSER_LIVE_ENTRY="$RUNNER_TEMP/nabu-mcp/node_modules/chrome-devtools-mcp/out/Default/gen/src/bin/chrome-devtools-mcp.js"
-          test -f "$NABU_BROWSER_LIVE_ENTRY"
-          go test -count=1 -v ./...
-          go vet ./...
-          go build ./...
+        run: bash scripts/browser-check.sh
