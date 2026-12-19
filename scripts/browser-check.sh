@@ -3,7 +3,7 @@
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 if ! command -v go >/dev/null || ! go version | grep -Eq '^go version go1\.(2[3-9]|[3-9][0-9])([. ]|$)'; then
-  echo "BLOCKED: Go 1.23+ SDK is required" >&2
+  echo "BLOCKED: Go 1.25+ SDK is required" >&2
   exit 2
 fi
 for bin in node npm python3; do
