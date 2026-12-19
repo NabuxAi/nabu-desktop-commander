@@ -36,5 +36,5 @@ func TestCloudIsolation(t *testing.T) {
  if !strings.Contains(string(b),"allowed") || strings.Contains(string(b),"private"){t.Fatal(string(b))}
  if g.cloudCall(c,grant,"request_result",json.RawMessage(`{"request_id":"private-job"}`))["isError"]!=true {t.Fatal("another subject's request exposed")}
  if g.cloudCall(c,grant,"desktop_action",json.RawMessage(`{"device_id":"mine","action":"mute"}`))["isError"]!=true {t.Fatal("read grant allowed write")}
- if len(cloudTools(false))!=3 || len(cloudTools(true))!=4 {t.Fatal("incorrect tool availability")}
+ if len(cloudTools(false))!=3 || len(cloudTools(true))!=7 {t.Fatal("incorrect tool availability")}
 }
