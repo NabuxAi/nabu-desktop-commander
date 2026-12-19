@@ -501,6 +501,39 @@ html[data-interface=cloud] #app{grid-template-columns:minmax(0,1fr)}
  .account-item{gap:9px}
  .account-item button{min-height:44px}
 }
+/* Aurora glass — explicit dark or operating-system dark. */
+:root[data-theme="dark"]{--aurora:#ab76ff;--aurora-cyan:#00d9ff}
+:root[data-theme="dark"]{--nx-bg:#130c29;--nx-bg-subtle:#1d1539;--nx-surface:#261c48;--nx-surface-2:#221938;--nx-surface-3:#423063;--nx-border:#ab76ff40;--nx-text:#f5f3ff;--nx-text-muted:#cdc3e8;--nx-text-subtle:#b2a2d1;--nx-accent:#ab76ff;--nx-accent-hover:#c8a6ff;--nx-accent-text:#d5baff;--nx-accent-contrast:#130c29;--nx-ring:#00d9ff;--nx-success:#38dfa7;--nx-success-text:#68f4c5}
+html[data-theme="dark"] body{background:radial-gradient(ellipse at 6% 5%,#673ab76b,transparent 40%),radial-gradient(ellipse at 96% 15%,#00d9ff19,transparent 32%),radial-gradient(ellipse at 65% 65%,#673ab74d,transparent 56%),#130c29;background-attachment:fixed;color:#f5f3ff}
+html[data-theme="dark"] header{background:#1c1338c9;backdrop-filter:blur(24px);border-color:#ab76ff35}
+html[data-theme="dark"] aside{background:linear-gradient(155deg,#ab76ff24,#130c29ad);backdrop-filter:blur(24px);border-color:#ab76ff35}
+html[data-theme="dark"] aside a{color:#e3d9fa;transition:background .2s,box-shadow .2s}
+html[data-theme="dark"] aside a:hover,html[data-theme="dark"] aside a[aria-current]{background:linear-gradient(100deg,#673ab7,#ab76ff80);box-shadow:inset 0 1px 1px #fff4,0 0 20px #ab76ff30;color:#fff}
+html[data-theme="dark"] .panel,html[data-theme="dark"] .hero,html[data-theme="dark"] .metrics .panel{background:linear-gradient(145deg,#ab76ff23,#ffffff08 75%,#00d9ff0b);border:1px solid #c7b5ff42;border-radius:20px;box-shadow:inset 0 1px 1px #ffffff28,0 14px 30px #09051c38;backdrop-filter:blur(18px)}
+html[data-theme="dark"] .logo{background:linear-gradient(145deg,#00d9ff,#ab76ff 50%,#673ab7);color:#fff;font:850 26px system-ui;box-shadow:0 0 22px #ab76ff65,inset 0 1px 2px #fff8}
+html[data-theme="dark"] button.primary,html[data-theme="dark"] #auth .sign-in-link{background:linear-gradient(110deg,#00d9ff,#ab76ff);color:#130c29;box-shadow:0 0 16px #ab76ff35;font-weight:750}
+html[data-theme="dark"] .desktop-form{background:linear-gradient(145deg,#673ab745,#00d9ff13);border-color:#ab76ff55}
+html[data-theme="dark"] input,html[data-theme="dark"] select,html[data-theme="dark"] textarea,html[data-theme="dark"] button{border-color:#ab76ff42}
+html[data-theme="dark"] .device,html[data-theme="dark"] .job{border-color:#ab76ff29}
+html[data-theme="dark"] .online{background:#38dfa7;box-shadow:0 0 9px #38dfa780}
+
+@media(prefers-color-scheme:dark){
+:root:not([data-theme]){--aurora:#ab76ff;--aurora-cyan:#00d9ff}
+:root:not([data-theme]){--nx-bg:#130c29;--nx-bg-subtle:#1d1539;--nx-surface:#261c48;--nx-surface-2:#221938;--nx-surface-3:#423063;--nx-border:#ab76ff40;--nx-text:#f5f3ff;--nx-text-muted:#cdc3e8;--nx-text-subtle:#b2a2d1;--nx-accent:#ab76ff;--nx-accent-hover:#c8a6ff;--nx-accent-text:#d5baff;--nx-accent-contrast:#130c29;--nx-ring:#00d9ff;--nx-success:#38dfa7;--nx-success-text:#68f4c5}
+html:not([data-theme]) body{background:radial-gradient(ellipse at 6% 5%,#673ab76b,transparent 40%),radial-gradient(ellipse at 96% 15%,#00d9ff19,transparent 32%),radial-gradient(ellipse at 65% 65%,#673ab74d,transparent 56%),#130c29;background-attachment:fixed;color:#f5f3ff}
+html:not([data-theme]) header{background:#1c1338c9;backdrop-filter:blur(24px);border-color:#ab76ff35}
+html:not([data-theme]) aside{background:linear-gradient(155deg,#ab76ff24,#130c29ad);backdrop-filter:blur(24px);border-color:#ab76ff35}
+html:not([data-theme]) aside a{color:#e3d9fa;transition:background .2s,box-shadow .2s}
+html:not([data-theme]) aside a:hover,html:not([data-theme]) aside a[aria-current]{background:linear-gradient(100deg,#673ab7,#ab76ff80);box-shadow:inset 0 1px 1px #fff4,0 0 20px #ab76ff30;color:#fff}
+html:not([data-theme]) .panel,html:not([data-theme]) .hero,html:not([data-theme]) .metrics .panel{background:linear-gradient(145deg,#ab76ff23,#ffffff08 75%,#00d9ff0b);border:1px solid #c7b5ff42;border-radius:20px;box-shadow:inset 0 1px 1px #ffffff28,0 14px 30px #09051c38;backdrop-filter:blur(18px)}
+html:not([data-theme]) .logo{background:linear-gradient(145deg,#00d9ff,#ab76ff 50%,#673ab7);color:#fff;font:850 26px system-ui;box-shadow:0 0 22px #ab76ff65,inset 0 1px 2px #fff8}
+html:not([data-theme]) button.primary,html:not([data-theme]) #auth .sign-in-link{background:linear-gradient(110deg,#00d9ff,#ab76ff);color:#130c29;box-shadow:0 0 16px #ab76ff35;font-weight:750}
+html:not([data-theme]) .desktop-form{background:linear-gradient(145deg,#673ab745,#00d9ff13);border-color:#ab76ff55}
+html:not([data-theme]) input,html:not([data-theme]) select,html:not([data-theme]) textarea,html:not([data-theme]) button{border-color:#ab76ff42}
+html:not([data-theme]) .device,html:not([data-theme]) .job{border-color:#ab76ff29}
+html:not([data-theme]) .online{background:#38dfa7;box-shadow:0 0 9px #38dfa780}
+
+}
 </style><header><div class="brand"><div class="logo"><svg viewBox="0 0 48 48" width="28" height="28" aria-hidden="true"><path d="M24 2Q29 19 46 24Q29 29 24 46Q19 29 2 24Q19 19 24 2Z" fill="#eee9ff" stroke="#b6ebff" stroke-width="1.2"/></svg></div><div>Nabu Desktop Commander<br><small>Remote operations</small></div></div><div class="row"><span id="liveConnection" class="muted" role="status">Not connected</span><div id="accountControls" class="row hidden"><select id="accountPicker" aria-label="Active Nabu account" style="width:auto"></select><a href="#accounts" class="account-link">Accounts</a></div><label for="theme">Theme</label><select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select><button id="logout" class="hidden">Sign out</button></div></header><div class="shell"><aside aria-label="Workspace"><small>Workspace</small><a href="#overview">◫ Overview</a><a href="#device-panel">▣ Devices</a><a href="#mcp-panel">Connect to AI / MCP</a><a href="#pilot-panel">Nabu Pilot</a><a href="#screen-panel">◎ Screen sessions</a><a href="#command-panel">❯_ Commands</a><a href="#history-panel">◷ History</a><a class="cloud-only" href="#billing-panel">◇ Billing</a><a class="cloud-only" href="/#pricing">Pricing</a><a href="https://github.com/NabuxAi/nabu-desktop-commander/releases" target="_blank" rel="noopener">↓ Downloads</a></aside><div><main><section class="hero" id="auth"><div class="eyebrow">Nabu Desktop Commander</div><h1>Your devices, in one place</h1>
 <p class="muted">See which devices are connected, send commands, and track their results.</p>
 <div class="row private-only"><input type="password" id="token" placeholder="Administrator token" autocomplete="off"><button class="primary" id="login">Connect workspace</button></div>

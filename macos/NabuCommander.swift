@@ -250,9 +250,9 @@ struct CommanderProfile: Codable, Identifiable {
     }
 }
 
-private let auroraViolet = Color(red:0.60,green:0.38,blue:0.99)
-private let auroraCyan = Color(red:0.31,green:0.86,blue:1)
-private let auroraMint = Color(red:0.35,green:0.91,blue:0.72)
+private let auroraViolet = Color(red:0.67,green:0.46,blue:1)
+private let auroraCyan = Color(red:0,green:0.85,blue:1)
+private let auroraMint = Color(red:0.25,green:0.93,blue:0.75)
 
 private struct AuroraGlass: ViewModifier {
     var tint: Color = auroraViolet
