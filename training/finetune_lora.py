@@ -34,6 +34,7 @@ import math
 import os
 import random
 import sys
+import time
 
 
 def load_examples(path):
@@ -100,10 +101,13 @@ def main():
     ap.add_argument("--rank", type=int, default=16)
     ap.add_argument("--accumulate", type=int, default=8, help="examples per optimizer step")
     ap.add_argument("--max-steps", type=int, default=0, help="stop early, for smoke tests")
+    ap.add_argument("--time-budget", type=float, default=0, help="stop training after this many minutes and keep what was learned")
+    ap.add_argument("--merge-out", default="", help="also write the base model with the adapter merged in, for GGUF conversion")
     ap.add_argument("--holdout", type=float, default=0.05, help="share of runs kept out to report a validation loss")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--dry-run", type=int, default=0, help="only tokenize this many examples and print what would be learned")
     ap.add_argument("--push", default="", help="Hub repo id to upload the adapter to (private)")
+    ap.add_argument("--cpu-smoke", action="store_true", help="run on the CPU without a GPU; only for checking the loop with --max-steps 1")
     args = ap.parse_args()
 
     from transformers import AutoProcessor
@@ -117,11 +121,12 @@ def main():
 
     import torch
     from peft import LoraConfig, get_peft_model
-    from transformers import AutoModelForImageTextToText, get_cosine_schedule_with_warmup
+    from transformers import AutoModelForImageTextToText
 
     torch.manual_seed(args.seed)
-    if not torch.cuda.is_available():
+    if not torch.cuda.is_available() and not args.cpu_smoke:
         sys.exit("a GPU is required for training; use --dry-run to check the data on CPU")
+    device = {"": 0} if torch.cuda.is_available() else {"": "cpu"}
 
     # Hold out whole runs, not single steps: steps of one run share screenshots.
     runs = sorted({ex["id"].rsplit("-", 1)[0] for ex in examples})
@@ -131,8 +136,9 @@ def main():
     valid = [ex for ex in examples if ex["id"].rsplit("-", 1)[0] in held]
     print(f"{len(train)} training steps, {len(valid)} validation steps from {len(runs)} runs")
 
-    model = AutoModelForImageTextToText.from_pretrained(args.base, dtype=torch.bfloat16, device_map={"": 0})
-    model.gradient_checkpointing_enable()
+    model = AutoModelForImageTextToText.from_pretrained(args.base, dtype=torch.bfloat16, device_map=device)
+    model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    model.enable_input_require_grads()  # the frozen embeddings would otherwise cut the gradient
     lora = LoraConfig(
         r=args.rank,
         lora_alpha=2 * args.rank,
@@ -162,12 +168,27 @@ def main():
     total = math.ceil(len(train) * args.epochs / args.accumulate)
     if args.max_steps:
         total = min(total, args.max_steps)
-    scheduler = get_cosine_schedule_with_warmup(optimizer, max(1, total // 20), total)
+    warm = max(1, min(20, total // 20))
+
+    def set_lr(step, elapsed):
+        # Cosine decay over whichever ends first, the steps or the time budget,
+        # so that a run cut short by its budget still ends at a low rate.
+        progress = step / total
+        if args.time_budget:
+            progress = max(progress, elapsed / (args.time_budget * 60))
+        factor = (step + 1) / warm if step < warm else 0.5 * (1 + math.cos(math.pi * min(progress, 1.0)))
+        for g in optimizer.param_groups:
+            g["lr"] = args.lr * factor
+        return args.lr * factor
+
     print(f"{total} optimizer steps; validation loss before training: {validate():.4f}")
 
     model.train()
     step, seen, running = 0, 0, 0.0
-    while step < total:
+    started = time.time()
+    out_of_time = lambda: args.time_budget and time.time() - started > args.time_budget * 60
+    lr = set_lr(0, 0)
+    while step < total and not out_of_time():
         random.shuffle(train)
         for ex in train:
             loss = loss_of(ex) / args.accumulate
@@ -177,19 +198,25 @@ def main():
             if seen % args.accumulate == 0:
                 torch.nn.utils.clip_grad_norm_(params, 1.0)
                 optimizer.step()
-                scheduler.step()
                 optimizer.zero_grad(set_to_none=True)
                 step += 1
                 if step % 10 == 0 or step == total:
-                    print(f"step {step}/{total} loss {running:.4f} lr {scheduler.get_last_lr()[0]:.2e}", flush=True)
+                    print(f"step {step}/{total} loss {running:.4f} lr {lr:.2e} {(time.time() - started) / 60:.1f} min", flush=True)
+                lr = set_lr(step, time.time() - started)
                 running = 0.0
-                if step >= total:
+                if step >= total or out_of_time():
                     break
+    print(f"trained {step} optimizer steps on {seen} examples in {(time.time() - started) / 60:.1f} minutes")
     print(f"validation loss after training: {validate():.4f}")
 
     model.save_pretrained(args.out)
     processor.save_pretrained(args.out)
     print("adapter saved to", args.out)
+    if args.merge_out:
+        merged = model.merge_and_unload()
+        merged.save_pretrained(args.merge_out)
+        processor.save_pretrained(args.merge_out)
+        print("merged model saved to", args.merge_out)
     if args.push:
         from huggingface_hub import HfApi
 

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+ "io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,7 +14,8 @@ import (
 )
 
 func TestPublicReleaseMCPActionLifecycle(t *testing.T) {
-	old := sso
+	t.Setenv("NABU_CLOUD_MCP_MODE", "public")
+ old := sso
 	defer func() { sso = old }()
 	sso = newNabuSSO()
 	sso.secret = token()
@@ -24,7 +26,7 @@ func TestPublicReleaseMCPActionLifecycle(t *testing.T) {
 	h := g.routes()
 	claims := func(sub, scope, aud, use string) {
 		b, _ := json.Marshal(map[string]any{"active": true, "sub": sub, "scope": scope, "aud": aud, "client_id": cloudClient, "token_use": use, "exp": now.Add(time.Hour).Unix()})
-		sso.client.Transport = mockIntrospection(b)
+		sso.client.Transport = publicMockIntrospection(b)
 	}
 	mcp := func(name, args string, status int) (string, bool) {
 		r := httptest.NewRequest("POST", "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"`+name+`","arguments":`+args+`}}`))
@@ -117,6 +119,45 @@ func TestPublicTrustPages(t *testing.T) {
 		trustPage(w, httptest.NewRequest(http.MethodGet, p, nil))
 		if w.Code != 200 || !strings.Contains(w.Body.String(), "Nabu Commander") {
 			t.Fatal(p, w.Code)
+		}
+	}
+}
+
+type publicMockIntrospection string
+func(m publicMockIntrospection) RoundTrip(r *http.Request)(*http.Response,error){
+ return &http.Response{StatusCode:200,Body:io.NopCloser(strings.NewReader(string(m)))},nil
+}
+func TestPublicModeSchemaIsolated(t *testing.T){
+ t.Setenv("NABU_CLOUD_MCP_MODE","public")
+ g:=&Gateway{}
+ w:=httptest.NewRecorder()
+ g.routes().ServeHTTP(w,httptest.NewRequest("POST","/mcp",strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)))
+ var x struct{Result struct{Tools []struct{Name string}}}
+ if w.Code!=200||json.Unmarshal(w.Body.Bytes(),&x)!=nil||len(x.Result.Tools)!=5{t.Fatal(w.Code,w.Body.String())}
+ for _,tool:=range x.Result.Tools {if tool.Name=="computer_action"||tool.Name=="mobile_action"{t.Fatal("advanced tool exposed")}}
+}
+
+func TestCloudPublicDiscovery(t *testing.T) {
+	t.Setenv("NABU_CLOUD_MCP_MODE", "public")
+	old := sso
+	defer func() { sso = old }()
+	sso = newNabuSSO()
+	sso.secret = token()
+	g := &Gateway{}
+	h := g.routes()
+	for _, method := range []string{"initialize", "tools/list", "tools/call"} {
+		req := httptest.NewRequest("POST", "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"`+method+`","params":{"name":"device_status","arguments":{}}}`))
+		res := httptest.NewRecorder()
+		h.ServeHTTP(res, req)
+		if method == "tools/call" {
+			if res.Code != 200 || !strings.Contains(res.Body.String(), `"mcp/www_authenticate"`) {
+				t.Fatal(res.Code, res.Body.String())
+			}
+		} else if res.Code != 200 {
+			t.Fatal(res.Code, res.Body.String())
+		}
+		if method == "tools/list" && (!strings.Contains(res.Body.String(), "desktop_action") || !strings.Contains(res.Body.String(), "securitySchemes")) {
+			t.Fatal(res.Body.String())
 		}
 	}
 }

@@ -1,5 +1,12 @@
 name: CI
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: commander-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -18,9 +25,47 @@ jobs:
         with:
           go-version: '1.23.x'
           cache: false
-      - run: go test ./...
-      - run: go vet ./...
-      - run: go build ./...
+      - name: Test and capture diagnostics
+        shell: bash
+        run: |
+          set +e
+          go test -v ./... > ci-test.log 2>&1
+          status=$?
+          cat ci-test.log
+          exit "$status"
+      - name: Vet
+        run: go vet ./...
+      - name: Build
+        run: go build ./...
+      - name: Upload test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-test-${{ matrix.os }}
+          path: src/ci-test.log
+          if-no-files-found: warn
       - name: Typecheck native app
         if: runner.os == 'macOS'
         run: xcrun swiftc -swift-version 5 -typecheck -parse-as-library ../macos/NabuCommander.swift
+      - name: Build and verify native preview
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          bash ../macos/build.sh "$RUNNER_TEMP/nabu-preview"
+          codesign --verify --strict "$RUNNER_TEMP/nabu-preview/Nabu Desktop Commander.app"
+  cross-platform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - name: Build six targets and test OTA manifest
+        shell: bash
+        run: bash scripts/check-release-candidate.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: commander-unsigned-test-binaries
+          path: candidate/bin/
+          if-no-files-found: error

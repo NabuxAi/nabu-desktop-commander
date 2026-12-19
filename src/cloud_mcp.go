@@ -1,242 +1,183 @@
 package main
 
 import (
-	"bytes"
-	"context"
-	"encoding/json"
-	"io"
-	"net/http"
-	"net/http/httptest"
-	"net/url"
-	"strings"
-	"time"
+ "encoding/json"
+ "errors"
+ "net/http"
+ "net/url"
+ "os"
+ "sort"
+ "strings"
+ "time"
 )
 
 const cloudClient = "nabu-commander-chatgpt"
-const cloudResource = nabuOrigin + "/mcp"
+const cloudResource = "https://link.nabuxai.com/mcp"
+const cloudMetadata = "https://link.nabuxai.com/.well-known/oauth-protected-resource/mcp"
 
-func protectedResource(w http.ResponseWriter, r *http.Request) {
-	write(w, 200, map[string]any{"resource": cloudResource, "authorization_servers": []string{nabuIssuer}, "scopes_supported": []string{"openid", "profile"}, "bearer_methods_supported": []string{"header"}})
+// Explicit subject-to-device grants. No default access to enrolled devices.
+// The control grant is separate from reading and the agent's own local policy.
+type cloudGrant struct {
+ Devices []string `json:"devices"`
+ AllowMute bool `json:"allow_mute"`
+ AllowDeviceCommands bool `json:"allow_device_commands"`
 }
-
-func cloudOwner(r *http.Request) string {
-	access := bearer(r)
-	if !sso.enabled() || len(access) < 32 || len(access) > 16384 {
-		return ""
-	}
-	form := url.Values{"client_id": {nabuClient}, "client_secret": {sso.secret}, "token": {access}}
-	req, err := http.NewRequestWithContext(r.Context(), "POST", nabuIssuer+"/oauth/introspect", strings.NewReader(form.Encode()))
-	if err != nil {
-		return ""
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	response, err := sso.client.Do(req)
-	if err != nil {
-		return ""
-	}
-	var claims struct {
-		Active bool
-		Sub    string
-		Aud    string
-		Issuer string `json:"iss"`
-		Client string `json:"client_id"`
-		Use    string `json:"token_use"`
-		Scope  string `json:"scope"`
-		Exp    int64
-	}
-	if nabuDecode(response, &claims) != nil || !claims.Active || claims.Client != cloudClient || claims.Aud != cloudResource || claims.Issuer != nabuIssuer || claims.Use != "access" || !cloudScope(claims.Scope, "openid") || !cloudScope(claims.Scope, "profile") || claims.Exp <= time.Now().Unix() || !sso.permits(claims.Sub) || strings.HasPrefix(claims.Sub, "client:") {
-		return ""
-	}
-	return claims.Sub
+type cloudClaims struct {
+ Active bool `json:"active"`
+ Subject string `json:"sub"`
+ Audience string `json:"aud"`
+ ClientID string `json:"client_id"`
+ Scope string `json:"scope"`
+ Exp int64 `json:"exp"`
+ TokenUse string `json:"token_use"`
 }
-
-func cloudScope(scopes, want string) bool {
-	for _, scope := range strings.Fields(scopes) {
-		if scope == want {
-			return true
-		}
-	}
-	return false
+func hasCloudScope(scopes, want string) bool {
+ for _, v := range strings.Fields(scopes) { if v == want { return true } }
+ return false
 }
-
-func cloudTools() []any {
-	tools := []any{}
-	add := func(name, description string, fields map[string]any, required []string, read bool) {
-		schema := map[string]any{"type": "object", "properties": fields, "additionalProperties": false}
-		if len(required) > 0 {
-			schema["required"] = required
-		}
-		schemes := []map[string]any{{"type": "oauth2", "scopes": []string{"openid", "profile"}}}
-		tools = append(tools, map[string]any{"name": name, "description": description, "inputSchema": schema, "securitySchemes": schemes, "_meta": map[string]any{"securitySchemes": schemes}, "annotations": map[string]bool{"readOnlyHint": read, "destructiveHint": false, "openWorldHint": !read, "idempotentHint": read}})
-	}
-	add("device_status", "List my linked computers, last contact, online status and enabled desktop actions.", map[string]any{}, nil, true)
-	add("recent_requests", "Show my recent desktop requests and their status.", map[string]any{}, nil, true)
-	add("request_result", "Read the result of one of my requests.", map[string]any{"id": map[string]string{"type": "string"}}, []string{"id"}, true)
-	add("desktop_action", "Open a web address, search Google, open a configured app or a workspace folder on a selected online computer.", map[string]any{
-		"device_id": map[string]string{"type": "string"},
-		"operation": map[string]any{"type": "string", "enum": []string{"open_url", "search_web", "open_app", "open_folder"}},
-		"path":      map[string]string{"type": "string", "description": "HTTP(S) URL, search terms, approved app name, or folder path."},
-	}, []string{"device_id", "operation", "path"}, false)
-	return append(tools, commanderProfileTool())
+func (c cloudClaims) valid(now time.Time) bool {
+ return c.Active && c.Subject != "" && c.ClientID == cloudClient && c.Audience == cloudResource &&
+ c.TokenUse == "access" && c.Exp > now.Unix() && hasCloudScope(c.Scope, "openid")
 }
-
-func (g *Gateway) cloudCall(r *http.Request, owner string, params json.RawMessage) any {
-	var call struct {
-		Name      string
-		Arguments struct {
-			ID        string
-			Device    string `json:"device_id"`
-			Operation string
-			Path      string
-		}
-	}
-	reply := func(message string, bad bool) any {
-		return map[string]any{"isError": bad, "content": []map[string]string{{"type": "text", "text": message}}}
-	}
-	if json.Unmarshal(params, &call) != nil {
-		return reply("Invalid arguments", true)
-	}
-	var paramsObject struct {
-		Name      string
-		Arguments map[string]json.RawMessage
-	}
-	if json.Unmarshal(params, &paramsObject) != nil {
-		return reply("Invalid arguments", true)
-	}
-	allowed := map[string][]string{"device_status": {}, "recent_requests": {}, "request_result": {"id"}, "desktop_action": {"device_id", "operation", "path"}}
-	keys, ok := allowed[call.Name]
-	if !ok {
-		return reply("Unknown tool", true)
-	}
-	if len(paramsObject.Arguments) != len(keys) {
-		return reply("Invalid arguments", true)
-	}
-	for _, key := range keys {
-		var value string
-		raw, ok := paramsObject.Arguments[key]
-		if !ok || json.Unmarshal(raw, &value) != nil || strings.TrimSpace(value) == "" {
-			return reply("Invalid arguments", true)
-		}
-	}
-	a := call.Arguments
-	ctx := context.WithValue(r.Context(), workspaceSubjectKey{}, owner)
-	request := r.WithContext(ctx)
-	recorder := httptest.NewRecorder()
-	switch call.Name {
-	case "device_status":
-		g.devices(recorder, request)
-	case "recent_requests":
-		g.jobs(recorder, request)
-	case "request_result":
-		request.SetPathValue("id", a.ID)
-		g.job(recorder, request)
-	case "desktop_action":
-		if !isDesktopOperation(a.Operation) {
-			return reply("Unsupported desktop action", true)
-		}
-		body, _ := json.Marshal(map[string]any{"device_id": a.Device, "operation": a.Operation, "path": a.Path, "timeout_seconds": 20})
-		request.Body = io.NopCloser(bytes.NewReader(body))
-		g.submit(recorder, request)
-	default:
-		return reply("Unknown tool", true)
-	}
-	return reply(recorder.Body.String(), recorder.Code >= 400)
+func (g cloudGrant) permits(id string) bool {
+ for _, v := range g.Devices { if v == id { return true } }
+ return false
 }
-
-// A tool invocation with no credentials can start ChatGPT's account-linking
-// UI. Never dispatch the tool, including when a rejected token is supplied.
-func cloudLoginRequired(w http.ResponseWriter, id json.RawMessage, rejected bool) {
-	const challenge = `Bearer resource_metadata="https://link.nabuxai.com/.well-known/oauth-protected-resource/mcp", scope="openid profile", error="invalid_token", error_description="Sign in to Nabu Commander Cloud to continue"`
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("WWW-Authenticate", challenge)
-	if len(id) == 0 || string(id) == "null" {
-		w.WriteHeader(http.StatusUnauthorized)
-		return
-	}
-	// Preserve transport-level rejection of invalid bearer credentials.
-	status := http.StatusOK
-	if rejected {
-		status = http.StatusUnauthorized
-	}
-	write(w, status, map[string]any{
-		"jsonrpc": "2.0",
-		"id":      id,
-		"result": map[string]any{
-			"isError": true,
-			"content": []map[string]string{{"type": "text", "text": "Sign in to Nabu Commander Cloud to continue."}},
-			"_meta":   map[string]any{"mcp/www_authenticate": []string{challenge}},
-		},
-	})
+func cloudGrantFor(subject string) (cloudGrant, bool) {
+ var grants map[string]cloudGrant
+ if json.Unmarshal([]byte(os.Getenv("NABU_MCP_SUBJECT_GRANTS")), &grants) != nil { return cloudGrant{}, false }
+ grant, ok := grants[subject]
+ return grant, ok && len(grant.Devices)>0
 }
-
-func (g *Gateway) cloudMCP(w http.ResponseWriter, r *http.Request) {
-	if r.Header.Get("Origin") != "" {
-		fail(w, 403, "Unsupported origin")
-		return
-	}
-	var req rpcRequest
-	if !decode(w, r, &req) {
-		return
-	}
-	if req.JSONRPC != "2.0" {
-		fail(w, 400, "invalid JSON-RPC")
-		return
-	}
-	// Schema discovery is public. No account data or action is public.
-	owner := ""
-	if req.Method == "tools/call" {
-		w.Header().Set("Cache-Control", "no-store")
-		owner = cloudOwner(r)
-		if owner == "" {
-			cloudLoginRequired(w, req.ID, r.Header.Get("Authorization") != "")
-			return
-		}
-	}
-	if len(req.ID) == 0 || string(req.ID) == "null" {
-		w.WriteHeader(202)
-		return
-	}
-	response := map[string]any{"jsonrpc": "2.0", "id": req.ID}
-	switch req.Method {
-	case "initialize":
-		var p struct{ ProtocolVersion string }
-		json.Unmarshal(req.Params, &p)
-		switch p.ProtocolVersion {
-		case "2025-03-26", "2025-06-18", "2025-11-25":
-		default:
-			p.ProtocolVersion = "2025-06-18"
-		}
-		response["result"] = map[string]any{"protocolVersion": p.ProtocolVersion, "serverInfo": map[string]string{"name": "nabu-commander-cloud", "version": version}, "capabilities": map[string]any{"tools": map[string]any{}}}
-	case "ping":
-		response["result"] = map[string]any{}
-	case "tools/list":
-		response["result"] = map[string]any{"tools": cloudTools()}
-	case "tools/call":
-		var call struct {
-			Name      string
-			Arguments json.RawMessage
-		}
-		if json.Unmarshal(req.Params, &call) == nil && call.Name == "get_profile" {
-			var args map[string]json.RawMessage
-			if len(call.Arguments) > 0 && (json.Unmarshal(call.Arguments, &args) != nil || args == nil || len(args) != 0) {
-				response["error"] = map[string]any{"code": -32602, "message": "get_profile takes no arguments"}
-				break
-			}
-			profile, status := commanderProfile(r, owner)
-			if status == http.StatusUnauthorized {
-				cloudLoginRequired(w, req.ID, true)
-				return
-			}
-			if status != http.StatusOK {
-				response["error"] = map[string]any{"code": -32603, "message": "Nabu profile temporarily unavailable"}
-				break
-			}
-			response["result"] = profile
-			break
-		}
-		response["result"] = g.cloudCall(r, owner, req.Params)
-	default:
-		response["error"] = map[string]any{"code": -32601, "message": "Method not found"}
-	}
-	write(w, 200, response)
+func cloudProtectedResource(w http.ResponseWriter, r *http.Request) {
+ scopes:=[]string{"openid","profile","commander:control"}
+ if cloudAdvancedControlEnabled(){scopes=append(scopes,cloudInput.scope(),cloudAudio.scope(),cloudTerminal.scope(),cloudFiles.scope(),cloudScreenshot.scope())}
+ write(w, 200, map[string]any{"resource":cloudResource,"authorization_servers":[]string{nabuIssuer},"scopes_supported":scopes,"bearer_methods_supported":[]string{"header"}})
+}
+func cloudChallenge(w http.ResponseWriter) {
+ w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="`+cloudMetadata+`"`)
+ fail(w,401,"NabuAuth access token required")
+}
+func cloudAuthenticate(r *http.Request) (cloudClaims, cloudGrant, error) {
+ var c cloudClaims
+ denied := errors.New("cloud authorization unavailable")
+ clientID := os.Getenv("NABU_MCP_INTROSPECTION_CLIENT_ID")
+ secret := os.Getenv("NABU_MCP_INTROSPECTION_CLIENT_SECRET")
+ if clientID == "" || len(secret)<32 || bearer(r)=="" { return c,cloudGrant{},denied }
+ form:=url.Values{"token":{bearer(r)}}
+ req,e:=http.NewRequestWithContext(r.Context(),"POST",nabuIssuer+"/oauth/introspect",strings.NewReader(form.Encode()))
+ if e!=nil { return c,cloudGrant{},denied }
+ req.SetBasicAuth(clientID,secret)
+ req.Header.Set("Content-Type","application/x-www-form-urlencoded")
+ resp,e:=sso.client.Do(req)
+ if e!=nil { return c,cloudGrant{},denied }
+ if nabuDecode(resp,&c)!=nil || !c.valid(time.Now()) { return c,cloudGrant{},denied }
+ grant,ok:=cloudGrantFor(c.Subject)
+ if !ok { return c,cloudGrant{},denied }
+ return c,grant,nil
+}
+func cloudTool(name,description string, props map[string]any, required []string, read bool) map[string]any {
+ if required==nil {required=[]string{}}
+ scopes:=[]string{"openid"}; if !read {scopes=append(scopes,"commander:control")}
+ schemes:=[]map[string]any{{"type":"oauth2","scopes":scopes}}
+ return map[string]any{"name":name,"description":description,"inputSchema":map[string]any{"type":"object","properties":props,"required":required,"additionalProperties":false},"securitySchemes":schemes,"_meta":map[string]any{"securitySchemes":schemes},"annotations":map[string]any{"readOnlyHint":read,"destructiveHint":!read,"openWorldHint":false}}
+}
+func cloudTools(control bool) []map[string]any {
+ tools:=[]map[string]any{
+ cloudTool("device_status","List only your explicitly linked devices",map[string]any{},nil,true),
+ cloudTool("recent_requests","Read your recent cloud requests",map[string]any{},nil,true),
+ cloudTool("request_result","Read the status of your cloud request",map[string]any{"request_id":map[string]string{"type":"string"}},[]string{"request_id"},true),
+ }
+ if control {tools=append(tools,cloudTool("desktop_action","Mute sound on an authorized online macOS computer; requires local execution permission",map[string]any{"device_id":map[string]string{"type":"string"},"action":map[string]any{"type":"string","enum":[]string{"mute"}}},[]string{"device_id","action"},false))}
+ if control {tools=append(tools,mobileToolDefinitions()...);tools=append(tools,computerToolDefinition())}
+ if control && cloudAdvancedControlEnabled(){tools=append(tools,advancedToolDefinitions()...)}
+ return tools
+}
+func cloudText(v any) map[string]any { b,_:=json.Marshal(v);return map[string]any{"content":[]map[string]string{{"type":"text","text":string(b)}}} }
+func cloudError(msg string) map[string]any {r:=cloudText(map[string]string{"error":msg});r["isError"]=true;return r}
+func cloudOnline(d *Device) bool {return !d.LastSeen.IsZero() && time.Since(d.LastSeen)<45*time.Second}
+func cloudJobStatus(j *Job) map[string]any {
+ status:=j.Status
+ if status=="queued" && !j.CloudAdvancedExpires.IsZero() && !time.Now().Before(j.CloudAdvancedExpires){status="expired"}
+ if status=="queued" && (time.Since(j.Created)>=time.Hour || ((j.Operation=="mobile_action"||j.Operation=="pilot"||j.Operation=="desktop_control")&&time.Since(j.Created)>=2*time.Minute)) { status="expired" }
+ if status=="running" && time.Since(j.Started)>time.Duration(j.Timeout+60)*time.Second { status="unknown" }
+ out:=map[string]any{"request_id":j.ID,"device_id":j.DeviceID,"status":status,"created":j.Created}
+ if j.Result!=nil {out["exit_code"]=j.Result.ExitCode;if j.Operation=="mobile_action"||j.Operation=="pilot"||j.Operation=="desktop_control"{out["detail"]=j.Result.Stdout;out["error"]=j.Result.Error};out["mute_verified"]=status=="completed" && strings.TrimSpace(j.Result.Stdout)=="true"}
+ return out
+}
+func (g *Gateway) cloudCall(c cloudClaims, grant cloudGrant, name string, args json.RawMessage) map[string]any {
+ if advancedJobCapability(name)!=""{return g.enqueueAdvancedJob(c,grant,name,args)}
+ if name=="advanced_result"{return g.readAdvancedResult(c,grant,args)}
+ if name=="computer_action"{return g.cloudComputerCommand(c,grant,args)}
+ if name=="mobile_action"||name=="desktop_input"{return g.cloudDeviceCommand(c,grant,name,args)}
+ var a map[string]string
+ if len(args)==0 {args=[]byte("{}")}
+ if json.Unmarshal(args,&a)!=nil || a==nil {return cloudError("invalid arguments")}
+ control:=grant.AllowMute && hasCloudScope(c.Scope,"commander:control")
+ g.mu.Lock();defer g.mu.Unlock()
+ switch name {
+ case "device_status":
+  if len(a)!=0 {return cloudError("unexpected arguments")}
+  out:=[]map[string]any{}
+  for _,d:=range g.state.Devices {
+   if !grant.permits(d.ID) {continue}
+   actions:=[]string{}
+   if control && d.OS=="darwin" && d.ExecEnabled && cloudOnline(d) {actions=append(actions,"mute")}
+   if grant.AllowDeviceCommands && hasCloudScope(c.Scope,"commander:control") && d.Owner==c.Subject && cloudOnline(d) { for _,a:=range deviceCommands[d.OS]{if commandAllowed(d,DeviceCommand{DeviceID:d.ID,Action:a}){actions=append(actions,a)}};for _,v:=range d.DesktopActions{if strings.HasPrefix(v,"control:"){actions=append(actions,strings.TrimPrefix(v,"control:"))}};if d.OS=="darwin"&&d.PilotEnabled{actions=append(actions,"set_mute","open_url");if d.PilotInputEnabled{actions=append(actions,"mouse_click","keyboard_text")}} }
+   out=append(out,map[string]any{"id":d.ID,"name":d.Name,"os":d.OS,"online":cloudOnline(d),"available_actions":actions})
+  }
+  return cloudText(out)
+ case "recent_requests":
+  if len(a)!=0 {return cloudError("unexpected arguments")}
+  jobs:=[]*Job{}
+  for _,j:=range g.state.Jobs {if j.CloudSubject==c.Subject && grant.permits(j.DeviceID) && g.state.Devices[j.DeviceID]!=nil {jobs=append(jobs,j)}}
+  sort.Slice(jobs,func(i,k int)bool{return jobs[i].Created.After(jobs[k].Created)})
+  if len(jobs)>20 {jobs=jobs[:20]}
+  out:=[]map[string]any{};for _,j:=range jobs {out=append(out,cloudJobStatus(j))};return cloudText(out)
+ case "request_result":
+  j:=g.state.Jobs[a["request_id"]]
+  if len(a)!=1 || j==nil || j.CloudSubject!=c.Subject || !grant.permits(j.DeviceID) || g.state.Devices[j.DeviceID]==nil {return cloudError("request not found")}
+  out:=cloudJobStatus(j);g.mobileAttachmentLink(j,out);return cloudText(out)
+ case "desktop_action":
+  d:=g.state.Devices[a["device_id"]]
+  if !control || len(a)!=2 || a["action"]!="mute" || d==nil || !grant.permits(a["device_id"]) || d.OS!="darwin" || !d.ExecEnabled || !cloudOnline(d) {return cloudError("action unavailable or unauthorized")}
+  if len(g.state.Jobs)>=10000 {return cloudError("job history full")}
+  pending:=0
+  for _,j:=range g.state.Jobs {if j.DeviceID==d.ID && j.Status=="queued" && time.Since(j.Created)<time.Hour {pending++}}
+  if pending>=50 {return cloudError("device queue full")}
+  // Fixed, auditable action, not a user-supplied command. The agent still enforces its own executable allowlist.
+  j:=&Job{ID:token()[:24],DeviceID:d.ID,CloudSubject:c.Subject,Operation:"exec",Argv:[]string{"/usr/bin/osascript","-e","set volume output muted true","-e","output muted of (get volume settings)"},Timeout:15,Status:"queued",Created:time.Now().UTC()}
+  g.state.Jobs[j.ID]=j
+  if g.save()!=nil {delete(g.state.Jobs,j.ID);return cloudError("could not persist request")}
+  if g.notify!=nil {g.signal()}
+  return cloudText(cloudJobStatus(j))
+ default:return cloudError("unknown tool")
+ }
+}
+func (g *Gateway) cloudMCP(w http.ResponseWriter,r *http.Request) {
+ // Browser origins are not accepted by this server-to-server endpoint.
+ if r.Header.Get("Origin")!="" {fail(w,403,"browser origins not supported");return}
+ var req rpcRequest
+ if !decode(w,r,&req) {return}
+ if req.JSONRPC!="2.0" {fail(w,400,"invalid JSON-RPC");return}
+ // Public discovery exposes schemas only; every invocation still requires OAuth.
+ var c cloudClaims
+ var grant cloudGrant
+ if bearer(r)!="" || req.Method=="tools/call" {
+  var e error
+  c,grant,e=cloudAuthenticate(r)
+  if e!=nil {cloudChallenge(w);return}
+ }
+ if len(req.ID)==0 || string(req.ID)=="null" {w.WriteHeader(202);return}
+ resp:=map[string]any{"jsonrpc":"2.0","id":req.ID}
+ switch req.Method {
+ case "initialize":resp["result"]=map[string]any{"protocolVersion":"2025-03-26","capabilities":map[string]any{"tools":map[string]any{}},"serverInfo":map[string]string{"name":"nabu-commander-cloud","version":version}}
+ case "ping":resp["result"]=map[string]any{}
+ case "tools/list":resp["result"]=map[string]any{"tools":cloudTools(true)}
+ case "tools/call":
+  var p struct{Name string `json:"name"`;Arguments json.RawMessage `json:"arguments"`}
+  if json.Unmarshal(req.Params,&p)!=nil {resp["error"]=map[string]any{"code":-32602,"message":"invalid tool parameters"}} else {resp["result"]=g.cloudCall(c,grant,p.Name,p.Arguments)}
+ default:resp["error"]=map[string]any{"code":-32601,"message":"method not found"}
+ }
+ write(w,200,resp)
 }

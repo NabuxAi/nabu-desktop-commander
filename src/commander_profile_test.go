@@ -45,7 +45,7 @@ func TestCommanderProfileConnection(t *testing.T) {
 		var body any
 		switch r.URL.String() {
 		case nabuIssuer + "/oauth/introspect":
-			body = map[string]any{"active": true, "sub": owner, "exp": int64(4102444800), "token_use": "access", "scope": scope, "aud": cloudResource, "iss": nabuIssuer, "client_id": cloudClient}
+			body = map[string]any{"active": true, "sub": owner, "exp": int64(4102444800), "token_use": "access", "scope": scope, "aud": cloudClient, "client_id": cloudClient}
 		case nabuIssuer + "/oauth/userinfo":
 			if r.Method != "GET" || !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
 				t.Fatal("missing bearer")
@@ -66,7 +66,7 @@ func TestCommanderProfileConnection(t *testing.T) {
 			r.Header.Set("Authorization", "Bearer "+token())
 		}
 		w := httptest.NewRecorder()
-		g.cloudMCP(w, r)
+		g.publicCloudMCP(w, r)
 		if w.Code != status || (status == 401 && w.Header().Get("WWW-Authenticate") == "") || strings.Contains(w.Body.String(), "private-field") {
 			t.Fatal("unexpected response", w.Code, w.Body.String())
 		}
@@ -117,4 +117,49 @@ func TestCommanderProfileConnection(t *testing.T) {
 	}
 	scope = "openid"
 	call("tools/call", "{}", true, 401)
+}
+
+func TestPublicCloudLinkingChallenge(t *testing.T) {
+	old := sso
+	defer func() { sso = old }()
+	sso = newNabuSSO()
+	sso.secret = token()
+	sso.client.Transport = publicMockIntrospection(`{"active":false}`)
+	g := &Gateway{}
+	for _, name := range []string{"device_status", "desktop_action", "get_profile", "request_result", "recent_requests"} {
+		for _, rejected := range []bool{false, true} {
+			body := `{"jsonrpc":"2.0","id":"req-42","method":"tools/call","params":{"name":"` + name + `","arguments":{"path":"never-echo-input"}}}`
+			r := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(body))
+			want := http.StatusOK
+			if rejected {
+				r.Header.Set("Authorization", "Bearer "+strings.Repeat("never-echo-token", 4))
+				want = http.StatusUnauthorized
+			}
+			w := httptest.NewRecorder()
+			g.publicCloudMCP(w, r)
+			var envelope struct {
+				JSONRPC string
+				ID      string
+				Result  struct {
+					IsError bool
+					Meta    map[string][]string `json:"_meta"`
+				}
+			}
+			if w.Code != want || w.Header().Get("Cache-Control") != "no-store" || strings.Contains(w.Body.String(), "never-echo") {
+				t.Fatal("unsafe authentication response", name, w.Code)
+			}
+			if json.Unmarshal(w.Body.Bytes(), &envelope) != nil || envelope.JSONRPC != "2.0" || envelope.ID != "req-42" || !envelope.Result.IsError {
+				t.Fatal("expected an MCP tool error", name)
+			}
+			challenges := envelope.Result.Meta["mcp/www_authenticate"]
+			if len(challenges) != 1 || challenges[0] != w.Header().Get("WWW-Authenticate") {
+				t.Fatal("missing or inconsistent challenge")
+			}
+			for _, part := range []string{`Bearer resource_metadata="https://link.nabuxai.com/.well-known/oauth-protected-resource/mcp"`, `scope="openid profile"`, `error="invalid_token"`, `error_description="Sign in`} {
+				if !strings.Contains(challenges[0], part) {
+					t.Fatal("missing challenge field", part)
+				}
+			}
+		}
+	}
 }
