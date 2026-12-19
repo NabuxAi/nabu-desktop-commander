@@ -136,3 +136,28 @@ func TestPublicModeSchemaIsolated(t *testing.T){
  if w.Code!=200||json.Unmarshal(w.Body.Bytes(),&x)!=nil||len(x.Result.Tools)!=5{t.Fatal(w.Code,w.Body.String())}
  for _,tool:=range x.Result.Tools {if tool.Name=="computer_action"||tool.Name=="mobile_action"{t.Fatal("advanced tool exposed")}}
 }
+
+func TestCloudPublicDiscovery(t *testing.T) {
+	t.Setenv("NABU_CLOUD_MCP_MODE", "public")
+	old := sso
+	defer func() { sso = old }()
+	sso = newNabuSSO()
+	sso.secret = token()
+	g := &Gateway{}
+	h := g.routes()
+	for _, method := range []string{"initialize", "tools/list", "tools/call"} {
+		req := httptest.NewRequest("POST", "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"`+method+`","params":{"name":"device_status","arguments":{}}}`))
+		res := httptest.NewRecorder()
+		h.ServeHTTP(res, req)
+		if method == "tools/call" {
+			if res.Code != 200 || !strings.Contains(res.Body.String(), `"mcp/www_authenticate"`) {
+				t.Fatal(res.Code, res.Body.String())
+			}
+		} else if res.Code != 200 {
+			t.Fatal(res.Code, res.Body.String())
+		}
+		if method == "tools/list" && (!strings.Contains(res.Body.String(), "desktop_action") || !strings.Contains(res.Body.String(), "securitySchemes")) {
+			t.Fatal(res.Body.String())
+		}
+	}
+}
