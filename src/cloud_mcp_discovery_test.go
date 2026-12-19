@@ -37,7 +37,7 @@ func TestCloudMCPDiscoveryContract(t *testing.T) {
 	var res struct {
 		Result struct {
 			Tools []struct {
-				Name string `json:"name"`
+				Name            string `json:"name"`
 				SecuritySchemes []struct {
 					Type string `json:"type"`
 				} `json:"securitySchemes"`
@@ -67,9 +67,9 @@ func TestCloudMCPDiscoveryContract(t *testing.T) {
 
 func TestCloudMCPResourceMetadata(t *testing.T) {
 	w := httptest.NewRecorder()
-	protectedResource(w, httptest.NewRequest(http.MethodGet, "/.well-known/oauth-protected-resource/mcp", nil))
+	cloudProtectedResource(w, httptest.NewRequest(http.MethodGet, "/.well-known/oauth-protected-resource/mcp", nil))
 	var res struct {
-		Resource string `json:"resource"`
+		Resource             string   `json:"resource"`
 		AuthorizationServers []string `json:"authorization_servers"`
 	}
 	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &res) != nil || res.Resource != nabuOrigin+"/mcp" || len(res.AuthorizationServers) != 1 || res.AuthorizationServers[0] != nabuIssuer {

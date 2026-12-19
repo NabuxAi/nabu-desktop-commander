@@ -175,7 +175,14 @@ func (g *Gateway) cloudMCP(w http.ResponseWriter,r *http.Request) {
  if len(req.ID)==0 || string(req.ID)=="null" {w.WriteHeader(202);return}
  resp:=map[string]any{"jsonrpc":"2.0","id":req.ID}
  switch req.Method {
- case "initialize":resp["result"]=map[string]any{"protocolVersion":"2025-03-26","capabilities":map[string]any{"tools":map[string]any{}},"serverInfo":map[string]string{"name":"nabu-commander-cloud","version":version}}
+ case "initialize":
+  var p struct { ProtocolVersion string `json:"protocolVersion"` }
+  _=json.Unmarshal(req.Params,&p)
+  switch p.ProtocolVersion {
+  case "2025-03-26","2025-06-18","2025-11-25":
+  default:p.ProtocolVersion="2025-06-18"
+  }
+  resp["result"]=map[string]any{"protocolVersion":p.ProtocolVersion,"capabilities":map[string]any{"tools":map[string]any{}},"serverInfo":map[string]string{"name":"nabu-commander-cloud","version":version}}
  case "ping":resp["result"]=map[string]any{}
  case "tools/list":resp["result"]=map[string]any{"tools":cloudTools(true)}
  case "tools/call":
