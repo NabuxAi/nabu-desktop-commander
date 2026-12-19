@@ -691,11 +691,12 @@ function deviceName(id,devices=desktopDevices){
   return devices.find(({device})=>device.id===id)?.device.name||'Device';
 }
 function requestType(job){return requestNames[job.operation]||job.operation||'Terminal command'}
-function btn(label,fn){const b=el('button',label);b.onclick=()=>safe(fn);return b}async function safe(fn){try{await fn()}catch(e){notice(e.message,true)}}async function refresh(){if((!secret&&!ssoSession)||busy)return;busy=true;try{const [devices,jobs]=await Promise.all([api('/v1/devices'),api('/v1/jobs')]);$('liveConnection').textContent='Gateway reachable';$('liveConnection').className='status';$('total').textContent=devices.length;$('online').textContent=devices.filter(d=>d.online).length;$('count').textContent=jobs.length;const latest=jobs[0];$('lastRequest').textContent=latest?requestType(latest)+' · '+(requestStatus[latest.status]||latest.status):'No requests';$('lastRequestTime').textContent=latest?deviceName(latest.device_id,devices)+' · '+lastSeen(latest.created):'';const prev=$('target').value;$('target').replaceChildren();$('devices').replaceChildren();for(const {device:d,online} of devices){const line=el('div',undefined,'device');const left=el('div');const label=el('strong',d.name);const dot=el('span',undefined,'dot'+(online?' online':''));left.append(dot,label,el('div',[online?'Online':'Offline',d.os||'Not paired',d.arch].filter(Boolean).join(' · '),'muted'),el('div','Last seen: '+lastSeen(d.last_seen),'muted'));line.append(left);if(!cloud)line.append(btn('Revoke',async()=>{if(confirm('Revoke this device? New operations will stop.')){await api('/v1/devices/'+d.id,'DELETE');await refresh();notice('Device revoked')}}));$('devices').append(line);const opt=el('option',d.name+(online?' · online':' · offline'));opt.value=d.id;$('target').append(opt)}if(devices.some(x=>x.device.id===prev))$('target').value=prev;desktopDevices=devices;updateDesktopForm();if(!devices.length)$('devices').textContent='No enrolled devices.';$('jobs').replaceChildren();for(const j of jobs){const line=el('div',undefined,'job');const left=el('div');left.append(el('strong',requestType(j)),el('div',j.operation==='exec'||!j.operation?(j.argv||[]).join(' '):j.path||'.','job-details'),el('div',[deviceName(j.device_id,devices),requestStatus[j.status]||j.status,lastSeen(j.created)].join(' · '),'muted'));line.append(left,btn('Inspect',()=>inspect(j.id)));$('jobs').append(line)}if(!jobs.length)$('jobs').textContent='No queued operations.';if(selected)await inspect(selected);if(desktopJobID&&desktopJobID!==selected){const active=jobs.find(job=>job.id===desktopJobID);if(active)updateDesktopStatus(active)}}catch(error){clearLiveStatus('Live connection unavailable');throw error}finally{busy=false}}async function inspect(id){selected=id;const j=await api('/v1/jobs/'+id);if(j.id===desktopJobID)updateDesktopStatus(j);$('resultLabel').textContent=[requestType(j),deviceName(j.device_id),requestStatus[j.status]||j.status,lastSeen(j.created)].join(' · ');$('output').textContent=j.result?`Exit: ${j.result.exit_code}\n${j.result.error||''}\n${j.result.stdout||''}\n${j.result.stderr||''}${j.result.truncated?'\n[truncated]':''}`:JSON.stringify(j,null,2);$('cancel').classList.toggle('hidden',j.status!=='queued');$('download').classList.toggle('hidden',!(j.operation==='download'&&j.result&&j.result.exit_code===0));if(j.result&&j.result.sha256)$('output').textContent+='\nSHA-256: '+j.result.sha256;$('download').onclick=()=>{if((!secret&&!ssoSession)||!j.result)return;const b=Uint8Array.from(atob(j.result.data_base64||''),c=>c.charCodeAt(0));const u=URL.createObjectURL(new Blob([b]));const a=document.createElement('a');a.href=u;a.download=(j.path||'download').split(/[\\/]/).pop();a.click();URL.revokeObjectURL(u)}}$('login').onclick=()=>safe(async()=>{secret=$('token').value.trim();$('token').value='';try{await api('/v1/devices')}catch(e){secret='';throw e}$('auth').classList.add('hidden');$('app').classList.remove('hidden');$('logout').classList.remove('hidden');notice('Administrator authenticated');await refresh()});function clearPair(){
+function btn(label,fn){const b=el('button',label);b.onclick=()=>safe(fn);return b}async function safe(fn){try{await fn()}catch(e){notice(e.message,true)}}async function refresh(){if((!secret&&!ssoSession)||busy)return;busy=true;try{const [devices,jobs]=await Promise.all([api('/v1/devices'),api('/v1/jobs')]);$('liveConnection').textContent='Gateway reachable';$('liveConnection').className='status';$('total').textContent=devices.length;$('online').textContent=devices.filter(d=>d.online).length;$('count').textContent=jobs.length;const latest=jobs[0];$('lastRequest').textContent=latest?requestType(latest)+' · '+(requestStatus[latest.status]||latest.status):'No requests';$('lastRequestTime').textContent=latest?deviceName(latest.device_id,devices)+' · '+lastSeen(latest.created):'';const prev=$('target').value;$('target').replaceChildren();$('devices').replaceChildren();for(const {device:d,online} of devices){const line=el('div',undefined,'device');const left=el('div');const label=el('strong',d.name);const dot=el('span',undefined,'dot'+(online?' online':''));left.append(dot,label,el('div',[online?'Online':'Offline',d.os||'Not paired',d.arch].filter(Boolean).join(' · '),'muted'),el('div','Last seen: '+lastSeen(d.last_seen),'muted'));line.append(left);if(!cloud)line.append(btn('Revoke',async()=>{if(confirm('Revoke this device? New operations will stop.')){await api('/v1/devices/'+d.id,'DELETE');await refresh();notice('Device revoked')}}));$('devices').append(line);const opt=el('option',d.name+(online?' · online':' · offline'));opt.value=d.id;$('target').append(opt)}if(devices.some(x=>x.device.id===prev))$('target').value=prev;desktopDevices=devices;updateDesktopForm();bcDevices();if(!devices.length)$('devices').textContent='No enrolled devices.';$('jobs').replaceChildren();for(const j of jobs){const line=el('div',undefined,'job');const left=el('div');left.append(el('strong',requestType(j)),el('div',j.operation==='exec'||!j.operation?(j.argv||[]).join(' '):j.path||'.','job-details'),el('div',[deviceName(j.device_id,devices),requestStatus[j.status]||j.status,lastSeen(j.created)].join(' · '),'muted'));line.append(left,btn('Inspect',()=>inspect(j.id)));$('jobs').append(line)}if(!jobs.length)$('jobs').textContent='No queued operations.';if(selected)await inspect(selected);if(desktopJobID&&desktopJobID!==selected){const active=jobs.find(job=>job.id===desktopJobID);if(active)updateDesktopStatus(active)}}catch(error){clearLiveStatus('Live connection unavailable');throw error}finally{busy=false}}async function inspect(id){selected=id;const j=await api('/v1/jobs/'+id);if(j.id===desktopJobID)updateDesktopStatus(j);$('resultLabel').textContent=[requestType(j),deviceName(j.device_id),requestStatus[j.status]||j.status,lastSeen(j.created)].join(' · ');$('output').textContent=j.result?`Exit: ${j.result.exit_code}\n${j.result.error||''}\n${j.result.stdout||''}\n${j.result.stderr||''}${j.result.truncated?'\n[truncated]':''}`:JSON.stringify(j,null,2);$('cancel').classList.toggle('hidden',j.status!=='queued');$('download').classList.toggle('hidden',!(j.operation==='download'&&j.result&&j.result.exit_code===0));if(j.result&&j.result.sha256)$('output').textContent+='\nSHA-256: '+j.result.sha256;$('download').onclick=()=>{if((!secret&&!ssoSession)||!j.result)return;const b=Uint8Array.from(atob(j.result.data_base64||''),c=>c.charCodeAt(0));const u=URL.createObjectURL(new Blob([b]));const a=document.createElement('a');a.href=u;a.download=(j.path||'download').split(/[\\/]/).pop();a.click();URL.revokeObjectURL(u)}}$('login').onclick=()=>safe(async()=>{secret=$('token').value.trim();$('token').value='';try{await api('/v1/devices')}catch(e){secret='';throw e}$('auth').classList.add('hidden');$('app').classList.remove('hidden');$('logout').classList.remove('hidden');notice('Administrator authenticated');await refresh()});function clearPair(){
   $('pair').textContent='';
   for(const id of ['pair','clearPair','savePair'])$(id).classList.add('hidden');
 }
 function resetSession(){
+  bcReset();
   clearVerification();
   epoch++;
   ssoSession=false;
@@ -878,4 +879,132 @@ function resetMCP(){$('mcp-status').textContent='Not checked';$('mcp-status').re
 async function checkMCP(){const status=$('mcp-status');status.textContent='Checking…';status.removeAttribute('data-state');try{const d=await api('/v1/mcp/status');status.textContent=d.configured?'Read credential configured':'Read credential missing';status.dataset.state=d.configured?'ready':'warning';$('mcp-auth').textContent='Authentication: '+d.auth+' · OAuth '+(d.oauth?'enabled':'not implemented')+' · Pilot '+(d.pilot_configured?'credential configured':'credential missing')+' · Protocol '+d.protocol;$('mcp-tools').replaceChildren();for(const tool of d.tools||[]){const row=el('div',undefined,'tool-row');row.append(el('code',tool.name),el('small',tool.description));$('mcp-tools').append(row)}if(!d.tools?.length)$('mcp-tools').textContent='No tools reported.'}catch(e){status.textContent='Check failed';status.dataset.state='warning';throw e}}
 $('mcp-refresh').onclick=()=>safe(checkMCP);$('logout').addEventListener('click',resetMCP);
 document.querySelectorAll('aside a[href^="#"]').forEach(a=>a.addEventListener('click',()=>{document.querySelectorAll('aside a[aria-current]').forEach(x=>x.removeAttribute('aria-current'));a.setAttribute('aria-current','location');if(a.hash==='#mcp-panel'&&(secret||ssoSession))safe(checkMCP)}));
+
+const bcMarkup="<section id=\"browserPanel\" class=\"card hidden\" style=\"margin-top:20px\">\n<h2>Nabu Browser Commander <small>v0.4 development preview</small></h2><p class=\"muted\">Isolated Chrome · choose an online browser-enabled device · approve every request locally. No personal credentials.</p>\n<div style=\"display:flex;gap:8px;flex-wrap:wrap\"><select id=\"bcDevice\" aria-label=\"Browser device\"></select><input id=\"bcPage\" type=\"number\" min=\"1\" value=\"1\" aria-label=\"Page ID\" style=\"width:85px\"><input id=\"bcURL\" type=\"url\" placeholder=\"https://example.org\" aria-label=\"Website URL\" style=\"flex:1;min-width:180px\"><button data-bc=\"new_tab\">New tab</button><button data-bc=\"navigate\">Navigate</button></div>\n<div style=\"display:flex;gap:6px;flex-wrap:wrap;margin:12px 0\"><button data-bc=\"tabs\">Tabs</button><button data-bc=\"close_tab\">Close tab</button><button data-bc=\"snapshot\">Page elements</button><button data-bc=\"screenshot\">Refresh preview</button><button data-bc=\"live\">Live preview (20s)</button><button id=\"bcStopLive\">Stop preview</button><button data-bc=\"mobile\">Mobile</button><button data-bc=\"desktop\">Desktop</button><button data-bc=\"expect_text\">Assert visible text</button><button data-bc=\"console\">Console</button><button data-bc=\"network\">Network</button><button data-bc=\"performance\">Performance</button><button data-bc=\"lighthouse\">Lighthouse / Agentic</button><button data-bc=\"webmcp\">WebMCP discovery</button><button data-bc=\"qa\">Full QA</button><button data-bc=\"stop\">Stop browser</button></div>\n<div style=\"display:flex;gap:8px;flex-wrap:wrap\"><input id=\"bcUID\" placeholder=\"Element UID\" aria-label=\"Element UID\"><select id=\"bcRole\" aria-label=\"Stable element role\"><option value=\"\">Use UID</option><option>button</option><option>link</option><option>textbox</option><option>searchbox</option><option>combobox</option><option>checkbox</option><option>radio</option><option>switch</option><option>menuitem</option><option>tab</option><option>option</option><option>slider</option><option>spinbutton</option></select><input id=\"bcName\" placeholder=\"Exact accessible name\" aria-label=\"Stable element name\"><input id=\"bcText\" placeholder=\"Non-secret test text\" aria-label=\"Test text\"><button data-bc=\"click\">Click</button><button data-bc=\"fill\">Fill</button><select id=\"bcKey\" aria-label=\"Browser key\"><option>Tab</option><option>Shift+Tab</option><option>Enter</option><option>Escape</option><option>ArrowUp</option><option>ArrowDown</option><option>ArrowLeft</option><option>ArrowRight</option><option>Home</option><option>End</option><option>PageUp</option><option>PageDown</option><option>Backspace</option><option>Delete</option><option>Space</option></select><button data-bc=\"press_key\">Send key</button></div>\n<p id=\"bcStatus\" role=\"status\" class=\"muted\">Select a device.</p><img id=\"bcPreview\" alt=\"Latest approved browser screenshot\" hidden style=\"max-width:100%;border-radius:12px\"><pre id=\"bcOutput\" style=\"white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto\"></pre>\n<h3>Workflow recorder</h3><p class=\"muted\">Records approved navigation, element interactions and audits. Text values are not saved; replay asks again. Use exact accessible role and name for replay. UID-only clicks are not recorded. Each action still needs local approval.</p><div style=\"display:flex;gap:8px;flex-wrap:wrap\"><button id=\"bcRecord\">Start recording</button><button id=\"bcReplay\">Replay</button><button id=\"bcClear\">Clear</button><button id=\"bcExport\">Export JSON</button><label>Import workflow <input id=\"bcImport\" type=\"file\" accept=\".json,application/json\"></label></div><pre id=\"bcWorkflow\"></pre><h3>QA scenario</h3><textarea id=\"bcScenario\" aria-label=\"Scenario JSON\" rows=\"5\">[{&quot;action&quot;:&quot;mobile&quot;},{&quot;action&quot;:&quot;expect_text&quot;,&quot;text&quot;:&quot;Example Domain&quot;}]</textarea><button data-bc=\"scenario\">Run scenario</button><button id=\"bcReport\">Export QA report</button><h3>Multi-site QA</h3><p class=\"muted\">Up to five locally allowlisted sites. Each site runs desktop and mobile checks in the selected isolated tab after local approval. No URL queries, credentials or fragments.</p><textarea id=\"bcSites\" aria-label=\"QA sites JSON\" rows=\"5\">[{&quot;url&quot;:&quot;https://example.org&quot;,&quot;expect&quot;:&quot;Example Domain&quot;}]</textarea><button id=\"bcBatch\">Run site checks</button><button id=\"bcBatchReport\" disabled>Export batch report</button><pre id=\"bcBatchOutput\" aria-live=\"polite\"></pre></section>";
+$('app').insertAdjacentHTML('beforeend',bcMarkup);
+function bcUUID(){const bytes=crypto.getRandomValues(new Uint8Array(16));bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;const h=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);}
+let bcBusy=false,bcRecording=false,bcSteps=[],bcImage='',bcDeviceID='',bcLiveID='',bcLastQA=null,bcBatchResults=[],bcPreviewIdentity=null,bcWorkflowID=bcUUID();
+function bcClearPreview(){bcPreviewIdentity=null;if(bcImage)URL.revokeObjectURL(bcImage);bcImage='';$('bcPreview').hidden=true;$('bcPreview').removeAttribute('src');}
+function bcReset(){bcLiveID='';bcLastQA=null;bcBatchResults=[];$('bcBatchOutput').textContent='';$('bcSites').value='[]';$('bcRole').value='';$('bcName').value='';$('bcKey').value='Tab';bcClearPreview();$('bcScenario').value='[]';bcRecording=false;bcSteps=[];bcWorkflowID=bcUUID();bcBusy=false;bcDeviceID='';if(bcImage)URL.revokeObjectURL(bcImage);bcImage='';$('bcPreview').hidden=true;$('bcPreview').removeAttribute('src');$('bcOutput').textContent='';$('bcText').value='';$('bcURL').value='';$('bcUID').value='';$('bcStatus').textContent='Select a device.';$('bcRecord').textContent='Start recording';bcRender();}
+function bcRender(){$('bcWorkflow').textContent=JSON.stringify({workflow_id:bcWorkflowID,steps:bcSteps},null,2);$('bcImport').disabled=bcBusy;$('bcRecord').disabled=bcBusy;$('bcReplay').disabled=bcBusy||!bcSteps.length||!$('bcDevice').value;$('bcDevice').disabled=bcBusy;$('bcPage').disabled=bcBusy;$('bcBatch').disabled=bcBusy||!$('bcDevice').value;$('bcBatchReport').disabled=bcBusy||!bcBatchResults.length;for(const b of document.querySelectorAll('[data-bc]'))b.disabled=bcBusy||!$('bcDevice').value;}
+function bcDevices(){
+ $('browserPanel').classList.toggle('hidden',!cloud||!ssoSession);
+ const prev=$('bcDevice').value;$('bcDevice').replaceChildren();
+ for(const x of desktopDevices.filter(x=>x.online&&x.device.desktop_actions?.includes('browser:mcp'))){const o=el('option',x.device.name);o.value=x.device.id;$('bcDevice').append(o)}
+ if([...$('bcDevice').options].some(o=>o.value===prev))$('bcDevice').value=prev;
+ if(bcDeviceID!==$('bcDevice').value){bcDeviceID=$('bcDevice').value;bcLiveID='';bcLastQA=null;bcBatchResults=[];$('bcBatchOutput').textContent='';bcClearPreview();$('bcOutput').textContent='';if(bcImage)URL.revokeObjectURL(bcImage);bcImage='';$('bcPreview').hidden=true;$('bcPreview').removeAttribute('src');}
+ bcRender();
+}
+function bcCommand(action){const p={device_id:$('bcDevice').value,action};if(!['tabs','new_tab','stop'].includes(action))p.page_id=Number($('bcPage').value);if(['new_tab','navigate'].includes(action))p.url=$('bcURL').value;if(['click','fill'].includes(action)){if($('bcRole').value)p.locator={role:$('bcRole').value,name:$('bcName').value};else p.uid=$('bcUID').value;}if(action==='press_key')p.key=$('bcKey').value;if(['fill','expect_text'].includes(action))p.text=$('bcText').value;if(action==='scenario')p.steps=JSON.parse($('bcScenario').value);return p}
+async function bcRun(p){
+ const generation=epoch;const device=p.device_id;
+ const check=()=>{if(generation!==epoch||device!==$('bcDevice').value)throw Error('Account or device changed');};
+ check();bcClearPreview();$('bcStatus').textContent='Queued · approve locally';
+ const q=await api('/v1/browser','POST',p);check();let j=q;if(p.action==='live'){bcLiveID=q.request_id;bcLiveFrames(q.request_id,generation,device);}
+ for(let i=0;i<125&&['queued','running'].includes(j.status);i++){await new Promise(r=>setTimeout(r,1800));check();j=await api('/v1/browser/'+encodeURIComponent(q.request_id));$('bcStatus').textContent=j.status+' · '+p.action;}
+ check();if(p.action==='live')bcLiveID='';if(['scenario','qa','lighthouse'].includes(p.action))bcLastQA={request_id:q.request_id,action:p.action,status:j.status,created:new Date().toISOString()};$('bcOutput').textContent=j.detail||j.error||JSON.stringify(j,null,2);
+ if(j.status!=='completed'){const e=Error(j.error||'Request '+j.status);e.terminal=j.status==='failed';throw e;}
+ if(p.action==='new_tab'){const url=new URL(p.url);const rows=(j.detail||'').split('\n').map(x=>x.match(/^\s*(\d+):\s+(\S+)/)).filter(Boolean).filter(x=>{try{return new URL(x[2]).href===url.href}catch{return false}});if(rows.length===1)$('bcPage').value=rows[0][1];else if(bcRecording)throw Error('New tab opened; select its Page ID explicitly before recording.');}
+ if(p.action==='screenshot'&&j.attachment_url){
+  const path='/v1/workspace/jobs/'+encodeURIComponent(q.request_id)+'/attachment';
+  const r=await fetch(path,{headers:{'X-Nabu-Account':activeAccount},cache:'no-store'});check();if(!r.ok)throw Error('Preview expired');const blob=await r.blob();check();
+  if(bcImage)URL.revokeObjectURL(bcImage);bcImage=URL.createObjectURL(new Blob([blob],{type:'image/jpeg'}));$('bcPreview').src=bcImage;$('bcPreview').hidden=false;bcPreviewIdentity={device,page:p.page_id,at:Date.now()};
+ }
+ if(bcRecording&&['navigate','snapshot','console','network','performance','qa','lighthouse','webmcp','mobile','desktop','click','fill','expect_text','press_key'].includes(p.action)&&bcSteps.length<30){if(p.uid){$('bcStatus').textContent='Completed; UID-only interactions are not recorded. Use role and name.';return j;}const s={step_id:bcUUID(),action:p.action};if(p.locator)s.locator={...p.locator};if(p.key)s.key=p.key;if(p.action==='fill'||p.action==='expect_text')s.needs_text=true;if(p.url){const u=new URL(p.url);if(u.search||u.hash){$('bcStatus').textContent='Completed; URL with query or fragment not recorded';return;}s.url=p.url;}bcSteps.push(s);}
+ $('bcStatus').textContent='Completed · '+p.action;return j;
+}
+async function bcTask(fn){if(bcBusy)return;const generation=epoch;bcBusy=true;bcRender();try{await fn()}catch(e){if(generation===epoch)$('bcStatus').textContent=e.message}finally{if(generation===epoch){bcBusy=false;bcRender();}}}
+for(const b of document.querySelectorAll('[data-bc]'))b.onclick=()=>bcTask(()=>bcRun(bcCommand(b.dataset.bc)));
+$('bcDevice').onchange=bcDevices;$('bcPage').onchange=bcClearPreview;
+$('bcRecord').onclick=()=>{bcRecording=!bcRecording;$('bcRecord').textContent=bcRecording?'Stop recording':'Start recording';};
+$('bcClear').onclick=()=>{if(!bcBusy){bcSteps=[];bcWorkflowID=bcUUID();bcRender();}};
+$('bcReplay').onclick=()=>bcTask(async()=>{if(!confirm('Replay '+bcSteps.length+' actions on the selected device? Each requires local approval.'))return;bcRecording=false;$('bcRecord').textContent='Start recording';for(const s of bcSteps){const p={device_id:$('bcDevice').value,page_id:Number($('bcPage').value),action:s.action};if(s.url)p.url=s.url;if(s.locator)p.locator={...s.locator};if(s.key)p.key=s.key;if(s.needs_text){const v=prompt('Enter non-secret test text for '+s.action);if(v===null)throw Error('Replay cancelled');p.text=v;}await bcRun(p);}});
+$('bcExport').onclick=()=>{const u=URL.createObjectURL(new Blob([JSON.stringify({version:2,workflow_id:bcWorkflowID,steps:bcSteps},null,2)],{type:'application/json'}));const a=el('a');a.href=u;a.download='nabu-browser-workflow.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
+
+
+
+function bcImportWorkflow(raw){
+ const w=JSON.parse(raw);
+ const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
+ if(!w||w.version!==2||!uuid(w.workflow_id)||!Array.isArray(w.steps)||w.steps.length<1||w.steps.length>30||Object.keys(w).some(k=>!['version','workflow_id','steps'].includes(k)))throw Error('Invalid version 2 workflow.');
+ const seen=new Set(),actions=['navigate','snapshot','console','network','performance','qa','lighthouse','webmcp','mobile','desktop','click','fill','expect_text','press_key'],roles=['button','link','textbox','searchbox','combobox','checkbox','radio','switch','menuitem','tab','option','slider','spinbutton'],keys=['Tab','Shift+Tab','Enter','Escape','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End','PageUp','PageDown','Backspace','Delete','Space'];
+ for(const s of w.steps){
+  if(!s||!uuid(s.step_id)||seen.has(s.step_id)||!actions.includes(s.action)||Object.keys(s).some(k=>!['step_id','action','url','locator','needs_text','key'].includes(k)))throw Error('Invalid workflow step.');
+  seen.add(s.step_id);
+  const nav=s.action==='navigate',element=['click','fill'].includes(s.action),needs=['fill','expect_text'].includes(s.action),key=s.action==='press_key';
+  if(nav!==(typeof s.url!=='undefined')||element!==(typeof s.locator!=='undefined')||needs!==(typeof s.needs_text!=='undefined')||key!==(typeof s.key!=='undefined'))throw Error('Unexpected step fields.');
+  if(nav)bcSitePlan(JSON.stringify([{url:s.url}]));
+  if(element){const l=s.locator;if(!l||Object.keys(l).some(k=>!['role','name'].includes(k))||!roles.includes(l.role)||typeof l.name!=='string'||!l.name.trim()||new TextEncoder().encode(l.name).length>256||/[\x00-\x1f\x7f]/.test(l.name)||s.action==='fill'&&!['textbox','searchbox','combobox','spinbutton'].includes(l.role))throw Error('Invalid locator.');}
+  if(needs&&s.needs_text!==true)throw Error('Text must be supplied at replay time.');
+  if(key&&!keys.includes(s.key))throw Error('Invalid browser key.');
+ }
+ return w;
+}
+$('bcImport').onchange=()=>bcTask(async()=>{
+ const file=$('bcImport').files[0],generation=epoch,device=$('bcDevice').value;
+ $('bcImport').value='';
+ if(!file)return;if(file.size>65536)throw Error('Workflow file too large.');
+ const raw=await file.text();
+ if(generation!==epoch||device!==$('bcDevice').value)throw Error('Account or device changed.');
+ const w=bcImportWorkflow(raw);
+ bcWorkflowID=w.workflow_id;bcSteps=w.steps;bcRecording=false;$('bcRecord').textContent='Start recording';
+ $('bcStatus').textContent='Workflow loaded locally; replay requires approval.';
+});
+async function bcLiveFrames(id,generation,device){
+ while(bcLiveID===id&&generation===epoch&&device===$('bcDevice').value){
+  try{
+   const r=await fetch('/v1/workspace/browser/'+encodeURIComponent(id)+'/frame',{headers:{'X-Nabu-Account':activeAccount},cache:'no-store',signal:AbortSignal.timeout(3000)});
+   if(bcLiveID!==id||generation!==epoch||device!==$('bcDevice').value)return;
+   if(r.status===200){const b=await r.blob();if(bcLiveID!==id||generation!==epoch||device!==$('bcDevice').value)return;if(bcImage)URL.revokeObjectURL(bcImage);bcImage=URL.createObjectURL(b);$('bcPreview').src=bcImage;$('bcPreview').hidden=false;}
+   else if(r.status!==204){bcLiveID='';return;}
+  }catch(e){bcLiveID='';return;}
+  await new Promise(r=>setTimeout(r,850));
+ }
+}
+$('bcStopLive').onclick=async()=>{const id=bcLiveID;bcLiveID='';if(bcImage)URL.revokeObjectURL(bcImage);bcImage='';$('bcPreview').hidden=true;$('bcPreview').removeAttribute('src');if(id)try{await api('/v1/browser/'+encodeURIComponent(id)+'/stop','POST')}catch(e){$('bcStatus').textContent=e.message}};
+$('bcPreview').onclick=event=>{
+ if(bcBusy||!$('bcDevice').value||!$('bcPreview').naturalWidth||!bcPreviewIdentity||bcPreviewIdentity.device!==$('bcDevice').value||bcPreviewIdentity.page!==Number($('bcPage').value)||Date.now()-bcPreviewIdentity.at>15000)return;
+ if($('bcPreview').naturalWidth!==1280||$('bcPreview').naturalHeight!==720){$('bcStatus').textContent='Coordinate input requires a fresh 1280×720 desktop screenshot.';return;}
+ const r=$('bcPreview').getBoundingClientRect();
+ if(!confirm('Click this point on the isolated desktop viewport? Use Desktop mode first; mobile screenshots are not supported for coordinate input.'))return;
+ const p=bcCommand('click_at');p.x=Math.floor((event.clientX-r.left)*$('bcPreview').naturalWidth/r.width);p.y=Math.floor((event.clientY-r.top)*$('bcPreview').naturalHeight/r.height);bcTask(()=>bcRun(p));
+};
+
+function bcSitePlan(raw){
+ const sites=JSON.parse(raw);
+ if(!Array.isArray(sites)||sites.length<1||sites.length>5)throw Error('Provide 1–5 sites.');
+ return sites.map(s=>{
+  if(!s||typeof s!=='object'||Array.isArray(s)||Object.keys(s).some(k=>!['url','expect'].includes(k))||typeof s.url!=='string'||s.url.length>2048||/[\r\n\t\\]/.test(s.url))throw Error('Invalid site entry.');
+  const u=new URL(s.url);
+  if(!['http:','https:'].includes(u.protocol)||u.username||u.password||u.search||u.hash||u.port)throw Error('Use HTTP(S), default ports, and no credentials, queries or fragments.');
+  if(typeof s.expect!=='undefined'&&(typeof s.expect!=='string'||!s.expect.trim()||new TextEncoder().encode(s.expect).length>512||s.expect.includes('\x00')))throw Error('Invalid visible-text assertion.');
+  const steps=[{action:'navigate',url:u.href},{action:'desktop'},...(s.expect?[{action:'expect_text',text:s.expect}]:[]),{action:'snapshot'},{action:'mobile'},...(s.expect?[{action:'expect_text',text:s.expect}]:[]),{action:'snapshot'},{action:'console'},{action:'network'},{action:'desktop'}];
+  return {steps,host:u.hostname};
+ });
+}
+$('bcBatch').onclick=()=>bcTask(async()=>{
+ const plan=bcSitePlan($('bcSites').value);
+ const generation=epoch,device=$('bcDevice').value,page=Number($('bcPage').value);
+ if(!Number.isInteger(page)||page<1)throw Error('Select an open isolated page first.');
+ if(!confirm('Run checks on '+plan.length+' site(s) in page '+page+'? Approve each site locally.'))return;
+ bcBatchResults=[];$('bcBatchOutput').textContent='';bcRecording=false;$('bcRecord').textContent='Start recording';
+ for(const item of plan){
+  if(generation!==epoch||device!==$('bcDevice').value)throw Error('Account or device changed.');
+  bcLastQA=null;
+  try{await bcRun({device_id:device,page_id:page,action:'scenario',steps:item.steps})}
+  catch(e){if(generation!==epoch||device!==$('bcDevice').value||!e.terminal||!bcLastQA)throw e}
+  if(generation!==epoch||device!==$('bcDevice').value||!bcLastQA)throw Error('QA result unavailable.');
+  bcBatchResults.push({...bcLastQA,host:item.host});
+  $('bcBatchOutput').textContent=JSON.stringify(bcBatchResults,null,2);
+  // A failed scenario closes its isolated session; a new tab must be selected.
+  if(bcLastQA.status==='failed'){$('bcStatus').textContent='Batch stopped at failed site; select a new tab before retrying.';break;}
+ }
+});
+$('bcBatchReport').onclick=()=>{
+ if(!bcBatchResults.length||bcBusy)return;
+ const blob=new Blob([JSON.stringify({version:2,action:'multi_site_qa',checks:bcBatchResults},null,2)],{type:'application/json'});
+ const u=URL.createObjectURL(blob),a=el('a');a.href=u;a.download='nabu-qa-batch.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
+};
+$('bcReport').onclick=()=>{if(!bcLastQA)return;const u=URL.createObjectURL(new Blob([JSON.stringify(bcLastQA,null,2)],{type:'application/json'}));const a=el('a');a.href=u;a.download='nabu-qa-report.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
 </script></html>
+
