@@ -121,6 +121,7 @@ class MainActivity : Activity() {
         label("Local account profile")
         profilePicker=Spinner(this).apply { view.addView(this) }
         renderProfiles()
+        button("Open device controls") { startActivity(Intent(this, DeviceControlsActivity::class.java)) }
         addAccount=button("Add account profile"){showNewAccount()}
         label("Approved Tasker aliases, one per line. Every request requires your confirmation.")
         aliases = EditText(this).apply { setText(prefs.getString("aliases","")); minLines=3; view.addView(this) }

@@ -21,6 +21,7 @@ const cloudMetadata = "https://link.nabuxai.com/.well-known/oauth-protected-reso
 type cloudGrant struct {
  Devices []string `json:"devices"`
  AllowMute bool `json:"allow_mute"`
+ AllowDeviceCommands bool `json:"allow_device_commands"`
  AllowAndroid bool `json:"allow_android"`
 }
 type cloudClaims struct {
@@ -51,7 +52,9 @@ func cloudGrantFor(subject string) (cloudGrant, bool) {
  return grant, ok && len(grant.Devices)>0
 }
 func cloudProtectedResource(w http.ResponseWriter, r *http.Request) {
- write(w, 200, map[string]any{"resource":cloudResource,"authorization_servers":[]string{nabuIssuer},"scopes_supported":[]string{"openid","profile","commander:control"},"bearer_methods_supported":[]string{"header"}})
+ scopes:=[]string{"openid","profile","commander:control"}
+ if cloudAdvancedControlEnabled(){scopes=append(scopes,cloudInput.scope(),cloudAudio.scope(),cloudTerminal.scope(),cloudFiles.scope(),cloudScreenshot.scope())}
+ write(w, 200, map[string]any{"resource":cloudResource,"authorization_servers":[]string{nabuIssuer},"scopes_supported":scopes,"bearer_methods_supported":[]string{"header"}})
 }
 func cloudChallenge(w http.ResponseWriter) {
  w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="`+cloudMetadata+`"`)
@@ -88,6 +91,8 @@ func cloudTools(control bool) []map[string]any {
  cloudTool("request_result","Read the status of your cloud request",map[string]any{"request_id":map[string]string{"type":"string"}},[]string{"request_id"},true),
  }
  if control {tools=append(tools,cloudTool("desktop_action","Mute sound on an authorized online macOS computer; requires local execution permission",map[string]any{"device_id":map[string]string{"type":"string"},"action":map[string]any{"type":"string","enum":[]string{"mute"}}},[]string{"device_id","action"},false))}
+ if control {tools=append(tools,mobileToolDefinitions()...);tools=append(tools,computerToolDefinition())}
+ if control && cloudAdvancedControlEnabled(){tools=append(tools,advancedToolDefinitions()...)}
  if control {tools=append(tools,cloudTool("android_tasker_run","Request a locally approved Tasker profile on your Android device; requires confirmation on the phone",map[string]any{"device_id":map[string]string{"type":"string"},"task":map[string]string{"type":"string"}},[]string{"device_id","task"},false))}
  if control {tools=append(tools,cloudTool("android_action","Request an approved Android battery or media-volume action, with local confirmation",map[string]any{"device_id":map[string]string{"type":"string"},"action":map[string]any{"type":"string","enum":[]string{"battery_status","media_volume_up","media_volume_down","media_mute","media_unmute"}}},[]string{"device_id","action"},false))}
  return tools
@@ -97,13 +102,18 @@ func cloudError(msg string) map[string]any {r:=cloudText(map[string]string{"erro
 func cloudOnline(d *Device) bool {return !d.LastSeen.IsZero() && time.Since(d.LastSeen)<45*time.Second}
 func cloudJobStatus(j *Job) map[string]any {
  status:=j.Status
- if status=="queued" && (time.Since(j.Created)>=time.Hour || (isAndroidOperation(j.Operation) && time.Since(j.Created)>=2*time.Minute)) { status="expired" }
+ if status=="queued" && !j.CloudAdvancedExpires.IsZero() && !time.Now().Before(j.CloudAdvancedExpires){status="expired"}
+ if status=="queued" && (time.Since(j.Created)>=time.Hour || ((isAndroidOperation(j.Operation)||j.Operation=="mobile_action"||j.Operation=="pilot"||j.Operation=="desktop_control")&&time.Since(j.Created)>=2*time.Minute)) { status="expired" }
  if status=="running" && time.Since(j.Started)>time.Duration(j.Timeout+60)*time.Second { status="unknown" }
  out:=map[string]any{"request_id":j.ID,"device_id":j.DeviceID,"status":status,"created":j.Created}
- if j.Result!=nil {out["exit_code"]=j.Result.ExitCode;if j.Operation=="android_tasker" {out["tasker_handoff"]=status=="completed"||j.Result.Stdout=="Tasker reported failure";out["tasker_reported_status"]="unknown";if j.Result.Stdout=="Tasker reported success"{out["tasker_reported_status"]="success"}else if j.Result.Stdout=="Tasker reported failure"{out["tasker_reported_status"]="failed"};out["task_completion_verified"]=false} else if j.Operation=="android_action" {out["result"]=j.Result.Stdout;out["action_verified"]=status=="completed"} else {out["mute_verified"]=status=="completed" && strings.TrimSpace(j.Result.Stdout)=="true"}}
+ if j.Result!=nil {out["exit_code"]=j.Result.ExitCode;if j.Operation=="mobile_action"||j.Operation=="pilot"||j.Operation=="desktop_control"{out["detail"]=j.Result.Stdout;out["error"]=j.Result.Error} else if j.Operation=="android_tasker" {out["tasker_handoff"]=status=="completed"||j.Result.Stdout=="Tasker reported failure";out["tasker_reported_status"]="unknown";if j.Result.Stdout=="Tasker reported success"{out["tasker_reported_status"]="success"}else if j.Result.Stdout=="Tasker reported failure"{out["tasker_reported_status"]="failed"};out["task_completion_verified"]=false} else if j.Operation=="android_action" {out["result"]=j.Result.Stdout;out["action_verified"]=status=="completed"} else {out["mute_verified"]=status=="completed" && strings.TrimSpace(j.Result.Stdout)=="true"}}
  return out
 }
 func (g *Gateway) cloudCall(c cloudClaims, grant cloudGrant, name string, args json.RawMessage) map[string]any {
+ if advancedJobCapability(name)!=""{return g.enqueueAdvancedJob(c,grant,name,args)}
+ if name=="advanced_result"{return g.readAdvancedResult(c,grant,args)}
+ if name=="computer_action"{return g.cloudComputerCommand(c,grant,args)}
+ if name=="mobile_action"||name=="desktop_input"{return g.cloudDeviceCommand(c,grant,name,args)}
  var a map[string]string
  if len(args)==0 {args=[]byte("{}")}
  if json.Unmarshal(args,&a)!=nil || a==nil {return cloudError("invalid arguments")}
@@ -118,6 +128,7 @@ func (g *Gateway) cloudCall(c cloudClaims, grant cloudGrant, name string, args j
    actions:=[]string{}
    if grant.AllowAndroid && hasCloudScope(c.Scope,"commander:control") && d.Owner==c.Subject && d.OS=="android" && cloudOnline(d)  {for _,op:=range []string{"android_tasker","android_action"}{if slices.Contains(d.DesktopActions,op){actions=append(actions,op)}}; out=append(out,map[string]any{"id":d.ID,"name":d.Name,"os":d.OS,"online":true,"available_actions":actions,"approved_tasks":d.DesktopApps});continue}
    if control && d.OS=="darwin" && d.ExecEnabled && cloudOnline(d) {actions=append(actions,"mute")}
+   if grant.AllowDeviceCommands && hasCloudScope(c.Scope,"commander:control") && d.Owner==c.Subject && cloudOnline(d) { for _,a:=range deviceCommands[d.OS]{if commandAllowed(d,DeviceCommand{DeviceID:d.ID,Action:a}){actions=append(actions,a)}};for _,v:=range d.DesktopActions{if strings.HasPrefix(v,"control:"){actions=append(actions,strings.TrimPrefix(v,"control:"))}};if d.OS=="darwin"&&d.PilotEnabled{actions=append(actions,"set_mute","open_url");if d.PilotInputEnabled{actions=append(actions,"mouse_click","keyboard_text")}} }
    out=append(out,map[string]any{"id":d.ID,"name":d.Name,"os":d.OS,"online":cloudOnline(d),"available_actions":actions})
   }
   return cloudText(out)
@@ -131,7 +142,7 @@ func (g *Gateway) cloudCall(c cloudClaims, grant cloudGrant, name string, args j
  case "request_result":
   j:=g.state.Jobs[a["request_id"]]
   if len(a)!=1 || j==nil || j.CloudSubject!=c.Subject || !grant.permits(j.DeviceID) || g.state.Devices[j.DeviceID]==nil {return cloudError("request not found")}
-  return cloudText(cloudJobStatus(j))
+  out:=cloudJobStatus(j);g.mobileAttachmentLink(j,out);return cloudText(out)
  case "android_tasker_run":
   d:=g.state.Devices[a["device_id"]]
   if !grant.AllowAndroid || !hasCloudScope(c.Scope,"commander:control") || len(a)!=2 || d==nil || d.Owner!=c.Subject || !grant.permits(d.ID) || d.OS!="android" || !cloudOnline(d) || !slices.Contains(d.DesktopActions,"android_tasker") || !validAndroidTask(a["task"]) || !slices.Contains(d.DesktopApps,a["task"]) {return cloudError("Android task unavailable or unauthorized")}
