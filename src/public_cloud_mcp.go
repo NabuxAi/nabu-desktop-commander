@@ -75,10 +75,12 @@ func publicCloudTools() []any {
 		"operation": map[string]any{"type": "string", "enum": []string{"open_url", "search_web", "open_app", "open_folder"}},
 		"path":      map[string]string{"type": "string", "description": "HTTP(S) URL, search terms, approved app name, or folder path."},
 	}, []string{"device_id", "operation", "path"}, false)
+	if publicBrowserEnabled(){tools=append(tools,browserToolDefinition(true),publicBrowserResultTool())}
 	return append(tools, commanderProfileTool())
 }
 
 func (g *Gateway) publicCloudCall(r *http.Request, owner string, params json.RawMessage) any {
+	if result,handled:=g.publicBrowserCall(owner,params);handled{return result}
 	var call struct {
 		Name      string
 		Arguments struct {

@@ -91,6 +91,7 @@ type Gateway struct {
 	androidFiles map[string]*androidFile
  androidInbox map[string]*androidInboxItem
  androidLive map[string]*androidLiveSession
+ browserStreams map[string]*browserStream
 	links  map[string]linkRequest
 	mu     sync.Mutex
 	state  State
@@ -112,7 +113,10 @@ type Config struct {
 	WorkspaceRoot          string            `json:"workspace_root,omitempty"`
 	FileRoot               string            `json:"file_root,omitempty"`
 	AllowFileWrite         bool              `json:"allow_file_write"`
-	AllowRemoteInput bool `json:"allow_remote_input"`
+	AllowBrowser bool `json:"allow_browser"`
+ BrowserEntry string `json:"browser_entry,omitempty"`
+ BrowserAllowedHosts []string `json:"browser_allowed_hosts,omitempty"`
+ AllowRemoteInput bool `json:"allow_remote_input"`
 	AllowRemoteAudio bool `json:"allow_remote_audio"`
 	AllowDesktopNavigation bool              `json:"allow_desktop_navigation"`
 	DesktopApps            map[string]string `json:"desktop_apps,omitempty"`
@@ -253,6 +257,11 @@ func (g *Gateway) routes() http.Handler {
 	m.HandleFunc("POST /v1/workspace/device-command", workspaceOnly(g.workspaceDeviceCommand))
  m.HandleFunc("POST /v1/workspace/android-inbox",workspaceOnly(g.sendAndroidInbox))
  m.HandleFunc("POST /v1/workspace/android-inbox/{device}/{id}/cancel",workspaceOnly(g.cancelAndroidInbox))
+ m.HandleFunc("POST /v1/workspace/browser",workspaceOnly(g.workspaceBrowser))
+ m.HandleFunc("GET /v1/workspace/browser/{id}/frame",workspaceOnly(g.browserViewFrame))
+ m.HandleFunc("POST /v1/workspace/browser/{id}/stop",workspaceOnly(g.browserStopFrame))
+ m.HandleFunc("POST /v1/agent/browser/{id}/frame",g.browserReceiveFrame)
+ m.HandleFunc("GET /v1/workspace/browser/{id}",workspaceOnly(g.workspaceBrowserResult))
 	m.HandleFunc("GET /v1/workspace/jobs/{id}", workspaceOnly(g.job))
 	m.HandleFunc("GET /v1/workspace/jobs/{id}/attachment", workspaceOnly(g.workspaceMobileAttachment))
 	m.HandleFunc("GET /v1/workspace/jobs/{id}/android-file",workspaceOnly(g.downloadAndroidFile))
@@ -595,7 +604,7 @@ func (g *Gateway) poll(w http.ResponseWriter, r *http.Request) {
 		var selected *Job
 		for _, j := range g.state.Jobs {
 			if j.DeviceID == d.ID && j.Status == "queued" && time.Since(j.Created) < time.Hour &&
-				(j.Operation != "pilot" || time.Since(j.Created) < 2*time.Minute) && mobileDispatchAllowed(d,j) && desktopControlDispatchAllowed(d,j) && advancedJobDispatchAllowed(d,j) &&
+				(j.Operation != "pilot" || time.Since(j.Created) < 2*time.Minute) && mobileDispatchAllowed(d,j) && desktopControlDispatchAllowed(d,j) && advancedJobDispatchAllowed(d,j) && browserDispatchAllowed(d,j) &&
 				(!isDesktopOperation(j.Operation) || slices.Contains(d.DesktopActions, j.Operation)) &&
 				(!isAndroidOperation(j.Operation) || (d.OS=="android" && slices.Contains(d.DesktopApps,j.Path) && time.Since(j.Created)<2*time.Minute)) &&
 				(selected == nil || j.Created.Before(selected.Created)) {
@@ -664,6 +673,7 @@ func (g *Gateway) result(w http.ResponseWriter, r *http.Request) {
 	j.Data = ""
 	j.Finished = time.Now().UTC()
 	j.Status = "completed"
+	if j.Operation==browserOperation{delete(g.browserStreams,j.ID)}
 	if in.ExitCode != 0 || in.Error != "" {
 		j.Status = "failed"
 	}
@@ -788,6 +798,7 @@ func execute(ctx context.Context, j *Job, cfg Config) Result {
 	if advancedJobCapability(j.Operation)!="" {return executeAdvancedJob(ctx,j,cfg)}
 	if j.Operation == "pilot" { return pilotExecute(ctx,j,cfg) }
 	if j.Operation == "desktop_control" { return executeDesktopControl(ctx,j,cfg) }
+ if j.Operation == "browser_action" { return executeBrowser(ctx,j,cfg) }
 	if isDesktopOperation(j.Operation) {
 		return desktopJob(ctx, j, cfg)
 	}
@@ -881,11 +892,13 @@ func agent(args []string) error {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
+ defer closeBrowser()
 	host, _ := os.Hostname()
 	hb := Heartbeat{Host: host, OS: runtime.GOOS, Arch: runtime.GOARCH, ExecEnabled: cfg.AllowExec, FileEnabled: cfg.FileRoot != ""}
 	hb.DesktopActions, hb.DesktopApps = desktopCapabilities(cfg)
 	hb.DesktopActions = append(hb.DesktopActions, controlCapabilities(cfg)...)
 	hb.CloudAdvancedOptIns = cloudAdvancedLocalOptIns(cfg)
+ hb.DesktopActions = append(hb.DesktopActions, browserCapabilities(cfg)...)
 	hb.PilotInputEnabled, hb.PilotEnabled = pilotInputConfigured(cfg), cfg.AllowPilot && runtime.GOOS == "darwin"
 	log.Printf("agent %s; server %s; remote execution enabled=%v", cfg.DeviceID, cfg.Server, cfg.AllowExec)
 	go func() {
@@ -928,7 +941,8 @@ func agent(args []string) error {
 			continue
 		}
 		log.Printf("running job %s", j.ID)
-		r := execute(ctx, j, cfg)
+		jobCtx:=context.WithValue(ctx,browserFrameSenderKey{},browserFrameSender(func(frameCtx context.Context, frame string)error{return c.call(frameCtx,"POST","/v1/agent/browser/"+url.PathEscape(j.ID)+"/frame",map[string]string{"data":frame},nil)}))
+  r := execute(jobCtx, j, cfg)
 		for ctx.Err() == nil {
 			e = c.call(ctx, "POST", "/v1/agent/result/"+url.PathEscape(j.ID), r, nil)
 			if e == nil {

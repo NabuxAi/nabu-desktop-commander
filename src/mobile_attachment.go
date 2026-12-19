@@ -32,10 +32,18 @@ func (g *Gateway) pruneMobileAttachments(now time.Time) int {
  return n
 }
 func (g *Gateway) prepareMobileAttachment(j *Job,in *Result)(*mobileAttachment,error){
- if j.Operation!="mobile_action"{return nil,nil}
- var cmd DeviceCommand
- if json.Unmarshal([]byte(j.Path),&cmd)!=nil{return nil,errors.New("invalid mobile request")}
- if cmd.Action!="file_share"&&cmd.Action!="screen_snapshot"{
+ if j.Operation!="mobile_action"&&j.Operation!="browser_action"{return nil,nil}
+ var attachmentExpected bool
+ if j.Operation=="browser_action" {
+  var cmd BrowserCommand
+  if decodeBrowser([]byte(j.Path),&cmd)!=nil{return nil,errors.New("invalid browser request")}
+  attachmentExpected=cmd.Action=="screenshot"
+ }else{
+  var cmd DeviceCommand
+  if json.Unmarshal([]byte(j.Path),&cmd)!=nil{return nil,errors.New("invalid mobile request")}
+  attachmentExpected=cmd.Action=="file_share"||cmd.Action=="screen_snapshot"
+ }
+ if !attachmentExpected{
   if in.Data!=""||in.SHA256!=""{return nil,errors.New("unexpected mobile attachment")}
   return nil,nil
  }
@@ -46,6 +54,7 @@ func (g *Gateway) prepareMobileAttachment(j *Job,in *Result)(*mobileAttachment,e
  if time.Since(j.Started)>time.Duration(j.Timeout+60)*time.Second{return nil,errors.New("attachment request expired")}
  if len(in.Data)>base64.StdEncoding.EncodedLen(mobileShareLimit){return nil,errors.New("attachment exceeds limit")}
  data,e:=base64.StdEncoding.DecodeString(in.Data);if e!=nil||len(data)>mobileShareLimit{return nil,errors.New("invalid attachment encoding or size")}
+ if j.Operation=="browser_action" && !validBrowserJPEG(data){return nil,errors.New("invalid browser screenshot")}
  sum:=sha256.Sum256(data)
  if hex.EncodeToString(sum[:])!=in.SHA256{return nil,errors.New("attachment integrity check failed")}
  var info struct{Name string `json:"name"`;Size int `json:"size_bytes"`}
