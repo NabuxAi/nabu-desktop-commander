@@ -88,6 +88,9 @@ type State struct {
 type Gateway struct {
 	cloudAdvancedResults map[string]advancedTemporaryResult
 	mobileAttachments map[string]mobileAttachment
+	androidFiles map[string]*androidFile
+ androidInbox map[string]*androidInboxItem
+ androidLive map[string]*androidLiveSession
  browserStreams map[string]*browserStream
 	links  map[string]linkRequest
 	mu     sync.Mutex
@@ -252,6 +255,8 @@ func (g *Gateway) routes() http.Handler {
 	m.HandleFunc("GET /v1/workspace/jobs", workspaceOnly(g.jobs))
 	m.HandleFunc("POST /v1/workspace/jobs", workspaceOnly(g.submit))
 	m.HandleFunc("POST /v1/workspace/device-command", workspaceOnly(g.workspaceDeviceCommand))
+ m.HandleFunc("POST /v1/workspace/android-inbox",workspaceOnly(g.sendAndroidInbox))
+ m.HandleFunc("POST /v1/workspace/android-inbox/{device}/{id}/cancel",workspaceOnly(g.cancelAndroidInbox))
  m.HandleFunc("POST /v1/workspace/browser",workspaceOnly(g.workspaceBrowser))
  m.HandleFunc("GET /v1/workspace/browser/{id}/frame",workspaceOnly(g.browserViewFrame))
  m.HandleFunc("POST /v1/workspace/browser/{id}/stop",workspaceOnly(g.browserStopFrame))
@@ -259,6 +264,7 @@ func (g *Gateway) routes() http.Handler {
  m.HandleFunc("GET /v1/workspace/browser/{id}",workspaceOnly(g.workspaceBrowserResult))
 	m.HandleFunc("GET /v1/workspace/jobs/{id}", workspaceOnly(g.job))
 	m.HandleFunc("GET /v1/workspace/jobs/{id}/attachment", workspaceOnly(g.workspaceMobileAttachment))
+	m.HandleFunc("GET /v1/workspace/jobs/{id}/android-file",workspaceOnly(g.downloadAndroidFile))
 	m.HandleFunc("POST /v1/workspace/jobs/{id}/cancel", workspaceOnly(g.cancelJob))
 	m.HandleFunc("POST /v1/devices/{id}/pairing", g.adminOnly(g.pairingCode))
 	m.HandleFunc("GET /v1/jobs", g.adminOnly(g.jobs))
@@ -283,8 +289,16 @@ func (g *Gateway) routes() http.Handler {
 	m.HandleFunc("POST /v1/pilot/tasks", g.adminOnly(g.submitPilot))
 	m.HandleFunc("GET /v1/jobs/{id}", g.adminOnly(g.job))
 	m.HandleFunc("POST /v1/agent/heartbeat", g.heartbeat)
+	m.HandleFunc("POST /v1/agent/android-disconnect",g.androidDisconnect)
 	m.HandleFunc("POST /v1/agent/poll", g.poll)
 	m.HandleFunc("POST /v1/agent/disconnect", g.mobileDisconnect)
+ m.HandleFunc("POST /v1/agent/android-inbox",g.androidInboxRequest)
+ m.HandleFunc("POST /v1/agent/android-live",g.androidLiveStart)
+ m.HandleFunc("POST /v1/agent/android-live/{id}/frame",g.androidLiveFrame)
+ m.HandleFunc("POST /v1/agent/android-live/{id}/stop",g.androidLiveStop)
+ m.HandleFunc("GET /v1/workspace/android-live/{device}",workspaceOnly(g.workspaceAndroidLive))
+ m.HandleFunc("POST /v1/agent/android-inbox/{id}",g.androidInboxRequest)
+ m.HandleFunc("POST /v1/agent/android-inbox/{id}/{action}",g.androidInboxRequest)
 	m.HandleFunc("POST /v1/agent/result/{id}", g.result)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -390,7 +404,7 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 	}
 	switch in.Operation {
 	case "exec", "list", "read", "download", "edit":
-	case "open_url", "search_web", "open_folder", "open_app":
+	case "open_url", "search_web", "open_folder", "open_app", "android_tasker", "android_action", "android_file":
 		if err := validateDesktopTarget(in.Operation, in.Path); err != nil {
 			fail(w, 400, err.Error())
 			return
@@ -405,6 +419,7 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 	}
 	// Never hold the gateway state lock during an external billing request.
 	owner := workspaceSubject(r)
+	if in.Operation=="android_file" && owner=="" {fail(w,403,"file transfer requires an owner workspace");return}
 	pro := false
 	if owner != "" {
 		g.mu.Lock()
@@ -429,6 +444,10 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 	if isDesktopOperation(in.Operation) {
 		if time.Since(d.LastSeen) > 45*time.Second || !slices.Contains(d.DesktopActions, in.Operation) {
 			fail(w, 409, "the selected device is offline or does not allow this desktop action")
+			return
+		}
+		if isAndroidOperation(in.Operation) && (d.OS != "android" || !slices.Contains(d.DesktopApps,in.Path)) {
+			fail(w, 409, "Android task is not locally approved")
 			return
 		}
 		if in.Operation == "open_app" && !slices.Contains(d.DesktopApps, in.Path) {
@@ -526,7 +545,7 @@ func (g *Gateway) job(w http.ResponseWriter, r *http.Request) {
 		fail(w, 404, "not found")
 		return
 	}
-	if j.Status == "queued" && (time.Since(j.Created) >= time.Hour || (j.Operation=="pilot" && time.Since(j.Created)>=2*time.Minute)) {
+	if j.Status == "queued" && (time.Since(j.Created) >= time.Hour || ((j.Operation=="pilot" || isAndroidOperation(j.Operation)) && time.Since(j.Created)>=2*time.Minute)) {
 		c := *j
 		c.Status = "expired"
 		write(w, 200, c)
@@ -587,6 +606,7 @@ func (g *Gateway) poll(w http.ResponseWriter, r *http.Request) {
 			if j.DeviceID == d.ID && j.Status == "queued" && time.Since(j.Created) < time.Hour &&
 				(j.Operation != "pilot" || time.Since(j.Created) < 2*time.Minute) && mobileDispatchAllowed(d,j) && desktopControlDispatchAllowed(d,j) && advancedJobDispatchAllowed(d,j) && browserDispatchAllowed(d,j) &&
 				(!isDesktopOperation(j.Operation) || slices.Contains(d.DesktopActions, j.Operation)) &&
+				(!isAndroidOperation(j.Operation) || (d.OS=="android" && slices.Contains(d.DesktopApps,j.Path) && time.Since(j.Created)<2*time.Minute)) &&
 				(selected == nil || j.Created.Before(selected.Created)) {
 				selected = j
 			}
@@ -646,6 +666,8 @@ func (g *Gateway) result(w http.ResponseWriter, r *http.Request) {
 	if err != nil {fail(w,400,err.Error());return}
 	attachment, err := g.prepareMobileAttachment(j, &in)
 	if err != nil { fail(w,400,err.Error());return }
+	var androidPayload *androidFile
+	if j.Operation=="android_file" {var err error;androidPayload,err=g.stageAndroidFile(j,d,&in);if err!=nil{fail(w,400,err.Error());return}}
 	old := *j
 	j.Result = &in
 	j.Data = ""
@@ -661,6 +683,7 @@ func (g *Gateway) result(w http.ResponseWriter, r *http.Request) {
 	}
 	if attachment!=nil {if g.mobileAttachments==nil{g.mobileAttachments=map[string]mobileAttachment{}};g.mobileAttachments[j.ID]=*attachment; id:=j.ID; expires:=attachment.expires;time.AfterFunc(mobileShareTTL,func(){g.mu.Lock();defer g.mu.Unlock();if a,ok:=g.mobileAttachments[id];ok&&a.expires.Equal(expires){delete(g.mobileAttachments,id)}})}
 	g.storeAdvancedResult(j.ID,advancedResult)
+	g.keepAndroidFile(j.ID,androidPayload)
 	log.Printf("finished job %s status %s", j.ID, j.Status)
 	write(w, 200, map[string]string{"status": "recorded"})
 }

@@ -267,4 +267,3 @@ func executeBrowser(ctx context.Context,j *Job,cfg Config)Result{
  if p.Action=="screenshot"{r,e:=browserScreenshot(c);if e!=nil{return deny(e.Error())};return r}
  var out limited;for _,v:=range c{if v.Type=="text"{fmt.Fprintln(&out,v.Text)}};return Result{Stdout:out.b.String(),Truncated:out.truncated}
 }
-

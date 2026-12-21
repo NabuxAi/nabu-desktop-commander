@@ -89,4 +89,3 @@ func runBrowserLive(ctx context.Context,j *Job,s *browserRPC,p BrowserCommand)(R
  if n==0{return Result{},errors.New("no preview frames sent")}
  b,_:=json.Marshal(map[string]int{"frames":n});return Result{Stdout:string(b)},nil
 }
-

@@ -28,4 +28,3 @@ func TestBrowserLiveMCP(t *testing.T){
  if _,e=s.tool(ctx,"list_network_requests",args);e!=nil{t.Fatal(e)}
  if _,e=s.tool(ctx,"close_page",args);e!=nil{t.Fatal(e)}
 }
-
