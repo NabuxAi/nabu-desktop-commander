@@ -1,6 +1,6 @@
 package main
 
-import ("strings";"runtime";"os";"os/exec")
+import ("strings";"runtime")
 
 // An opt-in is configuration intent, not evidence of native OS permission,
 // adapter health, valid OAuth scope, or a completed command.
@@ -33,7 +33,7 @@ func cloudAdvancedLocalOptIns(cfg Config) []CloudAdvancedCapability {
    allowed = cfg.AllowRemoteAudio
   case cloudScreenshot:
    allowed = cfg.AllowRemoteScreenshot && (runtime.GOOS=="darwin"||runtime.GOOS=="windows")
-   if cfg.AllowRemoteScreenshot && runtime.GOOS=="linux" && os.Getenv("DISPLAY")!="" {_,e:=exec.LookPath("import");_,p:=exec.LookPath("zenity");allowed=e==nil&&p==nil}
+   if cfg.AllowRemoteScreenshot && runtime.GOOS=="linux" {s:=nativeDefault().Status();allowed=s.Capture&&s.Consent!="none"}
   }
   if allowed { out = append(out,c) }
  }
