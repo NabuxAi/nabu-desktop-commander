@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -39,6 +40,9 @@ var skydiveNameAllowed = []string{
 }
 
 const skydiveModifiedNote = "Modified by NabuxAI, 2026: "
+
+// The folder name in a path such as ../skydive/Scripts, but not in the upstream URL.
+var skydiveFolder = regexp.MustCompile(`/skydive([^\w-]|$)`)
 
 func TestVendoredSkydiveClean(t *testing.T) {
 	const root = "../ios/skydive"
@@ -80,10 +84,11 @@ func TestVendoredSkydiveClean(t *testing.T) {
 		}
 	}
 
-	// Our adapter must not use the client's names either.
+	// Our adapter must not use the client's names either. It has to call the scripts and
+	// templates in ios/skydive, so paths into that folder are not counted as a name.
 	if _, err := os.Stat("../ios/phone-control"); err == nil {
 		for path, data := range iosSourceFiles(t, "phone-control") {
-			files[path] = data
+			files[path] = skydiveFolder.ReplaceAll(data, []byte("$1"))
 		}
 	}
 	for path, data := range files {
