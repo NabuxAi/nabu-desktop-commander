@@ -470,6 +470,13 @@ func TestApproveLocalMessage(t *testing.T) {
 			t.Error("input stays paused", e)
 		}
 	}
+	withConfirm(t, func(_ context.Context, c confirmSpec) string {
+		if c.Body != `open \u202egpj.exe` {
+			t.Errorf("hidden characters are not shown: %q", c.Body)
+		}
+		return "no"
+	})
+	approveLocalMessage(ctx, "open \u202egpj.exe")
 	withConfirm(t, func(context.Context, confirmSpec) string { cancel(); return "yes" })
 	if approveLocalMessage(ctx, msg) == nil {
 		t.Error("approved after the request had ended")

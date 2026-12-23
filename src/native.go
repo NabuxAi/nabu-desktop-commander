@@ -88,6 +88,29 @@ func inputGate() error {
 	return nil
 }
 
+var inputRunCount atomic.Int32
+
+// runInput runs f, a helper program that sends input, unless a prompt is open.
+func runInput(f func() error) error {
+	inputRunCount.Add(1) // before the check, so inputSettled cannot miss it
+	defer inputRunCount.Add(-1)
+	if e := inputGate(); e != nil {
+		return e
+	}
+	return f()
+}
+
+// inputSettled waits until no helper program sends input any more. The caller
+// holds pauseInput, so no new one starts.
+func inputSettled(ctx context.Context) error {
+	for inputRunCount.Load() > 0 {
+		if e := sleepCtx(ctx, 10*time.Millisecond); e != nil {
+			return e
+		}
+	}
+	return nil
+}
+
 var (
 	errInputPaused   = errors.New("a local approval prompt is open; input is paused until it is answered")
 	errProtected     = errors.New("Windows is showing a protected screen (lock screen, sign-in, or an administrator approval prompt). Nabu Commander cannot see or control it and does not try to.")

@@ -117,9 +117,20 @@ func consentText(r consentRequest) (title, body string) {
 	return "Nabu Commander: allow control of this computer?", strings.Join(parts, "\n\n")
 }
 
+// confirmPaused shows a prompt while injected input is paused. A helper program
+// that is typing finishes first, so its keys do not land in the prompt.
+func confirmPaused(ctx context.Context, c confirmSpec) string {
+	defer pauseInput()()
+	settled, cancel := context.WithTimeout(ctx, c.Timeout)
+	defer cancel()
+	if inputSettled(settled) != nil {
+		return "timeout"
+	}
+	return osConfirmHook(ctx, c)
+}
+
 // promptConsent asks the person at the computer. Only an explicit "yes" while
-// the request is still wanted approves; everything else denies. Injected input
-// is paused while the prompt is open.
+// the request is still wanted approves; everything else denies.
 func promptConsent(ctx context.Context, r consentRequest) consentResult {
 	c := confirmSpec{Yes: "Allow", No: "Deny", Timeout: min(r.Timeout, consentTimeoutMax)}
 	if r.Timeout <= 0 {
@@ -129,9 +140,7 @@ func promptConsent(ctx context.Context, r consentRequest) consentResult {
 		c.Yes, c.No, c.RTL = "اجازه دادن", "رد کردن", true
 	}
 	c.Title, c.Body = consentText(r)
-	resume := pauseInput()
-	defer resume()
-	switch osConfirmHook(ctx, c) {
+	switch confirmPaused(ctx, c) {
 	case "yes":
 		if ctx.Err() != nil {
 			return consentResult{Reason: "timeout", Detail: "the request had already ended when it was answered"}

@@ -96,7 +96,7 @@ func (sysDesktop) Do(ctx context.Context, a Action) error {
 	if n := sysNative(); n != nil {
 		return n.Do(ctx, a)
 	}
-	return legacyDo(ctx, a)
+	return runInput(func() error { return legacyDo(ctx, a) })
 }
 
 // legacyDo runs an action through the helper programs of each OS.
@@ -315,6 +315,12 @@ func macDo(ctx context.Context, a Action) error {
 	name, args, e := macCommand(a)
 	if e != nil {
 		return e
+	}
+	if a.Kind == "click" || a.Kind == "drag" {
+		if e = ctx.Err(); e != nil {
+			return e
+		}
+		ctx = context.WithoutCancel(ctx) // killed halfway, the script would leave the button down
 	}
 	_, e = runTool(ctx, nil, name, args...)
 	return e

@@ -119,6 +119,26 @@ func TestInputGate(t *testing.T) {
 	}
 }
 
+func TestRunInput(t *testing.T) {
+	resume := pauseInput()
+	if e := runInput(func() error { t.Error("a helper ran while a prompt is open"); return nil }); !errors.Is(e, errInputPaused) {
+		t.Error(e)
+	}
+	resume()
+	failed := errors.New("failed")
+	if e := runInput(func() error { return failed }); e != failed {
+		t.Error(e)
+	}
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	if e := runInput(func() error { return inputSettled(ended) }); !errors.Is(e, context.Canceled) {
+		t.Errorf("a running helper counts as finished: %v", e)
+	}
+	if e := inputSettled(ended); e != nil {
+		t.Error(e)
+	}
+}
+
 func TestStopChordRegistry(t *testing.T) {
 	stop := []string{"ctrl", "alt", "shift", "esc"}
 	unregister := registerStopChord(stop)

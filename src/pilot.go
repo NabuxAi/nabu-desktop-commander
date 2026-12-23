@@ -119,12 +119,7 @@ func pilotExecute(ctx context.Context,j *Job,cfg Config) Result {
   }
   if (s.Action=="mouse_click"||s.Action=="keyboard_text")&&!pilotInputConfigured(cfg){return deny("native input helper not enabled locally")}
  }
- script:=`on run argv
- display dialog (item 1 of argv) with title "Nabu Pilot — Remote task approval" buttons {"Deny", "Approve"} default button "Deny" cancel button "Deny" giving up after 30
- if gave up of result then error "Approval expired"
-end run`
- // The plan is passed as an argument, not interpolated into executable source.
- if e:=exec.CommandContext(ctx,"/usr/bin/osascript","-e",script,strings.Join(lines,"\n")).Run();e!=nil{return deny("local approval denied, expired, or unavailable")}
+ if e:=approveLocalMessage(ctx,"Nabu Pilot request:\n"+strings.Join(lines,"\n"));e!=nil{return deny("local approval denied, expired, or unavailable")}
  // A local stop file can be created without remote access; absence is not permission.
  stopPath:=filepath.Join(os.TempDir(),"nabu-pilot-stop-"+cfg.DeviceID)
  return runPilot(ctx,j.PilotSteps,func(ctx context.Context,s PilotStep)(string,error){
@@ -138,7 +133,10 @@ end run`
   case "mouse_click","keyboard_text":
    args:=[]string{"type",s.Text};if s.Action=="mouse_click"{args=[]string{"click",fmt.Sprint(*s.X),fmt.Sprint(*s.Y)}}
    if !pilotInputConfigured(cfg){return "",errors.New("native input helper unavailable")}
-   b,e:=exec.CommandContext(ctx,cfg.PilotInputHelper,args...).CombinedOutput();if e!=nil{return "",fmt.Errorf("native input rejected: %s",strings.TrimSpace(string(b)))}
+   var b []byte
+   e:=runInput(func()(e error){b,e=exec.CommandContext(ctx,cfg.PilotInputHelper,args...).CombinedOutput();return e})
+   if errors.Is(e,errInputPaused){return "",e}
+   if e!=nil{return "",fmt.Errorf("native input rejected: %s",strings.TrimSpace(string(b)))}
    return "Native input events posted; application outcome not verified",nil
   case "set_mute":
    value:="false";if *s.Muted{value="true"}

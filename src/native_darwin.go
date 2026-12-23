@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -142,11 +141,14 @@ func (b *macBackend) act(ctx context.Context, runs ...[]string) error {
 	b.input.Lock()
 	defer b.input.Unlock()
 	for _, args := range runs {
-		if e := cmp.Or(ctx.Err(), inputGate()); e != nil {
+		if e := ctx.Err(); e != nil {
 			return e
 		}
-		b.dirty = true
-		if _, e := runTool(context.WithoutCancel(ctx), nil, osascript, args...); e != nil {
+		if e := runInput(func() error {
+			b.dirty = true
+			_, e := runTool(context.WithoutCancel(ctx), nil, osascript, args...)
+			return e
+		}); e != nil {
 			b.release()
 			return e
 		}

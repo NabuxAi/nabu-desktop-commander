@@ -86,8 +86,7 @@ func controlApprove(ctx context.Context,p ComputerCommand)error{
  return approveLocalMessage(ctx,"Nabu Commander request:\n"+string(raw))
 }
 func approveLocalMessage(ctx context.Context,msg string)error{
- resume:=pauseInput();defer resume()
- answer:=osConfirmHook(ctx,confirmSpec{Title:"Nabu Commander: approve this request?",Body:msg,Yes:"Approve",No:"Deny",Timeout:consentTimeout})
+ answer:=confirmPaused(ctx,confirmSpec{Title:"Nabu Commander: approve this request?",Body:visibleText(msg),Yes:"Approve",No:"Deny",Timeout:consentTimeout})
  if answer=="yes"&&ctx.Err()==nil{return nil}
  return errors.New("not approved on this computer ("+answer+")")
 }
