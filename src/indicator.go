@@ -15,6 +15,9 @@ type indicatorOptions struct {
 	Hotkey  []string  // stop shortcut as normalizeKeys output; empty = none
 }
 
+// defaultStopKeys is the stop shortcut where the owner has not chosen one.
+var defaultStopKeys = []string{"ctrl", "alt", "shift", "esc"}
+
 // Indicator is the bar that tells the person at the computer that an AI is in
 // control. There is deliberately no option, flag or environment variable that
 // turns it off: without a visible indicator there is no control session.
