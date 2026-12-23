@@ -147,6 +147,8 @@ type fakeControlUI struct {
 	label     string // what HotkeyLabel answers once the bar is up
 	showErr   error
 	rising    func() // runs while the first Show brings the bar up
+	naming    func() // runs while a later Show changes its text
+	checking  func() // runs inside Available
 	answer    func(ctx context.Context, p ControlPrompt) (bool, error)
 	excluded  bool
 
@@ -169,6 +171,9 @@ func (u *fakeControlUI) visible() bool {
 	return u.up
 }
 func (u *fakeControlUI) Available() (bool, bool, string) {
+	if u.checking != nil {
+		u.checking()
+	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	return u.indicator, u.hotkey, u.missing
@@ -182,9 +187,13 @@ func (u *fakeControlUI) Ask(ctx context.Context, p ControlPrompt) (bool, error) 
 }
 func (u *fakeControlUI) Show(b ControlBanner) error {
 	u.mu.Lock()
-	if rising := u.rising; rising != nil && !u.up {
+	hook := u.naming
+	if !u.up {
+		hook = u.rising
+	}
+	if hook != nil {
 		u.mu.Unlock()
-		rising()
+		hook()
 		u.mu.Lock()
 	}
 	defer u.mu.Unlock()

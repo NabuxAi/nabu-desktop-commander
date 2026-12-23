@@ -387,6 +387,9 @@ func (d *controlLeaseDesktop) Do(ctx context.Context, a Action) error {
 			d.stop() // no line, no action, so there is no point in going on
 			return errControlLeaseAudit
 		}
+		if e := ctx.Err(); e != nil {
+			return e // it ended while the bar and the log were written
+		}
 		d.mu.Lock()
 		d.steps++
 		d.mu.Unlock()

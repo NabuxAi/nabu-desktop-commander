@@ -36,7 +36,7 @@ var (
 	controlLeaseSettle = 350 * time.Millisecond  // between an input and its screenshot
 	controlLeasePace   = 800 * time.Millisecond  // the same inside a task
 	controlLeaseInput  = 20 * time.Second        // longest step
-	controlLeaseHands  = 1500 * time.Millisecond // how long an ending session waits for a running step
+	controlLeaseHands  = 1500 * time.Millisecond // how long an ending session and a running step wait for each other
 	controlLeaseRetry  = 300 * time.Second       // next sync after the gateway said it has no control
 )
 
@@ -703,6 +703,9 @@ func (rt *controlRuntime) execSession(ctx context.Context, j *Job) Result {
 	if e := rt.mark(l); e != nil {
 		return fail(2, "audit_error", "the session marker cannot be written on this computer")
 	}
+	if l.ctx.Err() != nil { // nobody is asked about a session that has been stopped
+		return over()
+	}
 	if e := rt.note(ControlAuditEntry{Event: "session_requested", Session: l.id, Job: j.ID, Client: client, Mode: mode, Goal: purpose}); e != nil {
 		return fail(2, "audit_error", "the control log cannot be written on this computer")
 	}
@@ -914,7 +917,7 @@ func (rt *controlRuntime) touch(ctx context.Context, l *controlLease, f func() e
 		// later. The caller has to hear of the Stop, not of a failed input.
 		select {
 		case <-ctx.Done():
-		case <-time.After(time.Second):
+		case <-time.After(controlLeaseHands):
 		}
 	}
 	return e
@@ -1159,6 +1162,9 @@ func (rt *controlRuntime) execStep(ctx context.Context, j *Job) Result {
 			return errControlLeaseAudit
 		}
 		if s.in.Kind != "" {
+			if e = c.Err(); e != nil {
+				return e // it ended while the bar and the log were written
+			}
 			if e = rt.desk.Input(c, s.in); e != nil {
 				return e
 			}

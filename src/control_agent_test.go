@@ -340,6 +340,24 @@ func TestControlAgentStopEndsLease(t *testing.T) {
 	}
 }
 
+// Stop ends a running input at once, and the runtime hears of it a moment
+// later. The answer has to be the Stop all the same.
+func TestControlAgentStopCutsInputShort(t *testing.T) {
+	r := newFakeControlRig(t, controlModeUnattended, nil)
+	r.live("s1")
+	fakeControlSet(t, &controlLeaseHands, 20*time.Second) // plenty, also on a busy computer
+	r.desk.inputErr = context.Canceled
+	go func() {
+		<-r.desk.entered
+		time.Sleep(100 * time.Millisecond)
+		r.ui.press("hotkey")
+	}()
+	if res, s := r.step(r.click("s1")); res.ExitCode != 2 || res.Error != "stopped" || s.Frame != nil {
+		t.Fatalf("%+v %+v", res, s)
+	}
+	r.gone()
+}
+
 // The bar can be gone before its Stopped channel says so: the next action
 // notices and does not happen.
 func TestControlAgentLostBarStopsNextStep(t *testing.T) {
@@ -434,6 +452,22 @@ func TestControlAgentCloseEndsQuestion(t *testing.T) {
 	}
 }
 
+// Stopped from a distance before anybody was asked: nobody is asked any more,
+// and no marker stays behind that would block the control command.
+func TestControlAgentStopBeforeQuestion(t *testing.T) {
+	r := newFakeControlRig(t, controlModeAsk, nil)
+	r.ui.checking = func() { r.rt.revoke("s1", "stopped_by_owner") }
+	if res, g := r.start("s1"); res.ExitCode != 1 || res.Error != "stopped" || g.Granted {
+		t.Fatalf("%+v %+v", res, g)
+	}
+	r.untouched("stopped before the question")
+	if controlLeaseMarkerLive("dev1") {
+		t.Fatal("the marker stayed")
+	}
+	r.ui.checking = nil
+	r.live("s2")
+}
+
 // The real bar takes a moment to come up, and Stop can arrive in that moment.
 func TestControlAgentStopWhileBarComesUp(t *testing.T) {
 	r := newFakeControlRig(t, controlModeUnattended, nil)
@@ -454,6 +488,42 @@ func TestControlAgentStopWhileBarComesUp(t *testing.T) {
 	r.ui.rising = nil
 	r.ui.mu.Unlock()
 	r.live("s2")
+}
+
+// The session ends after a step or a task has named its action on the bar and
+// before it has acted: nothing may happen any more.
+func TestControlAgentEndsJustBeforeInput(t *testing.T) {
+	for _, op := range []string{opControlStep, opControlTask} {
+		r := newFakeControlRig(t, controlModeUnattended, nil, func(r *fakeControlRig) {
+			r.gw.vision = []string{`{"action":"click","x":500,"y":500}`}
+		})
+		r.live("s1")
+		r.rt.mu.Lock()
+		l := r.rt.lease
+		r.rt.mu.Unlock()
+		r.ui.naming = func() {
+			r.rt.mu.Lock()
+			early := op == opControlTask && (r.rt.task == nil || r.rt.task.State != "act")
+			r.rt.mu.Unlock()
+			if early {
+				return // the action is only announced; it comes next
+			}
+			go r.rt.revoke("s1", "stopped_by_owner")
+			<-l.ctx.Done()
+		}
+		request := any(r.click("s1"))
+		if op == opControlTask {
+			request = ControlTaskRequest{SessionID: "s1", DeviceID: "dev1", Goal: "click", Vision: true}
+		}
+		if res := r.run(op, request); res.ExitCode != 2 || res.Error != "stopped" {
+			t.Fatalf("%s: %+v", op, res)
+		}
+		r.gone()
+		if inputs, _, _ := r.desk.seen(); len(inputs) != 0 {
+			t.Fatalf("%s: input after the end: %v", op, inputs)
+		}
+		r.rt.close()
+	}
 }
 
 func TestControlAgentSignalCannotEnable(t *testing.T) {
