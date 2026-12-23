@@ -19,6 +19,7 @@ struct HUDMessage: Decodable {
     var y: Double?
     var x2: Double?
     var y2: Double?
+    var seconds_left: Int?
 }
 
 enum Brand {
@@ -43,11 +44,25 @@ func title(state: String, kind: String) -> String {
     let key = state == "act" ? kind : state
     let en = ["think": "Thinking", "move": "Moving the pointer", "click": "Clicking", "drag": "Dragging", "scroll": "Scrolling", "type": "Typing",
               "key": "Pressing keys", "open_app": "Opening app", "open_url": "Opening link", "shell": "Running command",
-              "wait": "Waiting", "done": "Done", "ask": "Needs you", "error": "That did not work", "stopped": "Stopped"]
+              "wait": "Waiting", "done": "Done", "ask": "Needs you", "error": "That did not work", "stopped": "Stopped",
+              "control": "AI is controlling this computer"]
     let fa = ["think": "در حال فکر کردن", "move": "حرکت نشانگر", "click": "کلیک", "drag": "کشیدن", "scroll": "اسکرول", "type": "تایپ",
               "key": "فشردن کلید", "open_app": "باز کردن برنامه", "open_url": "باز کردن لینک", "shell": "اجرای دستور",
-              "wait": "صبر", "done": "تمام شد", "ask": "به تو نیاز دارم", "error": "نشد", "stopped": "متوقف شد"]
+              "wait": "صبر", "done": "تمام شد", "ask": "به تو نیاز دارم", "error": "نشد", "stopped": "متوقف شد",
+              "control": "هوش مصنوعی در حال کنترل این رایانه است"]
     return (persian ? fa[key] : en[key]) ?? key
+}
+
+// Rounded up, so it never says 0:00 while the control session is still running.
+func countdown(_ left: TimeInterval) -> String {
+    let seconds = Int(Swift.max(0, left.rounded(.up)))
+    let clock = String(format: "%d:%02d", seconds / 60, seconds % 60)
+    guard persian else { return clock }
+    let digits = Array("۰۱۲۳۴۵۶۷۸۹")
+    return String(clock.map { c -> Character in
+        guard let n = Int(String(c)) else { return c }
+        return digits[n]
+    })
 }
 
 final class HUDModel: ObservableObject {
@@ -61,6 +76,7 @@ final class HUDModel: ObservableObject {
     @Published var target: CGPoint?
     @Published var target2: CGPoint?
     @Published var stamp = Date()
+    @Published var until: Date?
     var onStop: () -> Void = {}
 }
 
@@ -176,6 +192,12 @@ struct PillView: View {
                         Text("\(model.step)/\(model.max)")
                             .font(.system(size: 11, weight: .medium, design: .monospaced)).foregroundColor(.white.opacity(0.45))
                     }
+                    if let until = model.until {
+                        TimelineView(.periodic(from: Date(), by: 1)) { timeline in
+                            Text(countdown(until.timeIntervalSince(timeline.date)))
+                                .font(.system(size: 13, weight: .medium, design: .monospaced)).foregroundColor(accent)
+                        }
+                    }
                 }
                 if !model.detail.isEmpty {
                     Text(model.detail).font(.system(size: 12.5)).foregroundColor(.white.opacity(0.72))
@@ -263,8 +285,7 @@ final class HUDController: NSObject, NSApplicationDelegate {
         overlay.contentView = NSHostingView(rootView: AnnotationView(model: model))
 
         let size = CGSize(width: Self.pillSize.width + 2 * Self.margin, height: Self.pillSize.height + 2 * Self.margin)
-        let origin = CGPoint(x: screen.frame.midX - size.width / 2, y: screen.visibleFrame.maxY - size.height + 8)
-        pill = HUDPanel(contentRect: CGRect(origin: origin, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        pill = HUDPanel(contentRect: CGRect(origin: pillOrigin(top: true, on: screen), size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         configure(pill)
         pill.isMovableByWindowBackground = true
         pill.contentView = NSHostingView(rootView: PillView(model: model))
@@ -282,6 +303,11 @@ final class HUDController: NSObject, NSApplicationDelegate {
         } else {
             Thread.detachNewThread { [weak self] in self?.readLoop() }
         }
+    }
+
+    func pillOrigin(top: Bool, on screen: NSScreen) -> CGPoint {
+        let width = Self.pillSize.width + 2 * Self.margin, height = Self.pillSize.height + 2 * Self.margin
+        return CGPoint(x: screen.frame.midX - width / 2, y: top ? screen.visibleFrame.maxY - height + 8 : screen.visibleFrame.minY - 8)
     }
 
     func configure(_ window: NSWindow) {
@@ -343,6 +369,7 @@ final class HUDController: NSObject, NSApplicationDelegate {
         model.target = point(m.x, m.y)
         model.target2 = point(m.x2, m.y2)
         model.stamp = Date()
+        model.until = m.seconds_left.map { Date().addingTimeInterval(Double($0)) }
         let rect = pillRect
         if let p = model.target {
             let clamp = { (v: CGFloat) -> CGFloat in Swift.max(-1, Swift.min(1, v)) }
@@ -352,7 +379,12 @@ final class HUDController: NSObject, NSApplicationDelegate {
         }
         // Never sit on top of the thing being clicked.
         let danger = rect.insetBy(dx: -14, dy: -14)
-        let covered = [model.target, model.target2].contains { candidate in candidate.map { danger.contains($0) } ?? false }
+        var covered = [model.target, model.target2].contains { candidate in candidate.map { danger.contains($0) } ?? false }
+        // The bar of a control session has to stay visible, so it moves away.
+        if covered, m.state == "control", let screen = NSScreen.screens.first {
+            pill.setFrameOrigin(pillOrigin(top: rect.midY > screenFrame.height / 2, on: screen))
+            covered = false
+        }
         overlay.alphaValue = 1
         pill.alphaValue = covered ? 0 : 1
         pill.ignoresMouseEvents = covered
@@ -371,6 +403,7 @@ final class HUDController: NSObject, NSApplicationDelegate {
         model.detail = ""
         model.target = nil
         model.target2 = nil
+        model.until = nil
         if demo { NSApp.terminate(nil) } else { reply("stop") }
     }
 
@@ -384,11 +417,12 @@ final class HUDController: NSObject, NSApplicationDelegate {
             (9.5, HUDMessage(state: "error", detail: "the page did not load", tier: "nano", step: 5, max: 25)),
             (11.0, HUDMessage(state: "think", detail: "Open the browser and search for Muscat weather", tier: "online", step: 6, max: 25)),
             (13.0, HUDMessage(state: "done", detail: "28 °C and sunny in Muscat", tier: "online", step: 7, max: 25)),
+            (15.0, HUDMessage(state: "control", detail: "Office assistant · click", tier: "", step: 0, max: 0, seconds_left: 125)),
         ]
         for (delay, message) in steps {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self.apply(message) }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 15.5) { NSApp.terminate(nil) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 19) { NSApp.terminate(nil) }
     }
 }
 

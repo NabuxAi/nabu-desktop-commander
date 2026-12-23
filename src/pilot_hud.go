@@ -28,6 +28,7 @@ type hudMsg struct {
 	Y      *int   `json:"y,omitempty"`
 	X2     *int   `json:"x2,omitempty"`
 	Y2     *int   `json:"y2,omitempty"`
+	Left   int    `json:"seconds_left,omitempty"` // of a control session
 }
 
 // pilotHUD is how the run loop tells the user what it is doing. The loop works
