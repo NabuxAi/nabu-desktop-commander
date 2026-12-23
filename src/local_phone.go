@@ -96,6 +96,25 @@ func (a *localAndroid) shell(ctx context.Context, serial string, words ...string
 	return string(out), e
 }
 
+// androidAPKPackage reads the app id from an .apk with the newest installed
+// build tools, or answers "" when there are none.
+func androidAPKPackage(ctx context.Context, apk string) string {
+	adb := androidSDKFile("platform-tools", "adb")
+	name := "aapt2"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	found, _ := filepath.Glob(filepath.Join(filepath.Dir(filepath.Dir(adb)), "build-tools", "*", name))
+	if len(found) == 0 {
+		return ""
+	}
+	out, e := exec.CommandContext(ctx, found[len(found)-1], "dump", "packagename", apk).Output()
+	if id := strings.TrimSpace(string(out)); e == nil && androidPackage.MatchString(id) {
+		return id
+	}
+	return ""
+}
+
 type androidDevice struct {
 	Serial   string `json:"device"`
 	State    string `json:"state"`
@@ -511,6 +530,9 @@ func (a *localAndroid) device(ctx context.Context, raw json.RawMessage) ([]local
 		}
 		return localText("%s is ready", serial), nil
 	case "stop":
+		if p.Device == "" && len(a.started) == 1 {
+			p.Device = a.started[0]
+		}
 		if !slices.Contains(a.started, p.Device) {
 			return nil, errors.New("only an emulator started in this session can be stopped; give its device")
 		}
@@ -554,7 +576,11 @@ func (a *localAndroid) app(ctx context.Context, raw json.RawMessage) ([]localPar
 		if e != nil {
 			return nil, e
 		}
-		return localText("%s", strings.TrimSpace(string(out))), nil
+		text := strings.TrimSpace(string(out))
+		if name := androidAPKPackage(ctx, p.APK); name != "" {
+			text += "\npackage: " + name
+		}
+		return localText("%s", text), nil
 	case "launch":
 		if e := needs(); e != nil {
 			return nil, e
@@ -732,8 +758,8 @@ func (a *localAndroid) tools() []localTool {
 	slices.Sort(keys)
 	return []localTool{
 		{Name: "android_device", Run: locked(a.device), Description: "List running Android devices and installed emulators (avds), or start and stop an emulator. A started emulator is a throwaway copy: nothing done in it is saved, so install the app after each start. Starting takes one to four minutes and much memory; it stops when this session ends.",
-			Schema: localObject([]string{"action"}, map[string]any{"action": enum("What to do", "list", "start", "stop"), "avd": str("Emulator name, for start"), "device": device, "show": flag("Show the emulator window"), "another": flag("Start one more although an emulator is already running")})},
-		{Name: "android_app", Run: locked(a.app), Description: "Install an .apk from this computer, launch, stop or clear an app, or open a web address or app link on the Android device. launch and open_url return a screenshot.",
+			Schema: localObject([]string{"action"}, map[string]any{"action": enum("What to do", "list", "start", "stop"), "avd": str("Emulator name, for start"), "device": str("Device id, for stop. Default: the emulator started in this session."), "show": flag("Show the emulator window"), "another": flag("Start one more although an emulator is already running")})},
+		{Name: "android_app", Run: locked(a.app), Description: "Install an .apk from this computer, launch, stop or clear an app, or open a web address or app link on the Android device. install returns the package name. launch and open_url return a screenshot at once, so a slow app may still show its splash screen: look again.",
 			Schema: localObject([]string{"action"}, map[string]any{"action": enum("What to do", "install", "launch", "open_url", "stop", "clear_data"), "device": device, "apk": str("Full path of the .apk, for install"), "package": str("App id such as com.example.app"), "url": str("Address for open_url")})},
 		{Name: "android_look", ReadOnly: true, Description: "Look at the Android screen: elements (texts, ids and positions), screenshot, or log (crashes and app log). Positions are in screenshot pixels and fit android_do.",
 			Schema: localObject([]string{"view"}, map[string]any{"view": enum("What to read", "elements", "screenshot", "log"), "device": device, "package": str("App id, to limit the log to that app")}),
