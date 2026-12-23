@@ -298,6 +298,19 @@ type ControlConfig struct {
 	Task       *ControlTaskConfig `json:"task,omitempty"`
 }
 
+// controlKeysLogged is what a history says about a key press. Text typed one key at a time is text,
+// and no text is kept: only shortcuts and keys that write nothing are named.
+func controlKeysLogged(keys string) string {
+	mods, key, e := normalizeKeys([]string{keys})
+	if e != nil || slices.ContainsFunc(mods, func(m string) bool { return m != "shift" }) {
+		return keys
+	}
+	if len(key) == 1 || key == "space" {
+		return "(character)"
+	}
+	return keys
+}
+
 // validateControlStep is the one validator of a control step. The gateway runs it before a job
 // exists; the agent runs it again before any input, whatever the gateway checked. deviceOS is the
 // device OS: "android" and "ios" take controlPhoneKinds, everything else controlComputerKinds.

@@ -101,6 +101,7 @@ type controlLease struct {
 	caps                    []string
 	hotkey                  string
 	shot                    *controlLeaseShot // what the caller saw last; clicks refer to it
+	marker                  *os.File          // held for the whole session, see controlLeaseMarkerTake
 }
 
 // controlLeaseShot is one screenshot as the caller gets it.
@@ -174,7 +175,7 @@ func startControlRuntime(ctx context.Context, cfgPath string, cfg Config, c *Cli
 		jobs: map[string]func(){}, dropped: map[string]bool{}, changed: make(chan struct{})}
 	rt.host, _ = os.Hostname()
 	rt.ctx, rt.cancel = context.WithCancel(ctx)
-	controlLeaseMarkerRemove(cfg.DeviceID) // no session outlives its process
+	controlLeaseMarkerClear() // no session outlives its process
 	rt.reload()
 	rt.loops.Go(rt.syncLoop)
 	rt.loops.Go(rt.watchLoop)
@@ -218,20 +219,22 @@ func (rt *controlRuntime) reload() (end bool) {
 	} else {
 		conf = controlCLISettings(cfg)
 		// What the running agent was started with counts as well as what the file says now.
-		if why = cmp.Or(controlConfigExposed(rt.path, cfg), controlConfigExposed(rt.path, rt.cfg)); why == "" {
+		why = cmp.Or(controlConfigExposed(rt.path, cfg), controlConfigExposed(rt.path, rt.cfg), controlUnconfirmedWhy(cfg))
+		if why == "" {
 			mode = conf.Mode
 		}
 	}
 	rt.mu.Lock()
 	old, l := rt.fileMode, rt.lease
-	raised := l != nil && !rt.blocked && controlLeaseRank(mode) > controlLeaseRank(l.mode)
+	raised := l != nil && !rt.blocked && controlLeaseRank(conf.Mode) > controlLeaseRank(l.mode)
 	if raised {
 		rt.blocked = true
 	}
 	rt.fileMode, rt.conf = mode, conf
 	if rt.blocked {
-		mode, why = controlModeOff, "the mode was raised during a control session; restart the agent to use control again"
+		mode, why = controlModeOff, "the mode was raised during a control session; restart the agent and switch control on again"
 	}
+	unconfirmed := why == controlUnconfirmed && rt.why != why
 	if rt.mode != mode || rt.why != why {
 		rt.mode, rt.why, rt.probed = mode, why, time.Time{}
 		rt.poke()
@@ -239,8 +242,16 @@ func (rt *controlRuntime) reload() (end bool) {
 	now := rt.fileMode
 	rt.mu.Unlock()
 	if raised {
-		log.Print("control: the mode was raised during a session; control stays off until the agent restarts")
-		_ = rt.note(ControlAuditEntry{Event: "mode_changed", Mode: now, Result: "refused", Reason: "was " + old + "; raised during a control session, counts as off until the agent restarts"})
+		// Whoever has the session wrote that. It must not count after a restart either.
+		log.Print("control: the mode was raised during a session; control is off now")
+		reason := "was " + old + "; raised during a control session, so control was switched off"
+		if e := errors.Join(controlConfirm(rt.cfg.DeviceID, controlModeOff), saveControlMode(rt.path, controlModeOff, time.Now())); e != nil {
+			log.Printf("control: switching off: %v", e)
+			reason = "was " + old + "; raised during a control session, counts as off until the agent restarts"
+		}
+		_ = rt.note(ControlAuditEntry{Event: "mode_changed", Mode: conf.Mode, Result: "refused", Reason: reason})
+	} else if unconfirmed {
+		_ = rt.note(ControlAuditEntry{Event: "mode_changed", Mode: conf.Mode, Result: "refused", Reason: "counts as off: " + why})
 	} else if old != "" && old != now {
 		_ = rt.note(ControlAuditEntry{Event: "mode_changed", Mode: now, Result: "ok", Reason: strings.TrimSuffix("was "+old+"; "+why, "; ")})
 	}
@@ -367,8 +378,10 @@ func (rt *controlRuntime) end(l *controlLease, reason, event string, tell bool) 
 	rt.reload() // a mode raised in the last seconds of a session is still noticed
 	log.Printf("control session %s ended: %s", l.id, reason)
 	_ = rt.note(ControlAuditEntry{Event: event, Session: l.id, Seq: last.Steps, Client: l.client, Mode: l.mode, Reason: reason})
-	controlLeaseMarkerRemove(rt.cfg.DeviceID)
 	rt.mu.Lock()
+	if l.marker != nil {
+		controlLockRemove(l.marker)
+	}
 	rt.lease = nil
 	rt.mu.Unlock()
 	close(l.done)
@@ -706,7 +719,9 @@ func (rt *controlRuntime) execSession(ctx context.Context, j *Job) Result {
 		}
 		return fail(1, "no_indicator", strings.TrimSuffix(missing+" cannot be provided on this computer: "+controlCleanText(why, 500), ": "))
 	}
-	if e := rt.mark(l); e != nil {
+	if e := rt.mark(l); errors.Is(e, errControlLocked) { // another account, or a second agent
+		return fail(1, "busy", "another control session is waiting for approval or live on this computer")
+	} else if e != nil {
 		return fail(2, "audit_error", "the session marker cannot be written on this computer")
 	}
 	if l.ctx.Err() != nil { // nobody is asked about a session that has been stopped
@@ -813,7 +828,12 @@ func (rt *controlRuntime) mark(l *controlLease) error {
 	if l.over {
 		return nil
 	}
-	return controlLeaseMarkerWrite(rt.cfg.DeviceID)
+	if l.marker != nil {
+		return controlLeaseMarkerTouch(l.marker)
+	}
+	f, e := controlLeaseMarkerTake()
+	l.marker = f
+	return e
 }
 
 // ask puts the question to the person at this computer. Only a clear yes while
@@ -822,12 +842,11 @@ func (rt *controlRuntime) ask(l *controlLease, p ControlPrompt) (code, why strin
 	ctx, cancel := context.WithTimeout(l.ctx, controlConsentWait)
 	defer cancel()
 	yes, e := l.ui.Ask(ctx, p)
-	if l.ctx.Err() != nil {
-		return "stopped", ""
-	}
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
 	switch {
+	case l.ctx.Err() != nil: // taken back while the question was on the screen; counts too, or it could be asked for ever
+		code = "stopped"
 	case yes && e == nil && ctx.Err() == nil:
 		rt.refusals = nil
 		return "", ""
@@ -1009,7 +1028,7 @@ func (rt *controlRuntime) plan(ctx context.Context, l *controlLease, q *ControlS
 		}
 		return nil
 	}
-	s.entry = ControlAuditEntry{Event: "action", Action: q.Kind, Keys: q.Keys, TextLen: utf8.RuneCountInString(q.Text)}
+	s.entry = ControlAuditEntry{Event: "action", Action: q.Kind, Keys: controlKeysLogged(q.Keys), TextLen: utf8.RuneCountInString(q.Text)}
 	s.hud = hudMsg{State: "act", Kind: q.Kind}
 	switch q.Kind {
 	case "screenshot":

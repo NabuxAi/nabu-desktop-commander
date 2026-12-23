@@ -255,7 +255,7 @@ func (g *Gateway) controlQueueStep(owner, tool string, q *ControlStepRequest, no
 		return "", controlGateRefuse("limit_reached", fmt.Sprintf("The %d actions of this session are used up.", most))
 	}
 	j, deny := g.controlNewJob(d, opControlStep, controlStepTimeout, now, q, ControlJobSummary{Session: s.ID, Kind: q.Kind, X: q.X, Y: q.Y,
-		ToX: q.ToX, ToY: q.ToY, Keys: q.Keys, TextLen: utf8.RuneCountInString(q.Text), Display: q.Display})
+		ToX: q.ToX, ToY: q.ToY, Keys: controlKeysLogged(q.Keys), TextLen: utf8.RuneCountInString(q.Text), Display: q.Display})
 	if deny != nil {
 		return "", deny
 	}

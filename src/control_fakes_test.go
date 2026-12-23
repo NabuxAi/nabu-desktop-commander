@@ -425,6 +425,52 @@ func fakeControlConfig(t *testing.T, path, mode string, more map[string]any) {
 	if e := os.WriteFile(path, b, 0o600); e != nil {
 		t.Fatal(e)
 	}
+	fakeControlConfirm(t, path)
+}
+
+// fakeControlConfirm makes the mode of a configuration count, like the control command does.
+func fakeControlConfirm(t *testing.T, path string) {
+	t.Helper()
+	if root, e := os.UserConfigDir(); e != nil || !strings.HasPrefix(root, os.TempDir()) {
+		t.Fatalf("call fakeControlHome first: %q is not a temporary folder (%v)", root, e)
+	}
+	b, _ := os.ReadFile(path)
+	var cfg Config
+	if json.Unmarshal(b, &cfg) != nil {
+		return
+	}
+	if e := controlConfirm(cfg.DeviceID, controlCLISettings(cfg).Mode); e != nil {
+		t.Fatal(e)
+	}
+}
+
+// fakeControlEdit changes the mode in the file the way an editor does.
+func fakeControlEdit(t *testing.T, path, mode string) {
+	t.Helper()
+	b, e := os.ReadFile(path)
+	file := map[string]any{}
+	if e == nil {
+		e = json.Unmarshal(b, &file)
+	}
+	if e != nil {
+		t.Fatal(e)
+	}
+	file["control"] = map[string]any{"mode": mode}
+	b, _ = json.Marshal(file)
+	if e := os.WriteFile(path, b, 0o600); e != nil {
+		t.Fatal(e)
+	}
+}
+
+// fakeControlMarker is another agent of this person that has a session.
+func fakeControlMarker(t *testing.T) *os.File {
+	t.Helper()
+	f, e := controlLeaseMarkerTake()
+	if e != nil {
+		t.Fatal(e)
+	}
+	t.Cleanup(func() { f.Close() })
+	return f
 }
 
 // fakeControlSet changes a variable of the package for one test.

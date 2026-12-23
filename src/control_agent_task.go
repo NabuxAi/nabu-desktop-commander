@@ -333,7 +333,7 @@ func (d *controlLeaseDesktop) Do(ctx context.Context, a Action) error {
 	if shot == nil {
 		return errors.New("no screenshot yet")
 	}
-	entry := ControlAuditEntry{Event: "task_step", Session: d.l.id, Job: d.job, Action: a.Kind, TextLen: utf8.RuneCountInString(a.Text), Keys: controlCleanText(strings.Join(a.Keys, "+"), controlKeysMax)}
+	entry := ControlAuditEntry{Event: "task_step", Session: d.l.id, Job: d.job, Action: a.Kind, TextLen: utf8.RuneCountInString(a.Text), Keys: controlCleanText(controlKeysLogged(strings.Join(a.Keys, "+")), controlKeysMax)}
 	screen := screenRect{X: shot.screen.X, Y: shot.screen.Y, W: shot.screen.W, H: shot.screen.H}
 	in := ControlInput{Kind: a.Kind, Display: shot.screen.Index}
 	if a.X != nil && a.Y != nil {

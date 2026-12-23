@@ -147,8 +147,11 @@ func TestControlAuditRefusesBadDeviceID(t *testing.T) {
 		if _, e := openControlAudit(id); e == nil {
 			t.Errorf("%q was accepted", id)
 		}
-		if !controlLeaseMarkerLive(id) {
-			t.Errorf("%q: without a marker file the mode must not be raised", id)
+		if e := controlConfirm(id, controlModeAsk); e == nil {
+			t.Errorf("%q names a file", id)
+		}
+		if controlUnconfirmedWhy(Config{DeviceID: id, Control: &ControlConfig{Mode: controlModeAsk}}) == "" {
+			t.Errorf("%q: a mode without a record counts", id)
 		}
 	}
 }

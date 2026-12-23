@@ -77,6 +77,10 @@ func TestE2EControl(t *testing.T) {
 	l.Close()
 	config := write("agent.json", map[string]any{"server": "http://" + address, "device_id": jointDevice, "token": device, "control": map[string]any{"mode": mode}})
 
+	confirmed := filepath.Join(dir, "appdata", "NabuCommander") // what the control command leaves behind
+	if e := errors.Join(os.MkdirAll(confirmed, 0o700), os.WriteFile(filepath.Join(confirmed, "control-"+jointDevice+".mode"), []byte(mode+"\n"), 0o600)); e != nil {
+		t.Fatal(e)
+	}
 	env := []string{"APPDATA=" + filepath.Join(dir, "appdata"), "NABULINK_ADMIN_TOKEN=" + token(), "NABU_CLOUD_MCP_MODE=public", envCloudControl + "=1",
 		envNabuGateURL + "=" + model.URL, envNabuGateKey + "=" + token()[:32], "NABU_HUD_LANG=en"}
 	for _, v := range os.Environ() {

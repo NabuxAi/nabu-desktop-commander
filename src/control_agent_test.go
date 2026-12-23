@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image/jpeg"
 	"os"
 	"path/filepath"
@@ -155,7 +156,7 @@ func TestControlAgentAskDeniedAndTimeout(t *testing.T) {
 			ask = c.answer
 			r := newFakeControlRig(t, controlModeAsk, nil)
 			r.ui.answer = func(ctx context.Context, p ControlPrompt) (bool, error) {
-				if !controlLeaseMarkerLive("dev1") {
+				if !controlLeaseMarkerLive() {
 					t.Error("no marker while the question is open")
 				}
 				return ask(ctx, p)
@@ -170,8 +171,8 @@ func TestControlAgentAskDeniedAndTimeout(t *testing.T) {
 			if res, _ = r.step(r.click("s1")); res.Error != c.code {
 				t.Fatalf("step after a refusal: %+v", res)
 			}
-			if inputs, _, _ := r.desk.seen(); len(inputs) != 0 || controlLeaseMarkerLive("dev1") {
-				t.Fatalf("inputs %v, marker %v", inputs, controlLeaseMarkerLive("dev1"))
+			if inputs, _, _ := r.desk.seen(); len(inputs) != 0 || controlLeaseMarkerLive() {
+				t.Fatalf("inputs %v, marker %v", inputs, controlLeaseMarkerLive())
 			}
 			if d := fakeControlFind(r.log(), "session_denied"); len(d) != 1 || d[0].Reason != c.code {
 				t.Fatalf("log: %+v", d)
@@ -345,7 +346,7 @@ func TestControlAgentStopEndsLease(t *testing.T) {
 			}
 			r.gone()
 			_, released, _ := r.desk.seen()
-			if _, _, hidden := r.ui.counts(); released == 0 || hidden != 1 || controlLeaseMarkerLive("dev1") {
+			if _, _, hidden := r.ui.counts(); released == 0 || hidden != 1 || controlLeaseMarkerLive() {
 				t.Fatalf("released %d, hidden %d", released, hidden)
 			}
 			if res, _ = r.step(r.click("s1")); res.ExitCode != 1 || res.Error != "stopped" {
@@ -438,7 +439,7 @@ func TestControlAgentCloseEndsLease(t *testing.T) {
 	r.rt.close()
 	r.rt.close()
 	_, released, _ := r.desk.seen()
-	if _, _, hidden := r.ui.counts(); hidden != 1 || released == 0 || controlLeaseMarkerLive("dev1") {
+	if _, _, hidden := r.ui.counts(); hidden != 1 || released == 0 || controlLeaseMarkerLive() {
 		t.Fatalf("hidden %d released %d", hidden, released)
 	}
 	if !r.gw.reported("agent_exit", "s1") {
@@ -469,7 +470,7 @@ func TestControlAgentCloseEndsQuestion(t *testing.T) {
 		t.Fatalf("%+v", res)
 	}
 	r.rt.close()
-	if _, shown, _ := r.ui.counts(); shown != 0 || controlLeaseMarkerLive("dev1") {
+	if _, shown, _ := r.ui.counts(); shown != 0 || controlLeaseMarkerLive() {
 		t.Fatal("the bar came up after the agent ended")
 	}
 }
@@ -483,7 +484,7 @@ func TestControlAgentStopBeforeQuestion(t *testing.T) {
 		t.Fatalf("%+v %+v", res, g)
 	}
 	r.untouched("stopped before the question")
-	if controlLeaseMarkerLive("dev1") {
+	if controlLeaseMarkerLive() {
 		t.Fatal("the marker stayed")
 	}
 	r.ui.checking = nil
@@ -500,8 +501,8 @@ func TestControlAgentStopWhileBarComesUp(t *testing.T) {
 	if res, g := r.start("s1"); res.ExitCode != 1 || res.Error != "stopped" || g.Granted || res.Data != "" {
 		t.Fatalf("%+v %+v", res, g)
 	}
-	if _, _, hidden := r.ui.counts(); hidden != 1 || r.ui.visible() || controlLeaseMarkerLive("dev1") {
-		t.Fatalf("hidden %d, bar %v, marker %v", hidden, r.ui.visible(), controlLeaseMarkerLive("dev1"))
+	if _, _, hidden := r.ui.counts(); hidden != 1 || r.ui.visible() || controlLeaseMarkerLive() {
+		t.Fatalf("hidden %d, bar %v, marker %v", hidden, r.ui.visible(), controlLeaseMarkerLive())
 	}
 	if inputs, _, _ := r.desk.seen(); len(inputs) != 0 || len(r.desk.captures) != 0 || len(fakeControlFind(r.log(), "session_granted")) != 0 {
 		t.Fatalf("inputs %v, captures %v", inputs, r.desk.captures)
@@ -783,9 +784,138 @@ func TestControlAgentModeRaiseDuringLeaseIsRefused(t *testing.T) {
 	r.rt.revoke("s1", "stopped_by_owner")
 	refused("in the last moment")
 
-	// A restart is the way back.
+	// The restart does not bring back what the session wrote: control is off, and
+	// only the control command switches it on again.
 	r.restart()
-	r.live("s3")
+	if res, g := r.start("s3"); res.Error != "control_off" || strings.Contains(g.Reason, "restart") || fakeControlMode(t, r.path) != controlModeOff {
+		t.Fatalf("after the restart: %+v %+v, the file says %s", res, g, fakeControlMode(t, r.path))
+	}
+	fakeControlConfig(t, r.path, controlModeAsk, nil)
+	r.until("the mode", func() bool { res, _ := r.start("s4"); return res.ExitCode == 0 })
+}
+
+// A mode that no control command confirmed does not count, whenever it was written.
+func TestControlAgentUnconfirmedMode(t *testing.T) {
+	asked := func(r *fakeControlRig) int { n, _, _ := r.ui.counts(); return n }
+	off := func(r *fakeControlRig, when string) {
+		t := r.t
+		t.Helper()
+		before := asked(r)
+		if res, g := r.start("s9"); res.Error != "control_off" || !strings.Contains(g.Reason, "nabu-commander control") || asked(r) != before {
+			t.Fatalf("%s: %+v %+v", when, res, g)
+		}
+		if e := fakeControlFind(r.log(), "mode_changed"); len(e) == 0 || e[len(e)-1].Result != "refused" || e[len(e)-1].Mode != controlModeUnattended {
+			t.Fatalf("%s, log: %+v", when, e)
+		}
+	}
+	t.Run("the agent is ended first", func(t *testing.T) {
+		r := newFakeControlRig(t, controlModeAsk, nil)
+		r.live("s1")
+		r.rt.close()
+		fakeControlEdit(t, r.path, controlModeUnattended)
+		r.restart()
+		off(r, "after the start")
+	})
+	t.Run("during a session", func(t *testing.T) {
+		r := newFakeControlRig(t, controlModeAsk, nil)
+		r.live("s1")
+		fakeControlEdit(t, r.path, controlModeUnattended)
+		r.gone()
+		if res, _ := r.start("s2"); res.Error != "control_off" {
+			t.Fatalf("%+v", res)
+		}
+		r.restart()
+		if res, _ := r.start("s3"); res.Error != "control_off" || fakeControlMode(t, r.path) != controlModeOff {
+			t.Fatalf("%+v, the file says %s", res, fakeControlMode(t, r.path))
+		}
+	})
+	t.Run("without a session", func(t *testing.T) {
+		r := newFakeControlRig(t, controlModeOff, nil)
+		fakeControlEdit(t, r.path, controlModeUnattended)
+		off(r, "at once")
+	})
+}
+
+// A second agent of the same person: it neither frees the way for the control
+// command nor asks for approval while the first one has a session, because the AI
+// in that session could press Allow.
+func TestControlAgentSecondProcess(t *testing.T) {
+	r := newFakeControlRig(t, controlModeAsk, nil)
+	r.live("s1")
+	c, e := newClient(r.cfg.Server, r.cfg.DeviceID, r.cfg.Token)
+	if e != nil {
+		t.Fatal(e)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	second := startControlRuntime(ctx, r.path, r.cfg, c)
+	defer func() { second.close(); cancel() }()
+	if !controlLeaseMarkerLive() {
+		t.Fatal("the start of a second agent removed the marker of the first")
+	}
+	asked, _, _ := r.ui.counts()
+	other := *r
+	other.rt, other.ctx = second, context.WithValue(ctx, controlRuntimeKey{}, second)
+	if res, _ := other.start("s2"); res.ExitCode != 1 || res.Error != "busy" {
+		t.Fatalf("%+v", res)
+	}
+	if now, _, _ := r.ui.counts(); now != asked {
+		t.Fatal("somebody was asked during the session of the other agent")
+	}
+	if !controlLeaseMarkerLive() {
+		t.Fatal("the refused request removed the marker of the first")
+	}
+	if res, _ := r.step(r.click("s1")); res.ExitCode != 0 {
+		t.Fatalf("the first session suffered: %+v", res)
+	}
+	r.rt.revoke("s1", "stopped_by_owner")
+	if controlLeaseMarkerLive() {
+		t.Fatal("the marker stayed")
+	}
+	if res, _ := other.start("s3"); res.ExitCode != 0 {
+		t.Fatalf("after it: %+v", res)
+	}
+}
+
+// A request that is taken back while the question is open counts like a refusal.
+func TestControlAgentWithdrawnQuestionsCount(t *testing.T) {
+	r := newFakeControlRig(t, controlModeAsk, nil)
+	open := make(chan struct{}, 10)
+	r.ui.answer = func(ctx context.Context, _ ControlPrompt) (bool, error) {
+		open <- struct{}{}
+		<-ctx.Done()
+		return false, ctx.Err()
+	}
+	for i := range controlDenyLimit {
+		id, done := fmt.Sprintf("s%d", i), make(chan Result, 1)
+		go func() { res, _ := r.start(id); done <- res }()
+		<-open
+		r.rt.revoke(id, "stopped_by_owner")
+		if res := <-done; res.Error != "stopped" {
+			t.Fatalf("request %d: %+v", i, res)
+		}
+	}
+	if res, _ := r.start("next"); res.Error != "limit_reached" {
+		t.Fatalf("%+v", res)
+	}
+}
+
+func TestControlKeysLogged(t *testing.T) {
+	for keys, want := range map[string]string{"a": "(character)", "shift+a": "(character)", "7": "(character)", "/": "(character)", "space": "(character)",
+		"ctrl+s": "ctrl+s", "cmd+shift+4": "cmd+shift+4", "enter": "enter", "shift+tab": "shift+tab", "f5": "f5", "cmd": "cmd", "": ""} {
+		if got := controlKeysLogged(keys); got != want {
+			t.Errorf("%q is kept as %q", keys, got)
+		}
+	}
+	r := newFakeControlRig(t, controlModeUnattended, nil)
+	r.live("s1")
+	for _, k := range []string{"q", "ctrl+s"} {
+		if res, _ := r.step(ControlStepRequest{SessionID: "s1", Kind: "key", Keys: k}); res.ExitCode != 0 {
+			t.Fatalf("%+v", res)
+		}
+	}
+	if e := fakeControlFind(r.log(), "action"); len(e) != 2 || e[0].Keys != "(character)" || e[1].Keys != "ctrl+s" {
+		t.Fatalf("%+v", e)
+	}
 }
 
 // Lowered, but not off: the session began without approval, which the new mode
@@ -1092,19 +1222,20 @@ func TestControlAgentUnsupportedDevice(t *testing.T) {
 func TestControlAgentMarker(t *testing.T) {
 	r := newFakeControlRig(t, controlModeUnattended, nil)
 	r.live("s1")
-	if !controlLeaseMarkerLive("dev1") {
+	if !controlLeaseMarkerLive() {
 		t.Fatal("no marker during a session")
 	}
 	r.rt.revoke("s1", "stopped_by_owner")
-	if controlLeaseMarkerLive("dev1") {
+	if controlLeaseMarkerLive() {
 		t.Fatal("the marker stayed")
 	}
 	r.rt.close()
-	if e := controlLeaseMarkerWrite("dev1"); e != nil { // left behind by a crash
-		t.Fatal(e)
+	fakeControlMarker(t).Close() // left behind by a crash
+	if !controlLeaseMarkerLive() {
+		t.Fatal("a crash makes room for the control command at once")
 	}
 	r.restart()
-	if controlLeaseMarkerLive("dev1") {
+	if controlLeaseMarkerLive() {
 		t.Fatal("a start does not remove an old marker")
 	}
 }

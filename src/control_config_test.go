@@ -155,6 +155,8 @@ func TestControlConfigExposed(t *testing.T) {
 		{"the root spelled another way", inside, Config{AllowFileWrite: true, FileRoot: filepath.Join(root, "deep", "..") + string(filepath.Separator)}, true},
 		{"inside a root that can only be read", inside, Config{FileRoot: root}, false},
 		{"next to a writable root", outside, Config{AllowFileWrite: true, FileRoot: root}, false},
+		{"an app inside a writable root", outside, Config{AllowFileWrite: true, FileRoot: root, DesktopApps: map[string]string{"Notes": filepath.Join(root, "notes.exe")}}, true},
+		{"an app elsewhere", outside, Config{AllowFileWrite: true, FileRoot: root, DesktopApps: map[string]string{"Notes": filepath.Join(dir, "notes.exe")}}, false},
 		{"writing without a root", inside, Config{AllowFileWrite: true}, false},
 		{"a root that is not there", inside, Config{AllowFileWrite: true, FileRoot: filepath.Join(dir, "none")}, false},
 	} {
@@ -308,9 +310,7 @@ func TestControlCLIRefusesStdinPhrase(t *testing.T) {
 func TestControlCLIRefusesRaiseDuringLease(t *testing.T) {
 	typed := controlCLIUnattendedPhrase + "\n"
 	path, console, out := fakeControlCommand(t, controlModeAsk, &typed)
-	if e := controlLeaseMarkerWrite("dev1"); e != nil {
-		t.Fatal(e)
-	}
+	held := fakeControlMarker(t)
 	e := controlCLI([]string{"unattended", "--config", path})
 	if e == nil || !strings.Contains(e.Error(), "session") || console.out.Len() != 0 || fakeControlMode(t, path) != controlModeAsk {
 		t.Fatalf("%v, console %q", e, console.out.String())
@@ -321,27 +321,71 @@ func TestControlCLIRefusesRaiseDuringLease(t *testing.T) {
 	if e := controlCLI([]string{"status", "--config", path}); e != nil || !strings.Contains(out.String(), "session") {
 		t.Fatalf("status: %v, %s", e, out)
 	}
-	controlLeaseMarkerRemove("dev1")
+	controlLockRemove(held)
 
 	// A session that begins while the phrase is typed.
 	path, console, _ = fakeControlCommand(t, controlModeAsk, &typed)
-	console.typing = func() { _ = controlLeaseMarkerWrite("dev1") }
+	console.typing = func() { held = fakeControlMarker(t) }
 	if e := controlCLI([]string{"unattended", "--config", path}); e == nil || fakeControlMode(t, path) != controlModeAsk {
 		t.Fatalf("%v", e)
 	}
 
 	// A marker that a crash left behind counts for 61 minutes.
+	controlLockRemove(held)
 	path, _, _ = fakeControlCommand(t, controlModeAsk, &typed)
-	if e := controlLeaseMarkerWrite("dev1"); e != nil {
-		t.Fatal(e)
+	fakeControlMarker(t).Close()
+	if e := controlCLI([]string{"unattended", "--config", path}); e == nil {
+		t.Fatal("raised right after a crash")
 	}
-	marker, _ := controlLeaseMarkerPath("dev1")
+	marker, _ := controlLeaseMarkerPath()
 	old := time.Now().Add(-controlLeaseMarkerTTL - time.Minute)
 	if e := os.Chtimes(marker, old, old); e != nil {
 		t.Fatal(e)
 	}
 	if e := controlCLI([]string{"unattended", "--config", path}); e != nil || fakeControlMode(t, path) != controlModeUnattended {
 		t.Fatalf("%v", e)
+	}
+}
+
+// The session of one account keeps the mode of every other account of this person.
+func TestControlCLIRefusesRaiseOfAnotherProfile(t *testing.T) {
+	typed := controlCLIUnattendedPhrase + "\n"
+	fakeControlCommand(t, controlModeAsk, &typed)
+	other := filepath.Join(t.TempDir(), "agent-b.json")
+	fakeControlConfig(t, other, controlModeOff, map[string]any{"device_id": "dev2"})
+	held := fakeControlMarker(t)
+	if e := controlCLI([]string{"unattended", "--config", other}); e == nil || fakeControlMode(t, other) != controlModeOff {
+		t.Fatal(e)
+	}
+	controlLockRemove(held)
+	if e := controlCLI([]string{"unattended", "--config", other}); e != nil || fakeControlMode(t, other) != controlModeUnattended {
+		t.Fatal(e)
+	}
+}
+
+// The command confirms the mode it sets; a file that was edited counts as off and
+// can be confirmed with the phrase.
+func TestControlCLIConfirms(t *testing.T) {
+	typed := controlCLIAskPhrase + "\n"
+	path, console, out := fakeControlCommand(t, controlModeOff, &typed)
+	fakeControlEdit(t, path, controlModeAsk)
+	if e := controlCLI([]string{"status", "--config", path}); e != nil || !strings.HasPrefix(out.String(), "off\n") || !strings.Contains(out.String(), "nabu-commander control") {
+		t.Fatalf("%v %s", e, out)
+	}
+	if e := controlCLI([]string{"ask", "--config", path}); e != nil || console.out.Len() == 0 {
+		t.Fatalf("%v; asked for a phrase: %v", e, console.out.Len() > 0)
+	}
+	out.Reset()
+	if e := controlCLI([]string{"status", "--config", path}); e != nil || !strings.HasPrefix(out.String(), "ask\n") {
+		t.Fatalf("%v %s", e, out)
+	}
+	if e := controlCLI([]string{"off", "--config", path}); e != nil {
+		t.Fatal(e)
+	}
+	fakeControlEdit(t, path, controlModeAsk)
+	out.Reset()
+	if e := controlCLI([]string{"status", "--config", path}); e != nil || !strings.HasPrefix(out.String(), "off\n") {
+		t.Fatalf("an old confirmation counts: %v %s", e, out)
 	}
 }
 

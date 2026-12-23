@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -20,7 +21,7 @@ import (
 )
 
 // The local switch for remote control: control.mode in the agent configuration
-// file. This command is the only part of Nabu Commander that writes it.
+// file. Only this command raises it; the agent itself can switch it off, never on.
 
 // controlCLIRead reads the whole agent configuration. The file is replaced, not
 // rewritten, when the mode changes; on Windows a reader can meet the moment of
@@ -146,73 +147,126 @@ func controlConfigExposed(cfgPath string, cfg Config) string {
 	if !cfg.AllowFileWrite || cfg.FileRoot == "" {
 		return ""
 	}
-	const inside = "the configuration file lies inside file_root, where remote file jobs may write"
 	root, e := os.Stat(cfg.FileRoot)
 	if errors.Is(e, os.ErrNotExist) {
 		return "" // no such folder, so no file job either; the agent looks again every few seconds
 	}
-	path, e2 := filepath.Abs(cfgPath)
-	if e != nil || e2 != nil {
+	if e != nil {
 		return "file_root cannot be compared with the place of the configuration file"
 	}
-	if _, e = withinRoot(cfg.FileRoot, path); e == nil {
-		return inside
+	if within, e := controlInFolder(cfg.FileRoot, root, cfgPath); e != nil {
+		return "file_root cannot be compared with the place of the configuration file"
+	} else if within {
+		return "the configuration file lies inside file_root, where remote file jobs may write"
 	}
-	// The same folder can have several spellings (short names on Windows, letter
-	// case on a Mac), so the folders themselves are compared too.
+	// A program that remote jobs may both replace and start could change the setting as well.
+	programs := []string{}
+	if self, e := os.Executable(); e == nil {
+		programs = append(programs, self)
+	}
+	for _, p := range cfg.DesktopApps {
+		if filepath.IsAbs(p) {
+			programs = append(programs, p)
+		}
+	}
+	for _, p := range programs {
+		if within, e := controlInFolder(cfg.FileRoot, root, p); e != nil || within {
+			return "a program that this computer starts lies inside file_root, where remote file jobs may write"
+		}
+	}
+	return ""
+}
+
+// controlInFolder reports whether a file lies in a folder. The same folder can
+// have several spellings (short names on Windows, letter case on a Mac), so the
+// folders themselves are compared too.
+func controlInFolder(folder string, info os.FileInfo, file string) (bool, error) {
+	path, e := filepath.Abs(file)
+	if e != nil {
+		return false, e
+	}
+	if _, e = withinRoot(folder, path); e == nil {
+		return true, nil
+	}
 	ways := []string{path}
 	if real, e := filepath.EvalSymlinks(path); e == nil {
 		ways = append(ways, real)
 	}
 	for _, p := range ways {
 		for dir := filepath.Dir(p); ; dir = filepath.Dir(dir) {
-			if info, e := os.Stat(dir); e == nil && os.SameFile(info, root) {
-				return inside
+			if i, e := os.Stat(dir); e == nil && os.SameFile(i, info) {
+				return true, nil
 			}
 			if dir == filepath.Dir(dir) {
 				break
 			}
 		}
 	}
-	return ""
+	return false, nil
 }
 
 // ---- Lease marker ----
 
-// The running agent keeps this file while a control session waits for approval
-// or is live. An AI in a session types with the owner's keyboard, and a console
-// cannot tell its keys from real ones, so while the file exists this command
-// does not raise the mode.
+// The agent that has a control session holds this file, from the request to the
+// end. There is one for every account of the person at this computer, not one for
+// every agent: an AI in a session types with that person's keyboard, and a console
+// cannot tell its keys from real ones. So while the file is held, the control
+// command raises no mode and no other agent asks for approval. After a crash the
+// file counts for a while longer, or until an agent starts.
 const controlLeaseMarkerTTL = 61 * time.Minute
 
-func controlLeaseMarkerPath(deviceID string) (string, error) {
-	root, e := controlAuditHome(deviceID)
-	if e != nil {
-		return "", e
-	}
-	return filepath.Join(root, "control-"+deviceID+".lease"), nil
+var errControlLocked = errors.New("another process holds the file")
+
+func controlLeaseMarkerPath() (string, error) {
+	root, e := os.UserConfigDir()
+	return filepath.Join(root, "NabuCommander", "control.lease"), e
 }
 
-func controlLeaseMarkerWrite(deviceID string) error {
-	p, e := controlLeaseMarkerPath(deviceID)
+// controlLeaseMarkerTake returns errControlLocked when another agent has a session.
+func controlLeaseMarkerTake() (*os.File, error) {
+	p, e := controlLeaseMarkerPath()
 	if e != nil {
-		return e
+		return nil, e
 	}
 	if e = os.MkdirAll(filepath.Dir(p), 0o700); e != nil {
-		return e
+		return nil, e
 	}
-	return os.WriteFile(p, []byte(time.Now().UTC().Format(time.RFC3339)+"\n"), 0o600)
-}
-
-func controlLeaseMarkerRemove(deviceID string) {
-	if p, e := controlLeaseMarkerPath(deviceID); e == nil {
-		_ = os.Remove(p)
+	var f *os.File
+	for try := 0; ; try++ { // the control command may be looking at it right now
+		if f, e = controlLockOpen(p); !errors.Is(e, errControlLocked) || try == 5 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
-}
-
-func controlLeaseMarkerLive(deviceID string) bool {
-	p, e := controlLeaseMarkerPath(deviceID)
 	if e != nil {
+		return nil, e
+	}
+	if e = controlLeaseMarkerTouch(f); e != nil {
+		controlLockRemove(f)
+		return nil, e
+	}
+	return f, nil
+}
+
+func controlLeaseMarkerTouch(f *os.File) error {
+	_, e := f.WriteAt([]byte(time.Now().UTC().Format(time.RFC3339)+"\n"), 0)
+	return e
+}
+
+// controlLeaseMarkerClear removes what a crash left behind, and nothing that is held.
+func controlLeaseMarkerClear() {
+	if p, e := controlLeaseMarkerPath(); e == nil {
+		if _, e = os.Stat(p); e == nil {
+			if f, e := controlLockOpen(p); e == nil {
+				controlLockRemove(f)
+			}
+		}
+	}
+}
+
+func controlLeaseMarkerLive() bool {
+	p, e := controlLeaseMarkerPath()
+	if e != nil || controlLocked(p) {
 		return true
 	}
 	info, e := os.Stat(p)
@@ -220,6 +274,44 @@ func controlLeaseMarkerLive(deviceID string) bool {
 		return !errors.Is(e, os.ErrNotExist)
 	}
 	return time.Since(info.ModTime()) < controlLeaseMarkerTTL
+}
+
+// ---- Confirmed mode ----
+
+// The highest mode that somebody confirmed with the control command, kept beside
+// the log. A configuration file that says more was edited by hand or by a program,
+// and then control counts as off. This is no lock: whoever runs programs as this
+// person can write both files.
+func controlConfirmedPath(deviceID string) (string, error) {
+	root, e := controlAuditHome(deviceID)
+	return filepath.Join(root, "control-"+deviceID+".mode"), e
+}
+
+func controlConfirm(deviceID, mode string) error {
+	p, e := controlConfirmedPath(deviceID)
+	if e != nil {
+		return e
+	}
+	if e = os.MkdirAll(filepath.Dir(p), 0o700); e != nil {
+		return e
+	}
+	return os.WriteFile(p, []byte(mode+"\n"), 0o600)
+}
+
+const controlUnconfirmed = "the mode in the configuration file was not set with the command nabu-commander control"
+
+// controlUnconfirmedWhy says why the mode of a configuration does not count, or "".
+func controlUnconfirmedWhy(cfg Config) string {
+	rank := controlLeaseRank(controlCLISettings(cfg).Mode)
+	if rank == 0 {
+		return ""
+	}
+	if p, e := controlConfirmedPath(cfg.DeviceID); e == nil {
+		if b, e := os.ReadFile(p); e == nil && controlLeaseRank(strings.TrimSpace(string(b))) >= rank {
+			return ""
+		}
+	}
+	return controlUnconfirmed
 }
 
 // ---- Command ----
@@ -314,7 +406,7 @@ func controlCLI(args []string) error {
 
 func controlCLIStatus(path string, cfg Config) error {
 	c := controlCLISettings(cfg)
-	exposed := controlConfigExposed(path, cfg)
+	exposed := cmp.Or(controlConfigExposed(path, cfg), controlUnconfirmedWhy(cfg))
 	mode := c.Mode
 	if exposed != "" {
 		mode = controlModeOff
@@ -329,7 +421,7 @@ func controlCLIStatus(path string, cfg Config) error {
 			fmt.Fprintf(controlCLIOut, "switched on: %s\n", controlCleanText(c.EnabledAt, 40))
 		}
 	}
-	if controlLeaseMarkerLive(cfg.DeviceID) {
+	if controlLeaseMarkerLive() {
 		fmt.Fprintln(controlCLIOut, "a control session is waiting for approval or live now")
 	}
 	return nil
@@ -365,8 +457,12 @@ func controlCLISet(path, mode string, cfg Config) error {
 		return a.append(ControlAuditEntry{Event: "mode_changed", Client: "control command", Mode: mode, Result: result, Reason: reason})
 	}
 	if mode == controlModeOff {
+		confirmed := controlConfirm(cfg.DeviceID, mode)
 		if e := saveControlMode(path, mode, time.Now()); e != nil {
 			return fmt.Errorf("control: %w (%s)", e, path)
+		}
+		if confirmed != nil {
+			fmt.Fprintf(controlCLIOut, "note: %v\n", confirmed)
 		}
 		if e := note("ok", "was "+old); e != nil {
 			fmt.Fprintf(controlCLIOut, "note: the change could not be written to the control log: %v\n", e)
@@ -388,7 +484,7 @@ func controlCLISet(path, mode string, cfg Config) error {
 		if why := controlConfigExposed(path, now); why != "" {
 			return why
 		}
-		if controlLeaseMarkerLive(cfg.DeviceID) {
+		if controlLeaseMarkerLive() {
 			return "a control session is waiting for approval or live on this computer; end it first"
 		}
 		return ""
@@ -396,7 +492,7 @@ func controlCLISet(path, mode string, cfg Config) error {
 	if why := blocked(); why != "" {
 		return refuse(why)
 	}
-	if mode == old {
+	if mode == old && controlUnconfirmedWhy(cfg) == "" {
 		fmt.Fprintf(controlCLIOut, "Control mode is already %s.\n", mode)
 		return nil
 	}
@@ -420,7 +516,16 @@ func controlCLISet(path, mode string, cfg Config) error {
 	if e = note("ok", "was "+old); e != nil {
 		return fmt.Errorf("control: not changed: the control log cannot be written: %w", e)
 	}
-	if e = saveControlMode(path, mode, time.Now()); e != nil {
+	before := old
+	if controlUnconfirmedWhy(cfg) != "" {
+		before = controlModeOff
+	}
+	if e = controlConfirm(cfg.DeviceID, mode); e == nil {
+		if e = saveControlMode(path, mode, time.Now()); e != nil {
+			e = errors.Join(e, controlConfirm(cfg.DeviceID, before))
+		}
+	}
+	if e != nil {
 		_ = note("failed", "still "+old)
 		return fmt.Errorf("control: not changed: %w", e)
 	}
