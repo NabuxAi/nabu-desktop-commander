@@ -23,10 +23,16 @@ func advancedComputerCapability(action string) CloudAdvancedCapability {
 }
 
 func advancedComputerAllowed(d *Device, subject, scopes, action string) bool {
+ return d != nil && advancedComputerGranted(d,subject,scopes,action,cloudOnline(d))
+}
+
+// advancedComputerGranted takes the online requirement from its caller: new
+// work needs a live device, reading a finished request does not.
+func advancedComputerGranted(d *Device, subject, scopes, action string, online bool) bool {
  cap := advancedComputerCapability(action)
  return d != nil && configuredCloudAdvancedGrants().permits(cloudAdvancedAccess{
   Subject:subject, DeviceID:d.ID, DeviceOwner:d.Owner, Scopes:scopes,
-  Online:cloudOnline(d), LocalOptIn:slices.Contains(d.CloudAdvancedOptIns,cap),
+  Online:online, LocalOptIn:slices.Contains(d.CloudAdvancedOptIns,cap),
   AdapterReady:slices.Contains(d.DesktopActions,"control:"+action), Capability:cap,
  })
 }

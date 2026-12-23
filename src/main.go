@@ -487,7 +487,7 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 		}
 		candidates := []*Job{}
 		for _, j := range g.state.Jobs {
-			if j.Status == "completed" || j.Status == "failed" || j.Status == "cancelled" {
+			if j.Status == "completed" || j.Status == "failed" || j.Status == "cancelled" || j.Status == "expired" {
 				candidates = append(candidates, j)
 			}
 		}

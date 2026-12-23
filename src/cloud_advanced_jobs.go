@@ -43,6 +43,12 @@ func advancedTargetValid(op,target string) bool {
 }
 
 func advancedDeviceAllowed(d *Device,subject,scopes,op string)bool{
+ return d!=nil && advancedDeviceGranted(d,subject,scopes,op,cloudOnline(d))
+}
+
+// advancedDeviceGranted takes the online requirement from its caller: new
+// work needs a live device, reading a finished request does not.
+func advancedDeviceGranted(d *Device,subject,scopes,op string,online bool)bool{
  cap:=advancedJobCapability(op)
  if d==nil || !slices.Contains([]string{"darwin","windows","linux"},d.OS){return false}
  ready:=false
@@ -52,7 +58,7 @@ func advancedDeviceAllowed(d *Device,subject,scopes,op string)bool{
  case cloudScreenshot:ready=slices.Contains(d.CloudAdvancedOptIns,cloudScreenshot)
  }
  return configuredCloudAdvancedGrants().permits(cloudAdvancedAccess{
- Subject:subject,DeviceID:d.ID,DeviceOwner:d.Owner,Scopes:scopes,Online:cloudOnline(d),
+ Subject:subject,DeviceID:d.ID,DeviceOwner:d.Owner,Scopes:scopes,Online:online,
  LocalOptIn:slices.Contains(d.CloudAdvancedOptIns,cap),AdapterReady:ready,Capability:cap})
 }
 

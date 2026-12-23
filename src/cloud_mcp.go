@@ -112,15 +112,16 @@ func cloudJobStatus(j *Job) map[string]any {
 }
 // Advanced job status can include control results. Apply the same independent
 // capability and current ownership checks to the generic history endpoints.
+// The device may be offline: its history stays readable.
 func advancedStatusAllowed(d *Device, j *Job, c cloudClaims) bool {
  if j.CloudAdvancedScope=="" && advancedJobCapability(j.Operation)=="" {return true}
  if !cloudAdvancedControlEnabled() || d==nil || d.Owner!=c.Subject || j.Owner!=c.Subject || j.CloudSubject!=c.Subject || !hasCloudScope(c.Scope,j.CloudAdvancedScope){return false}
  if j.Operation=="desktop_control" {
   var command ComputerCommand
   if json.Unmarshal([]byte(j.Path),&command)!=nil || command.DeviceID!=d.ID || validateComputerCommand(&command)!=nil {return false}
-  return j.CloudAdvancedScope==advancedComputerCapability(command.Action.Kind).scope() && advancedComputerAllowed(d,c.Subject,c.Scope,command.Action.Kind)
+  return j.CloudAdvancedScope==advancedComputerCapability(command.Action.Kind).scope() && advancedComputerGranted(d,c.Subject,c.Scope,command.Action.Kind,true)
  }
- return j.CloudAdvancedScope==advancedJobCapability(j.Operation).scope() && advancedDeviceAllowed(d,c.Subject,c.Scope,j.Operation)
+ return j.CloudAdvancedScope==advancedJobCapability(j.Operation).scope() && advancedDeviceGranted(d,c.Subject,c.Scope,j.Operation,true)
 }
 func (g *Gateway) cloudCall(c cloudClaims, grant cloudGrant, name string, args json.RawMessage) map[string]any {
  if advancedJobCapability(name)!=""{return g.enqueueAdvancedJob(c,grant,name,args)}
