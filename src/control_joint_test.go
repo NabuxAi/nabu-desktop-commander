@@ -218,6 +218,14 @@ func (r *jointRig) noInput() {
 func TestJointSessionStepFrame(t *testing.T) {
 	r := jointStart(t, controlModeUnattended)
 	id := r.begin()
+	r.session("stop")
+	r.ended(id, "stopped_by_owner")
+	// The answer to start is complete, however fast the sync of the device was.
+	first := r.session("start")
+	if first.str("status") != "active" || !slices.Equal(first.types, []string{"text", "image"}) || first.str("stop_hotkey") != "Ctrl+Alt+Shift+Esc" {
+		t.Fatalf("%v %s", first.types, first.raw)
+	}
+	id = first.str("session_id")
 	shot := r.computer("screenshot", nil)
 	if shot.isError || !slices.Equal(shot.types, []string{"text", "image"}) || !bytes.HasPrefix(shot.image, []byte{0xff, 0xd8}) {
 		t.Fatalf("%d %v %s", shot.status, shot.types, shot.raw)
@@ -246,7 +254,7 @@ func TestJointSessionStepFrame(t *testing.T) {
 		t.Fatal(a.raw)
 	}
 	log := fakeControlFind(r.log(), "session_granted")
-	if len(log) != 1 || log[0].Client != "pat:"+r.fullID {
+	if len(log) != 2 || log[0].Client != "pat:"+r.fullID {
 		t.Fatalf("%+v", log)
 	}
 }

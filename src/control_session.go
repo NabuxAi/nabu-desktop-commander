@@ -340,16 +340,28 @@ func (g *Gateway) endControlSession(s *ControlSession, reason string) {
 	log.Printf("control session %s on device %s ended: %s", s.ID, s.DeviceID, reason)
 }
 
-// controlAwaitSession waits until the session is active or ended. Call without g.mu.
+// How long the answer about a session waits for the rest of what the device has to say.
+const controlGrantRest = 5 * time.Second
+
+// controlAwaitSession waits until the session is active or ended. The sync of the device can say
+// "active" before its answer to the request is here, and only that answer holds the first picture
+// and the stop key, so it gets a moment too. Call without g.mu.
 func (g *Gateway) controlAwaitSession(ctx context.Context, id string, d time.Duration) {
+	status := ""
 	g.controlWait(ctx, d, func() bool {
 		s := g.state.ControlSessions[id]
 		if s == nil {
 			return true
 		}
-		status, _ := g.controlSessionState(s, time.Now())
+		status, _ = g.controlSessionState(s, time.Now())
 		return status == "active" || status == "ended"
 	})
+	if status == "active" {
+		g.controlWait(ctx, min(d, controlGrantRest), func() bool {
+			s := g.state.ControlSessions[id]
+			return s == nil || s.Status == "ended" || !controlJobOpen(g.state.Jobs[s.JobID])
+		})
+	}
 }
 
 func controlSecondsLeft(s *ControlSession, status string, now time.Time) int {
