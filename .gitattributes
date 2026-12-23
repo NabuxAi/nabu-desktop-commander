@@ -1,0 +1,9 @@
+# Scripts and embedded pages must have the same bytes on every system:
+# bash rejects CRLF, and go:embed copies whatever is in the working tree.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
+*.icns binary
+*.woff2 binary
+*.jar binary

@@ -1,6 +1,24 @@
 /bin/
+/release/
+/candidate/
 /nabu-commander*
+/src/nabulink
+/src/*.exe
 /data/
 agent.json
 .env
 *.log
+accounts-*.png
+
+# Android and iOS build output
+/android/.gradle/
+/android/build/
+/android/app/build/
+/android/local.properties
+/ios/**/build/
+/ios/**/DerivedData/
+/ios/**/*.xcodeproj/
+xcuserdata/
+
+__pycache__/
+node_modules/
