@@ -1,9 +1,6 @@
 package main
 
-import (
-	"context"
-	"errors"
-)
+import "context"
 
 // W0 stub, owned by W1-agent-control.
 type controlRuntimeKey struct{} // context key of the *controlRuntime that agent() passes to execute()
@@ -24,6 +21,3 @@ func (rt *controlRuntime) close() {}
 func executeControl(ctx context.Context, j *Job, cfg Config) Result {
 	return Result{ExitCode: 2, Error: "unsupported", Stderr: "control is not available in this build"}
 }
-
-// controlCLI implements "nabu-commander control status|off|ask|unattended|log".
-func controlCLI(args []string) error { return errors.New("control: not available in this build") }
