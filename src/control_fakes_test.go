@@ -39,6 +39,7 @@ type fakeControlDesktop struct {
 	inputErr error         // what Input answers
 	block    chan struct{} // not nil: Input waits for it or for its context
 	entered  chan struct{} // gets a value when Input begins
+	looking  func()        // runs inside Capture
 }
 
 func newFakeControlDesktop(ui *fakeControlUI) *fakeControlDesktop {
@@ -74,6 +75,9 @@ func (d *fakeControlDesktop) Displays(context.Context) ([]ControlDisplay, error)
 func (d *fakeControlDesktop) Capture(ctx context.Context, index int) (image.Image, ControlDisplay, error) {
 	if e := d.allowed(); e != nil {
 		return nil, ControlDisplay{}, e
+	}
+	if d.looking != nil {
+		d.looking()
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()

@@ -194,6 +194,28 @@ func TestControlAgentPendingIsReported(t *testing.T) {
 	}
 }
 
+// The gateway answers its caller when it hears of the lease. Until the request
+// has its own answer, with the first screenshot, the session is "pending" there,
+// in both modes, and can be stopped.
+func TestControlAgentLeaseReportedAfterAnswer(t *testing.T) {
+	for _, mode := range []string{controlModeAsk, controlModeUnattended} {
+		r := newFakeControlRig(t, mode, nil, func(r *fakeControlRig) { r.gw.hold = time.Millisecond })
+		lease := func(s ControlAgentState) bool { return s.Lease != nil }
+		r.desk.looking = func() { // the session is live, its first screenshot is being taken
+			n := len(r.gw.synced())
+			r.until("two more syncs", func() bool { return len(r.gw.synced()) > n+1 })
+			states := r.gw.synced()
+			if last := states[len(states)-1]; last.Pending != "s1" || slices.ContainsFunc(states, lease) {
+				t.Errorf("%s: reported %+v before the answer", mode, last)
+			}
+		}
+		r.live("s1")
+		r.desk.looking = nil
+		r.until("the lease in a sync", func() bool { return slices.ContainsFunc(r.gw.synced(), lease) })
+		r.rt.close()
+	}
+}
+
 func TestControlAgentUnattendedStillShowsIndicator(t *testing.T) {
 	r := newFakeControlRig(t, controlModeUnattended, nil)
 	if g := r.live("s1"); g.Mode != controlModeUnattended {
