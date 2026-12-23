@@ -29,6 +29,45 @@ enum Access: String, CaseIterable, Identifiable {
     }
 }
 
+// Read only the local policy fields. Never display credentials or infer
+// cloud authorization from a local configuration file.
+private struct CloudPermissionSnapshot: Decodable {
+    var cloud_advanced_opt_ins: [String]?
+    var allow_exec: Bool?
+    var allowed_executables: [String]?
+    var workspace_root: String?
+    var allow_remote_input: Bool?
+    var allow_remote_screenshot: Bool?
+    var file_root: String?
+    var allow_file_write: Bool?
+    var allow_remote_audio: Bool?
+
+    func status(_ capability: String) -> String {
+        let known = Set(["terminal", "input", "screenshot", "files", "audio"])
+        let optIns = Set(cloud_advanced_opt_ins ?? [])
+        guard optIns.isSubset(of: known), optIns.contains(capability) else { return "Not opted in" }
+        func nonempty(_ value: String?) -> Bool {
+            !(value ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        let configured: Bool
+        switch capability {
+        case "terminal":
+            let executables = allowed_executables ?? []
+            configured = allow_exec == true && nonempty(workspace_root) && !executables.isEmpty && executables.allSatisfy { nonempty($0) }
+        case "input": configured = allow_remote_input == true
+        case "screenshot": configured = allow_remote_screenshot == true
+        case "files": configured = nonempty(file_root)
+        case "audio": configured = allow_remote_audio == true
+        default: configured = false
+        }
+        guard configured else { return "Local prerequisite missing" }
+        if capability == "files" {
+            return allow_file_write == true ? "Local write flag set" : "Local read only"
+        }
+        return "Locally configured"
+    }
+}
+
 struct CommanderProfile: Codable, Identifiable {
     let id: String
     let name: String
@@ -82,12 +121,21 @@ struct CommanderProfile: Codable, Identifiable {
         }
         guard connector?.isRunning != true else { message = "Previous agent is still stopping; account was not changed."; return }
         activeProfile = id
+        refreshCloudPermissions()
         persistProfiles()
         healthGeneration += 1
         deviceOnline = false
         deviceStatus = "Not connected"
         message = "Account profile selected. Connect explicitly to start this profile."
         await checkGateway()
+    }
+    @Published private(set) var cloudPermissionStatus: [String:String] = [:]
+    func refreshCloudPermissions() {
+        let keys = ["terminal", "input", "screenshot", "files", "audio"]
+        cloudPermissionStatus = Dictionary(uniqueKeysWithValues: keys.map { ($0, "Not configured") })
+        guard let data = try? Data(contentsOf: profileConfig(activeProfile)),
+              let snapshot = try? JSONDecoder().decode(CloudPermissionSnapshot.self, from: data) else { return }
+        cloudPermissionStatus = Dictionary(uniqueKeysWithValues: keys.map { ($0, snapshot.status($0)) })
     }
     @Published var permissions: [Access: Bool] = [:]
     @Published var workspace: URL?
@@ -106,6 +154,7 @@ struct CommanderProfile: Codable, Identifiable {
     }
     var ready: Bool { required.allSatisfy { permissions[$0] == true } && workspace != nil }
     func refresh() {
+        refreshCloudPermissions()
         permissions = [.screen: CGPreflightScreenCaptureAccess(),
                        .accessibility: AXIsProcessTrusted(),
                        .microphone: AVCaptureDevice.authorizationStatus(for: .audio) == .authorized]
@@ -443,12 +492,29 @@ struct MainView: View {
             Button("Open command center") { model.openDashboard() }.buttonStyle(AuroraButton()).disabled(model.profileBusy)
         }.frame(maxWidth:.infinity).modifier(AuroraGlass())
     }
+    private var cloudPermissionsPanel: some View {
+        VStack(alignment:.leading,spacing:12) {
+            Text("Cloud device permissions").font(.title2.bold())
+            Text("Local policy for the selected profile. These indicators do not grant access or confirm OAuth, gateway policy, OS permission, or adapter readiness.").font(.caption).foregroundStyle(.secondary)
+            ForEach(["terminal", "input", "screenshot", "files", "audio"], id: \.self) { capability in
+                HStack {
+                    Text(["terminal":"Terminal", "input":"Mouse & keyboard", "screenshot":"Screenshot", "files":"Workspace files", "audio":"Audio control"][capability] ?? capability).font(.headline)
+                    Spacer()
+                    Text(model.cloudPermissionStatus[capability] ?? "Not checked").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Button("Refresh local policy") { model.refreshCloudPermissions() }
+            Text("Review only. Changes require explicit local configuration and separate gateway grants.").font(.caption).foregroundStyle(.secondary)
+        }.modifier(AuroraGlass(tint:auroraCyan))
+        .onAppear { model.refreshCloudPermissions() }
+    }
     private var setup: some View {
         VStack(alignment:.leading,spacing:16) {
             Text("Make this Mac ready").font(.largeTitle.bold())
             Text("Choose the capabilities you need. Each permission is checked by macOS. Denied permissions keep the related capability locked. This preview does not capture or control the screen.").foregroundStyle(.secondary)
             Toggle("Set up screen sharing and computer control",isOn:$model.desktopEnabled)
             Toggle("Set up the voice assistant",isOn:$model.voiceEnabled)
+            cloudPermissionsPanel
             ProgressView(value:Double(model.required.filter{model.permissions[$0]==true}.count)+(model.workspace == nil ? 0:1),total:Double(model.required.count+1)).tint(mint)
             ForEach(model.required) { a in
                 HStack(alignment:.center,spacing:14) {

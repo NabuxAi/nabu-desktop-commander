@@ -601,6 +601,11 @@ func (g *Gateway) poll(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		d.LastSeen = time.Now().UTC()
+		if err := g.cancelDeniedAdvancedQueue(d); err != nil {
+			g.mu.Unlock()
+			fail(w, 500, "queue cancellation persistence failed")
+			return
+		}
 		var selected *Job
 		for _, j := range g.state.Jobs {
 			if j.DeviceID == d.ID && j.Status == "queued" && time.Since(j.Created) < time.Hour &&

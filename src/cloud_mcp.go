@@ -110,6 +110,18 @@ func cloudJobStatus(j *Job) map[string]any {
  if j.Result!=nil {out["exit_code"]=j.Result.ExitCode;if j.Operation=="mobile_action"||j.Operation=="pilot"||j.Operation=="desktop_control"||j.Operation=="browser_action"{out["detail"]=j.Result.Stdout;out["error"]=j.Result.Error} else if j.Operation=="android_tasker" {out["tasker_handoff"]=status=="completed"||j.Result.Stdout=="Tasker reported failure";out["tasker_reported_status"]="unknown";if j.Result.Stdout=="Tasker reported success"{out["tasker_reported_status"]="success"}else if j.Result.Stdout=="Tasker reported failure"{out["tasker_reported_status"]="failed"};out["task_completion_verified"]=false} else if j.Operation=="android_action" {out["result"]=j.Result.Stdout;out["action_verified"]=status=="completed"} else {out["mute_verified"]=status=="completed" && strings.TrimSpace(j.Result.Stdout)=="true"}}
  return out
 }
+// Advanced job status can include control results. Apply the same independent
+// capability and current ownership checks to the generic history endpoints.
+func advancedStatusAllowed(d *Device, j *Job, c cloudClaims) bool {
+ if j.CloudAdvancedScope=="" && advancedJobCapability(j.Operation)=="" {return true}
+ if !cloudAdvancedControlEnabled() || d==nil || d.Owner!=c.Subject || j.Owner!=c.Subject || j.CloudSubject!=c.Subject || !hasCloudScope(c.Scope,j.CloudAdvancedScope){return false}
+ if j.Operation=="desktop_control" {
+  var command ComputerCommand
+  if json.Unmarshal([]byte(j.Path),&command)!=nil || command.DeviceID!=d.ID || validateComputerCommand(&command)!=nil {return false}
+  return j.CloudAdvancedScope==advancedComputerCapability(command.Action.Kind).scope() && advancedComputerAllowed(d,c.Subject,c.Scope,command.Action.Kind)
+ }
+ return j.CloudAdvancedScope==advancedJobCapability(j.Operation).scope() && advancedDeviceAllowed(d,c.Subject,c.Scope,j.Operation)
+}
 func (g *Gateway) cloudCall(c cloudClaims, grant cloudGrant, name string, args json.RawMessage) map[string]any {
  if advancedJobCapability(name)!=""{return g.enqueueAdvancedJob(c,grant,name,args)}
  if name=="advanced_result"{return g.readAdvancedResult(c,grant,args)}
@@ -138,13 +150,13 @@ func (g *Gateway) cloudCall(c cloudClaims, grant cloudGrant, name string, args j
  case "recent_requests":
   if len(a)!=0 {return cloudError("unexpected arguments")}
   jobs:=[]*Job{}
-  for _,j:=range g.state.Jobs {if j.CloudSubject==c.Subject && grant.permits(j.DeviceID) && g.state.Devices[j.DeviceID]!=nil {if j.Operation==browserOperation&&(!grant.AllowBrowser||!hasCloudScope(c.Scope,"commander:control")||g.state.Devices[j.DeviceID].Owner!=c.Subject){continue};jobs=append(jobs,j)}}
+  for _,j:=range g.state.Jobs {if j.CloudSubject==c.Subject && grant.permits(j.DeviceID) && g.state.Devices[j.DeviceID]!=nil && advancedStatusAllowed(g.state.Devices[j.DeviceID],j,c) {if j.Operation==browserOperation&&(!grant.AllowBrowser||!hasCloudScope(c.Scope,"commander:control")||g.state.Devices[j.DeviceID].Owner!=c.Subject){continue};jobs=append(jobs,j)}}
   sort.Slice(jobs,func(i,k int)bool{return jobs[i].Created.After(jobs[k].Created)})
   if len(jobs)>20 {jobs=jobs[:20]}
   out:=[]map[string]any{};for _,j:=range jobs {out=append(out,cloudJobStatus(j))};return cloudText(out)
  case "request_result":
   j:=g.state.Jobs[a["request_id"]]
-  if len(a)!=1 || j==nil || j.CloudSubject!=c.Subject || !grant.permits(j.DeviceID) || g.state.Devices[j.DeviceID]==nil {return cloudError("request not found")}
+  if len(a)!=1 || j==nil || j.CloudSubject!=c.Subject || !grant.permits(j.DeviceID) || g.state.Devices[j.DeviceID]==nil || !advancedStatusAllowed(g.state.Devices[j.DeviceID],j,c) {return cloudError("request not found")}
   if j.Operation==browserOperation&&(!grant.AllowBrowser||!hasCloudScope(c.Scope,"commander:control")||g.state.Devices[j.DeviceID].Owner!=c.Subject){return cloudError("browser request not found")}
   out:=cloudJobStatus(j);g.mobileAttachmentLink(j,out);return cloudText(out)
  case "android_tasker_run":
@@ -188,7 +200,14 @@ func (g *Gateway) cloudMCP(w http.ResponseWriter,r *http.Request) {
  if len(req.ID)==0 || string(req.ID)=="null" {w.WriteHeader(202);return}
  resp:=map[string]any{"jsonrpc":"2.0","id":req.ID}
  switch req.Method {
- case "initialize":resp["result"]=map[string]any{"protocolVersion":"2025-03-26","capabilities":map[string]any{"tools":map[string]any{}},"serverInfo":map[string]string{"name":"nabu-commander-cloud","version":version}}
+ case "initialize":
+  var p struct { ProtocolVersion string `json:"protocolVersion"` }
+  _=json.Unmarshal(req.Params,&p)
+  switch p.ProtocolVersion {
+  case "2025-03-26","2025-06-18","2025-11-25":
+  default:p.ProtocolVersion="2025-06-18"
+  }
+  resp["result"]=map[string]any{"protocolVersion":p.ProtocolVersion,"capabilities":map[string]any{"tools":map[string]any{}},"serverInfo":map[string]string{"name":"nabu-commander-cloud","version":version}}
  case "ping":resp["result"]=map[string]any{}
  case "tools/list":resp["result"]=map[string]any{"tools":cloudTools(true)}
  case "tools/call":

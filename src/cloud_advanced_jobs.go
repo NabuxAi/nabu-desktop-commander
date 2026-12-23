@@ -121,9 +121,9 @@ func executeAdvancedJob(ctx context.Context,j *Job,cfg Config)Result{
   copyJob.Operation="exec";copyJob.Argv=argv;copyJob.Cwd=".";copyJob.Timeout=30
   return execute(ctx,&copyJob,cfg)
  case "advanced_file_list":
-  copyJob.Operation="list";return fileJob(&copyJob,cfg.FileRoot)
+  return advancedWorkspaceRead(j,cfg.FileRoot)
  case "advanced_file_read":
-  copyJob.Operation="read";return fileJob(&copyJob,cfg.FileRoot)
+  return advancedWorkspaceRead(j,cfg.FileRoot)
  }
  return deny("unsupported operation")
 }
