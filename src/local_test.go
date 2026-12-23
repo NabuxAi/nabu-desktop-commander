@@ -282,3 +282,14 @@ func TestLocalWebLive(t *testing.T) {
 		t.Error(all)
 	}
 }
+
+// Set NABU_TEST_APK and NABU_TEST_APK_PACKAGE to check a real file.
+func TestAndroidAPKPackage(t *testing.T) {
+	apk := os.Getenv("NABU_TEST_APK")
+	if apk == "" {
+		t.Skip("NABU_TEST_APK is not set")
+	}
+	if got, want := androidAPKPackage(context.Background(), apk), os.Getenv("NABU_TEST_APK_PACKAGE"); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
