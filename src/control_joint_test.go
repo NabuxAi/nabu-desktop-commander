@@ -36,10 +36,11 @@ type jointRig struct {
 // jointStart is a gateway and an agent of the same owner, both running.
 func jointStart(t *testing.T, mode string) *jointRig {
 	t.Helper()
-	return jointStartWith(t, mode, true)
+	return jointStartOn(t, mode, true, nil)
 }
 
-func jointStartWith(t *testing.T, mode string, control bool) *jointRig {
+// jointStartOn can leave the feature out of the gateway and put another screen in front of the fake one.
+func jointStartOn(t *testing.T, mode string, control bool, screen func(*fakeControlDesktop) ControlDesktop) *jointRig {
 	t.Helper()
 	g := controlTestGateway(t)
 	t.Setenv("NABU_CLOUD_MCP_MODE", "public")
@@ -73,7 +74,12 @@ func jointStartWith(t *testing.T, mode string, control bool) *jointRig {
 	fakeControlSet(t, &controlLeaseWatch, 25*time.Millisecond)
 	fakeControlSet(t, &controlLeaseSettle, time.Millisecond)
 	fakeControlSet(t, &controlLeasePace, time.Millisecond)
-	fakeControlSet(t, &controlDesktopFactory, func() ControlDesktop { return r.desk })
+	fakeControlSet(t, &controlDesktopFactory, func() ControlDesktop {
+		if screen != nil {
+			return screen(r.desk)
+		}
+		return r.desk
+	})
 	fakeControlSet(t, &controlUIFactory, func(string) ControlUI { return r.ui })
 	r.restart()
 
@@ -434,7 +440,7 @@ func TestJointStopFromEitherSide(t *testing.T) {
 }
 
 func TestJointFlagOffAgentHoldsNoLease(t *testing.T) {
-	r := jointStartWith(t, controlModeUnattended, false)
+	r := jointStartOn(t, controlModeUnattended, false, nil)
 	r.until("the answer 404 at the device", func() bool { r.rt.mu.Lock(); defer r.rt.mu.Unlock(); return r.rt.disabled })
 	_, raw := r.rpc(r.full, "tools/list", map[string]any{})
 	var list struct{ Tools []struct{ Name string } }
