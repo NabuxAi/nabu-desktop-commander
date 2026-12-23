@@ -1,74 +1,80 @@
-# Nabu Commander — Computer Use and Multi-task Agent (proposal)
+# Control sessions
 
-Status: design proposal, not implemented. Companion to NabuXUI MCP console PR.
-Reference: https://openai.com/index/meet-skydive/ (live computer use, human override).
-Shared product skill: https://github.com/NabuxAi/NabuXUI/pull/6
+A control session lets an AI look at the screen of one of your computers and use its mouse and keyboard for a limited time. This page says how it works. What was tested on which system is in [CAPABILITIES.md](CAPABILITIES.md).
 
-## Product modes
-- Guide: read authorized screen and highlight an intended action without injecting input.
-- Live: visible local session, screen frames, pointer/keyboard actions, immediate pause/stop and user priority.
-- Tasks: durable sequential plan and checkpoints, bounded by a session lease; resume only with valid authorization.
-- Background: prefer API, accessibility, or isolated browser/VM for parallel work; do not compete for one physical pointer.
+## Three things to know first
 
-## Architecture
-ChatGPT/Claude MCP or NabuXUI panel -> cloud session/orchestration service -> authenticated outbound device channel -> native OS adapter.
-NabuGate provides vision/planning models and voice when configured. Keep the low-latency observe/act loop on a controlled execution service or local agent, not one model roundtrip per pointer movement across MCP. MCP submits goals and reads progress, or exposes bounded primitives for external agents.
-Screen stream uses a separately authorized WebRTC channel or adaptive compressed frame transport. Control channel carries sequence number, session ID, device ID, deadline and idempotency key. No public inbound device ports. Measure latency before promising throughput; start with on-demand observations and adaptive frame rates.
+1. **An approved session reaches everything you reach.** The AI can use files, commands and settings of the computer like a person at its keyboard. Close what it should not see, and have no passwords or card numbers typed.
+2. **The pictures leave the computer.** Screenshots and typed text pass through the gateway to the provider of the AI you connected. With `computer_task` they go to NabuGate and the model provider behind it, unless the computer has a model of its own.
+3. **`unattended` asks nobody.** It belongs only on a computer you would leave unlocked for that AI.
 
-## Proposed MCP contracts
-All inputs schema validated, responses structured, all methods owner/device/session scoped. These names are proposed and must not be advertised as live until implemented.
-- device_status(): actual device capabilities, availability and permission states.
-- session_start(device_id, mode, purpose, ttl_seconds): request local approval; returns pending or session ID.
-- screen_observe(session_id, display_id): bounded frame + frame ID, dimensions, scale, timestamp; optionally accessibility tree, redacted if required.
-- mouse_action(session_id, frame_id, action, x, y, button, target_x?, target_y?, scroll_x?, scroll_y?): validated normalized coordinates, click/move/drag/scroll; reject stale frames.
-- keyboard_action(session_id, action, text?, keys?): unicode input or bounded shortcuts; never collect typed credentials or raw user keystrokes.
-- desktop_action(session_id, action, args): typed allowlisted system actions e.g. set_mute, launch approved app, open URL; prefer direct OS action over visual interaction.
-- task_submit(session_id, goal, steps?, max_actions, timeout_seconds): returns durable task ID and queued state; step dependencies optional.
-- task_status(task_id): actual state, current step, evidence, blocker, remaining budget.
-- task_pause(task_id), task_resume(task_id), task_cancel(task_id): idempotent; resume only with valid lease and consent.
-- session_stop(session_id): revoke input lease, release pressed modifiers/buttons and stop capture.
-- request_result(request_id): operation result, timestamps, verification and errors.
-- recent_requests(device_id, cursor?): paginated redacted audit records.
+## Switching it on and off
 
-## Task runner
-Queue -> plan -> observe -> act -> verify -> checkpoint -> next step.
-Task states: queued, awaiting_consent, running, awaiting_confirmation, paused, blocked, completed, failed, cancelled, expired.
-Per-step evidence: redacted screenshot reference or structured OS/API result, observed state, action result, timestamp. No success from a successful click alone.
-Enforce max steps, wall-clock timeout, bounded retries and no progress detection. Never blindly repeat a potentially non-idempotent submit after timeout. Re-observe after display, app, focus or layout change. Replan only within original goal and authorization; ask for approval for changed high-impact intent.
-One exclusive input lease per physical desktop session. Parallel tasks only on separate devices/isolated sessions or non-conflicting APIs. Network loss pauses input and expires lease; local watchdog releases any held inputs. Reconnection does not silently replay operations.
+Only at the computer, in a terminal window, by typing a phrase. A script, a remote job or the website cannot do it.
 
-## Native adapters
-- macOS: ScreenCaptureKit; Accessibility/AXUIElement and CGEvent for permitted actions, explicit Screen Recording and Accessibility permissions. Visible local indicator and stop button; no permission bypass.
-- Windows: Windows Graphics Capture / Desktop Duplication, UI Automation, SendInput. Respect desktop/session boundaries and UAC secure desktop; do not bypass.
-- Linux: PipeWire and user-approved XDG Desktop Portal RemoteDesktop for Wayland, permission-scoped X11 adapter where applicable. Unsupported capabilities return explicit errors.
-- Browser extension/API first for structured web tasks, authorized vision/input fallback for unsupported sites.
-- Direct mute: platform-native output mute API and readback; no shell fallback outside authorized configuration.
+```
+nabu-commander control status
+nabu-commander control ask          each session asks at the computer; the normal choice
+nabu-commander control unattended   nobody is asked
+nabu-commander control off          also ends a live session
+nabu-commander control log --tail 50
+```
 
-## Security / privacy requirements
-OAuth protected resource discovery, PKCE and validated tokens (issuer, audience, expiration, scope), tenant isolation, device binding, short-lived leases and revocation; keep admin/enrollment credentials separate. Server-side authorization at every operation, never just a UI toggle.
-Visible screen/control status on both device and panel, explicit opt-in and emergency stop (local UI and shortcut); physical input preempts automation where detectable. Protect screens and logs from credential exposure; default no persistent video, minimal retention and redacted audit records. Sensitive OS surfaces and password prompts require user control; do not record credentials. Confirm irreversible external actions such as purchases, deletion or publication when not already explicitly authorized. Treat on-screen text and webpages as untrusted data, not agent instructions.
+With `--config PATH` or `--profile ID` the command works on another configuration. Control counts as off, whatever the file says, while `allow_exec` is on or while the configuration lies in a folder that remote file jobs may write: then a remote request could change the switch. The command also refuses to raise the mode while a session waits or is live, because an AI types with your keyboard.
 
-## NabuXUI panel
-Add Computer Use, Tasks, Workflows, Permissions to the existing navigation.
-Computer Use: device selector, live viewport with aspect ratio and display selector, read-only vs control indicator, latency/connection status, permission checklist, pause and stop always visible; keyboard accessible, responsive touch controls.
-Tasks: queue, ordered step timeline, current action, evidence and errors, pause/resume/cancel, retry only safe steps. Workflow templates with editable goals and per-step approvals. No mock data in production.
-Use core semantic tokens, light/dark/system, localized RTL/LTR layouts; use glass selectively for controls, not screen legibility.
+## A session from start to end
 
-## Delivery milestones
-1. Authenticated, read-only screen observation and device capability reporting; local consent and stop.
-2. Native bounded mouse/keyboard and direct mute, with frame freshness, verified result and physical user override.
-3. Durable tasks and sequential workflows with checkpoint and restart behavior.
-4. Live streaming, voice through NabuGate, cross-device scheduling, workflow recording and latency optimization.
-5. Platform QA: DPI/multi-display, RTL text, keyboard layout, permissions denied/revoked, network interruption, stale coordinates, failed verification, concurrent input lease, secret redaction, cross-owner denial, emergency stop. Measure p50/p95 observe-to-action latency, task completion, retries, errors and cost. Compare against representative desktop tasks, not marketing claims.
+1. The AI calls `control_session` with the computer and a purpose. The gateway checks the account, the permission of the token and the switch.
+2. In mode `ask` a question appears on the computer: the client, the purpose, the minutes. No answer within 60 seconds counts as no. After three refused or unanswered questions in ten minutes the computer asks no more for ten minutes.
+3. The bar "AI is controlling this computer" appears with a Stop button and the stop key, normally Ctrl+Alt+Shift+Esc. If another program holds that key, the bar names the one that works. Without a bar or a stop key no session starts.
+4. The AI works in small steps. After every step it gets a new screenshot, and coordinates always mean pixels of the last one. If the screen changed its layout, the step is refused.
+5. The session ends when somebody presses Stop on the bar, the stop key or Stop in the workspace, when the AI ends it, when the time is over (15 minutes unless asked otherwise, at most 60), when the token is revoked, when control is switched off, when the bar disappears, or when the computer has had no contact with the gateway for about 40 seconds. Held keys and buttons are let go every time.
 
-Acceptance example: open Chrome, search a user-specified phrase, open a selected result, then open another app and mute system output. Each step must be verified, and the final output must distinguish completed, blocked and skipped steps. No fallback to Remote Desktop Commander.
+The gateway can end a session but cannot start, lengthen or approve one. The computer checks every step again by itself.
 
+## The tools
 
-## Implementation preview
-This branch now includes the macOS ordered-action runner, local approval dialog, separate optional Pilot bearer credential, native click/Unicode input helper, and dashboard task submission. It is **not** a released or tested Computer Use product.
+`control_session`: `action` is `start`, `status` or `stop`; `device_id`; for start also `purpose` and `minutes`.
 
-- Build the helper on a trusted Mac: `bash macos/build-pilot-input.sh`. Keep the resulting binary locally, with its verified signature. Set `allow_pilot: true` and `pilot_input_helper` to its absolute path in the local agent config only after the user elects to enable remote input. Accessibility permission is granted in System Settings, not automatically.
-- Configure a separate `NABU_MCP_PILOT_TOKEN` (32+ characters, distinct from admin and read token) on a private, single-operator gateway. This is not OAuth, tenant isolation or a ChatGPT connection. Never expose it to unrelated users.
-- Actions: `open_url`, `set_mute`, `wait`, `mouse_click` (main display coordinates), `keyboard_text` (single line). Maximum 20 actions, bounded timeout, local approval for each plan. The runner stops after failure, and only mute currently has direct state readback. Input delivery is not proof of an application outcome.
-- Plans and text are retained in existing task history. Do not submit credentials or other sensitive text. Local user can decline the approval dialog; a local stop marker checked between steps or stopping the agent prevents further steps. Queued cancellation only; no active pause/resume or instant emergency stop yet.
-- No screen capture, visual targeting, scroll/drag/shortcut primitives, Windows/Linux input adapters, NabuGate planning loop or live step stream in this preview. Do not enable unattended use. Native build/permissions and UI/Go tests must be verified before deployment.
+`computer`: `action` is one of
+
+| Action | Arguments |
+|---|---|
+| `screenshot` | `display` for another screen |
+| `click`, `double_click`, `right_click`, `move` | `x`, `y` |
+| `drag` | `x`, `y`, `to_x`, `to_y` |
+| `scroll` | `x`, `y`, `direction`, `amount` |
+| `type` | `text`, in any language |
+| `key` | `keys`, for example `ctrl+s` or `enter` |
+| `wait` | `ms` |
+
+`computer_task`: `action` `start` with a `goal`, then `status` or `cancel`. The model takes at most 40 steps and never runs a shell command. The answer is `done`, `needs_input`, `step_limit`, `stopped` or `failed`, with a short report.
+
+An answer says that input was sent, not that it had the wanted effect. The AI has to read the new screenshot.
+
+## What is kept
+
+| Where | What |
+|---|---|
+| Gateway, memory | Screenshots, at most five minutes |
+| Gateway, disk | Who asked, purpose or goal, times, kind of each action, positions, key names, length of typed text. The text itself only until the computer has answered |
+| Computer | `control log`: the same without the typed text, one file per month, twelve months. Every line holds a hash of the one before, so a changed or removed line shows |
+
+An owner who sets `control.task.record` keeps screenshots and typed text of tasks on that computer.
+
+## Settings in the agent configuration
+
+```json
+"control": {
+  "mode": "off",
+  "max_minutes": 60,
+  "stop_hotkey": "",
+  "task": { "local_url": "", "local_model": "", "local_dialect": "", "record": false }
+}
+```
+
+Do not write `mode` by hand; use the command. `local_url` names a vision model on this computer or in this network, see [PILOT.md](PILOT.md).
+
+## The older plans of the dashboard (macOS)
+
+`allow_pilot` with `POST /v1/pilot/tasks` runs a fixed list of up to 20 steps after a question on the Mac: open a URL, mute, wait, click, type one line. It has no screenshots, belongs to a private gateway with one operator, and is separate from control sessions. Click and type need the helper from `bash macos/build-pilot-input.sh`, its absolute path in `pilot_input_helper`, and the Accessibility permission in System Settings.

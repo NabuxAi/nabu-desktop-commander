@@ -10,7 +10,7 @@ The client signs in as you. It sees the computers you linked yourself and nothin
 
 ## Has anybody tried it?
 
-This page describes the server in this repository. On 2026-12-23 automated tests with a stand-in for NabuAuth cover the sign-in, the tokens and the protocol. **Nobody has connected any of the clients below to this version yet**: not ChatGPT, Claude, Claude Code, Gemini CLI, Codex or Cursor. The settings come from the documentation of each client. When a step differs from what you see, trust the client and tell us.
+This page describes the server in this repository. On 2026-12-23 **Claude Code** worked with it through a personal token, from finding the computer to clicking and typing, on a computer that existed only in memory. The official MCP client library did the same. **Nobody has connected the other clients to this version yet**: not ChatGPT, Claude on the web or phone, Gemini CLI, Codex or Cursor. Their settings come from the documentation of each client. When a step differs from what you see, trust the client and tell us. The current state is in [CAPABILITIES.md](CAPABILITIES.md).
 
 ## Two ways to sign in
 
