@@ -77,7 +77,7 @@ func (g *Gateway) enqueueAdvancedJob(c cloudClaims,grant cloudGrant,op string,ar
  g.mu.Lock();defer g.mu.Unlock()
  d:=g.state.Devices[a.DeviceID]
  if !advancedDeviceAllowed(d,c.Subject,c.Scope,op){return cloudError("independent device grant required")}
- if len(g.state.Jobs)>=10000{return cloudError("job history full")}
+ if !g.makeJobRoom(c.Subject,time.Now()){return cloudError("job history full")}
  for _,j:=range g.state.Jobs{if j.DeviceID==d.ID && advancedJobCapability(j.Operation)!="" && ((j.Status=="queued"&&time.Now().Before(j.CloudAdvancedExpires))||(j.Status=="running"&&time.Since(j.Started)<2*time.Minute)){return cloudError("device has an active advanced request")}}
  expires:=time.Now().Add(90*time.Second)
  if exp:=time.Unix(c.Exp,0);exp.Before(expires){expires=exp}

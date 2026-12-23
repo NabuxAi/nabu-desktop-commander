@@ -110,7 +110,7 @@ func (g *Gateway) submitBrowser(owner string,p BrowserCommand)map[string]any{
  g.mu.Lock();defer g.mu.Unlock()
  d:=g.state.Devices[p.DeviceID]
  if !browserAdvertised(d)||d.Owner!=owner||!cloudOnline(d){return cloudError("owned online browser-enabled device required")}
- if len(g.state.Jobs)>=10000{return cloudError("job history full")}
+ if !g.makeJobRoom(owner,time.Now()){return cloudError("job history full")}
  for _,j:=range g.state.Jobs{if j.DeviceID==d.ID&&j.Operation==browserOperation&&((j.Status=="queued"&&time.Since(j.Created)<2*time.Minute)||(j.Status=="running"&&time.Since(j.Started)<time.Duration(j.Timeout+60)*time.Second)){return cloudError("browser request already active")}}
  b,_:=json.Marshal(p)
  j:=&Job{ID:token()[:24],DeviceID:d.ID,Owner:owner,CloudSubject:owner,Operation:browserOperation,Path:string(b),Timeout:180,Status:"queued",Created:time.Now().UTC()}

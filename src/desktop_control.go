@@ -73,7 +73,7 @@ func (g *Gateway) cloudComputerCommand(c cloudClaims,grant cloudGrant,args json.
  d:=g.state.Devices[p.DeviceID]
  if d==nil||d.Owner!=c.Subject||!cloudOnline(d)||!slices.Contains(d.DesktopActions,"control:"+p.Action.Kind){return cloudError("device offline or capability disabled")}
  if cloudAdvancedControlEnabled() && !advancedComputerAllowed(d,c.Subject,c.Scope,p.Action.Kind){return cloudError("independent capability grant required")}
- if len(g.state.Jobs)>=10000{return cloudError("job history full")}
+ if !g.makeJobRoom(c.Subject,time.Now()){return cloudError("job history full")}
  for _,j:=range g.state.Jobs{if j.DeviceID==d.ID&&j.Operation=="desktop_control"&&((j.Status=="running"&&time.Since(j.Started)<3*time.Minute)||(j.Status=="queued"&&time.Since(j.Created)<2*time.Minute)){return cloudError("device has an active control request")}}
  b,_:=json.Marshal(p);j:=&Job{ID:token()[:24],DeviceID:d.ID,Owner:c.Subject,CloudSubject:c.Subject,Operation:"desktop_control",Path:string(b),Timeout:90,Status:"queued",Created:time.Now().UTC()}
  if cloudAdvancedControlEnabled(){j.CloudAdvancedScope=advancedComputerCapability(p.Action.Kind).scope(); j.CloudAdvancedExpires=time.Now().Add(90*time.Second); if exp:=time.Unix(c.Exp,0);exp.Before(j.CloudAdvancedExpires){j.CloudAdvancedExpires=exp}}

@@ -66,7 +66,7 @@ func (g *Gateway) queuePilot(p PilotPlan) (*Job,error) {
  d:=g.state.Devices[p.DeviceID]
  if d==nil || d.OS!="darwin" || !d.PilotEnabled || d.LastSeen.IsZero() || time.Since(d.LastSeen)>=45*time.Second {return nil,errors.New("online macOS device with local Pilot opt-in required")}
  for _,s:=range p.Steps{if (s.Action=="mouse_click"||s.Action=="keyboard_text")&&!d.PilotInputEnabled{return nil,errors.New("device has not opted in to native input helper")}}
- if len(g.state.Jobs)>=10000{return nil,errors.New("job history full")}
+ if !g.makeJobRoom("",time.Now()){return nil,errors.New("job history full")}
  for _,j:=range g.state.Jobs{
   if j.DeviceID==p.DeviceID && j.Operation=="pilot" && (j.Status=="running" || (j.Status=="queued" && time.Since(j.Created)<2*time.Minute)){return nil,errors.New("device already has an active Pilot task")}
  }

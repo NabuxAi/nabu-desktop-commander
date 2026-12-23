@@ -152,7 +152,7 @@ func (g *Gateway) cloudCall(c cloudClaims, grant cloudGrant, name string, args j
  case "desktop_action":
   d:=g.state.Devices[a["device_id"]]
   if !control || len(a)!=2 || a["action"]!="mute" || d==nil || !grant.permits(a["device_id"]) || d.OS!="darwin" || !d.ExecEnabled || !cloudOnline(d) {return cloudError("action unavailable or unauthorized")}
-  if len(g.state.Jobs)>=10000 {return cloudError("job history full")}
+  if !g.makeJobRoom("",time.Now()) {return cloudError("job history full")}
   pending:=0
   for _,j:=range g.state.Jobs {if j.DeviceID==d.ID && j.Status=="queued" && time.Since(j.Created)<time.Hour {pending++}}
   if pending>=50 {return cloudError("device queue full")}

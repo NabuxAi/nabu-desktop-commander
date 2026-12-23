@@ -63,7 +63,7 @@ func (g *Gateway) enqueueDeviceCommand(subject string,c DeviceCommand)(*Job,erro
  if e:=validateDeviceCommand(c);e!=nil{return nil,e}
  d:=g.state.Devices[c.DeviceID]
  if d==nil||subject==""||d.Owner!=subject||!commandAllowed(d,c){return nil,errors.New("device unavailable or action not locally enabled")}
- if len(g.state.Jobs)>=10000{return nil,errors.New("job history full")}
+ if !g.makeJobRoom(subject,time.Now()){return nil,errors.New("job history full")}
  for _,j:=range g.state.Jobs{if j.DeviceID==d.ID&&j.Operation=="mobile_action"&&((j.Status=="running"&&time.Since(j.Started)<3*time.Minute)||(j.Status=="queued"&&time.Since(j.Created)<2*time.Minute)){return nil,errors.New("mobile device already has an active request")}}
  b,_:=json.Marshal(c)
  j:=&Job{ID:token()[:24],DeviceID:d.ID,Operation:"mobile_action",Path:string(b),Owner:subject,CloudSubject:subject,Timeout:90,Status:"queued",Created:time.Now().UTC()}
@@ -107,7 +107,7 @@ func (g *Gateway) cloudDeviceCommand(c cloudClaims,grant cloudGrant,name string,
  if d==nil||d.Owner!=c.Subject||d.OS!="darwin"||!d.PilotEnabled||!cloudOnline(d){return cloudError("online, owned, opted-in macOS Pilot required")}
  if !slices.Contains([]string{"mouse_click","keyboard_text","set_mute","open_url"},p.Step.Action)||validatePilot([]PilotStep{p.Step},90)!=nil{return cloudError("invalid desktop action")}
  if (p.Step.Action=="mouse_click"||p.Step.Action=="keyboard_text")&&!d.PilotInputEnabled{return cloudError("native input opt-in required")}
- if len(g.state.Jobs)>=10000{return cloudError("job history full")}
+ if !g.makeJobRoom(c.Subject,time.Now()){return cloudError("job history full")}
  for _,j:=range g.state.Jobs{if j.DeviceID==d.ID&&j.Operation=="pilot"&&(j.Status=="running"||(j.Status=="queued"&&time.Since(j.Created)<2*time.Minute)){return cloudError("Pilot task already active")}}
  j:=&Job{ID:token()[:24],DeviceID:d.ID,Operation:"pilot",PilotSteps:[]PilotStep{p.Step},Owner:c.Subject,CloudSubject:c.Subject,Timeout:90,Status:"queued",Created:time.Now().UTC()}
  if e:=g.persistScopedCommand(j);e!=nil{return cloudError(e.Error())};return cloudText(cloudJobStatus(j))

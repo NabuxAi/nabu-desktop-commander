@@ -481,41 +481,12 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 		fail(w, 429, "device queue full")
 		return
 	}
-	// Keep the global state bounded, without making the accounting counter depend on history.
-	// Only final jobs can be removed; live/queued work is never discarded.
-	removed := map[string]*Job{}
-	if len(g.state.Jobs) >= 10000 {
-		if g.state.MonthlyUsage == nil {
-			g.state.MonthlyUsage = map[string]monthlyUsage{}
-		}
-		for _, j := range g.state.Jobs {
-			if j.Owner != "" {
-				if _, ok := g.state.MonthlyUsage[j.Owner]; !ok {
-					g.state.MonthlyUsage[j.Owner] = g.usageFor(j.Owner, time.Now())
-				}
-			}
-		}
-		candidates := []*Job{}
-		for _, j := range g.state.Jobs {
-			if j.Status == "completed" || j.Status == "failed" || j.Status == "cancelled" || j.Status == "expired" {
-				candidates = append(candidates, j)
-			}
-		}
-		slices.SortFunc(candidates, func(a, b *Job) int { return a.Created.Compare(b.Created) })
-		for _, j := range candidates {
-			if len(g.state.Jobs) < 9000 {
-				break
-			}
-			removed[j.ID] = j
-			delete(g.state.Jobs, j.ID)
-		}
-		if len(g.state.Jobs) >= 10000 {
-			for id, j := range removed {
-				g.state.Jobs[id] = j
-			}
-			fail(w, 429, "Job queue capacity reached")
-			return
-		}
+	if !g.makeJobRoom(owner, time.Now()) {
+		fail(w, 429, "Job queue capacity reached")
+		return
+	}
+	if isDesktopOperation(in.Operation) {
+		in.Argv, in.Cwd = nil, "" // of a program run; stored with the request, so not accepted here
 	}
 	j := &Job{ID: token()[:24], DeviceID: in.DeviceID, Argv: in.Argv, Operation: in.Operation, Path: in.Path, Data: in.Data, ExpectedHash: in.ExpectedHash, Cwd: in.Cwd, Timeout: in.Timeout, Status: "queued", Created: time.Now().UTC(), Owner: owner}
 	g.state.Jobs[j.ID] = j
@@ -531,9 +502,6 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 	}
 	if !g.persist(w) {
 		delete(g.state.Jobs, j.ID)
-		for id, old := range removed {
-			g.state.Jobs[id] = old
-		}
 		if owner != "" {
 			if hadUsage {
 				g.state.MonthlyUsage[owner] = oldUsage
@@ -581,6 +549,7 @@ func (g *Gateway) heartbeat(w http.ResponseWriter, r *http.Request) {
 		fail(w, 401, "unauthorized")
 		return
 	}
+	trimHeartbeat(&in)
 	d.Host = in.Host
 	d.OS = in.OS
 	d.Arch = in.Arch
@@ -685,6 +654,9 @@ func (g *Gateway) result(w http.ResponseWriter, r *http.Request) {
 	if err != nil { fail(w,400,err.Error());return }
 	var androidPayload *androidFile
 	if j.Operation=="android_file" {var err error;androidPayload,err=g.stageAndroidFile(j,d,&in);if err!=nil{fail(w,400,err.Error());return}}
+	if isDesktopOperation(j.Operation) && j.Operation != "android_file" {
+		trimDesktopResult(&in)
+	}
 	old := *j
 	j.Result = &in
 	j.Data = ""

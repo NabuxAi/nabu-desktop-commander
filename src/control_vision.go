@@ -31,6 +31,7 @@ const (
 	visionPerMinute  = 30
 	visionMessages   = 12
 	visionImages     = 3
+	visionTextMax    = 64 << 10 // bytes; a step of the pilot loop needs a small part of it
 	visionAnswerMax  = 1 << 20
 	sttModel         = "nabu-transcribe"
 	sttPerMinute     = 12
@@ -129,13 +130,20 @@ func (g *Gateway) controlVision(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("device")
-	g.mu.Lock()
-	allowed := g.controlVisionDevice(r, id) != nil
-	g.mu.Unlock()
-	if !allowed {
-		fail(w, 401, "unauthorized")
+	// The task and every limit come first: nothing is read from a device without a task.
+	status, message, retry := g.controlVisionBegin(r, id)
+	if status != 0 {
+		if retry > 0 {
+			w.Header().Set("Retry-After", strconv.Itoa(retry))
+		}
+		fail(w, status, message)
 		return
 	}
+	defer func() {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		delete(g.hub().vision, id)
+	}()
 	limits := http.NewResponseController(w)
 	_ = limits.SetReadDeadline(time.Now().Add(60 * time.Second))
 	_ = limits.SetWriteDeadline(time.Now().Add(130 * time.Second))
@@ -153,19 +161,6 @@ func (g *Gateway) controlVision(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, e.Error())
 		return
 	}
-	status, message, retry := g.controlVisionBegin(r, id)
-	if status != 0 {
-		if retry > 0 {
-			w.Header().Set("Retry-After", strconv.Itoa(retry))
-		}
-		fail(w, status, message)
-		return
-	}
-	defer func() {
-		g.mu.Lock()
-		defer g.mu.Unlock()
-		delete(g.hub().vision, id)
-	}()
 	_ = limits.SetWriteDeadline(time.Now().Add(130 * time.Second))
 	b, e := controlUpstreamPost(r.Context(), "/v1/chat/completions", "application/json", body, visionUpstreamTimeout)
 	if e != nil {
@@ -278,13 +273,14 @@ func visionBody(raw []byte) ([]byte, error) {
 		Role    string `json:"role"`
 		Content any    `json:"content"`
 	}
-	images, messages := 0, []message{}
+	images, letters, messages := 0, 0, []message{}
 	for _, m := range in.Messages {
 		if m.Role != "system" && m.Role != "user" && m.Role != "assistant" {
 			return nil, errors.New("role must be system, user or assistant")
 		}
 		var text string
 		if json.Unmarshal(m.Content, &text) == nil && len(m.Content) > 0 && m.Content[0] == '"' {
+			letters += len(text)
 			messages = append(messages, message{m.Role, text})
 			continue
 		}
@@ -296,6 +292,7 @@ func visionBody(raw []byte) ([]byte, error) {
 		for _, p := range parts {
 			switch {
 			case p.Type == "text" && p.Image == nil:
+				letters += len(p.Text)
 				clean = append(clean, map[string]any{"type": "text", "text": p.Text})
 			case p.Type == "image_url" && p.Image != nil && p.Text == "":
 				if images++; images > visionImages {
@@ -310,6 +307,9 @@ func visionBody(raw []byte) ([]byte, error) {
 			}
 		}
 		messages = append(messages, message{m.Role, clean})
+	}
+	if letters > visionTextMax {
+		return nil, fmt.Errorf("at most %d KiB of text are accepted", visionTextMax>>10)
 	}
 	tokens := visionMaxTokens
 	if in.MaxTokens > 0 {

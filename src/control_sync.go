@@ -352,6 +352,11 @@ func (g *Gateway) controlSweep(now time.Time) {
 		if (j.Status == "queued" && now.Sub(j.Created) >= controlQueueTTL(j)) || (j.Status == "running" && over >= time.Hour) {
 			j.Status, j.Finished, changed = "expired", now.UTC(), true
 		}
+		if !controlJobOpen(j) && now.Sub(j.Created) >= controlEndedMaxAge {
+			delete(g.state.Jobs, j.ID)
+			changed = true
+			continue
+		}
 		if j.Data != "" && (!controlJobOpen(j) || (j.Status == "running" && over >= time.Minute)) {
 			j.Data, changed = "", true
 		}

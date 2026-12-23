@@ -236,7 +236,7 @@ func (g *Gateway) controlStart(r *http.Request, owner, device string, minutes in
 
 // controlNewJob builds a control job that is not in the state yet. g.mu held.
 func (g *Gateway) controlNewJob(d *Device, op string, timeout int, now time.Time, request any, summary ControlJobSummary) (*Job, *controlGateRefusal) {
-	if len(g.state.Jobs) >= 10000 {
+	if !g.makeJobRoom(d.Owner, now) {
 		return nil, controlGateRefuse("limit_reached", "The request history of this server is full.")
 	}
 	data, e := json.Marshal(request)

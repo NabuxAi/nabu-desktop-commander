@@ -15,7 +15,7 @@ func (g *Gateway) queueAndroidCloud(c cloudClaims,d *Device,operation,task strin
  now:=time.Now().UTC()
  u:=g.usageFor(c.Subject,now)
  if u.Used>=freeMonthlyRequests{return cloudError("Monthly quota reached; use the workspace billing flow")}
- if len(g.state.Jobs)>=10000{return cloudError("job history full")}
+ if !g.makeJobRoom(c.Subject,time.Now()){return cloudError("job history full")}
  pending:=0
  for _,j:=range g.state.Jobs{if j.DeviceID==d.ID&&j.Status=="queued"&&now.Sub(j.Created)<time.Hour{pending++}}
  if pending>=50{return cloudError("device queue full")}
