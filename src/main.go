@@ -1051,6 +1051,8 @@ func main() {
 		e = otaApply(os.Args[2:])
 	case "mcp":
 		e = mcp(os.Args[2:])
+	case "local":
+		e = local(os.Args[2:])
 	case "gateway":
 		e = gateway(os.Args[2:])
 	case "agent":
