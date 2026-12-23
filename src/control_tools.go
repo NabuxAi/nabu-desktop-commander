@@ -425,4 +425,24 @@ func (g *Gateway) controlStepReply(j *Job, now time.Time) map[string]any {
 func (g *Gateway) controlRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST /v1/agent/control/sync", g.controlSync)
 	m.HandleFunc("POST /v1/agent/control/frame/{job}", g.controlTaskFrame)
+	m.HandleFunc("GET /v1/workspace/control", controlOwnerOnly(g.workspaceControl))
+	m.HandleFunc("GET /v1/workspace/control/sessions", controlOwnerOnly(g.workspaceControlSessions))
+	m.HandleFunc("POST /v1/workspace/control/sessions", controlOwnerOnly(g.workspaceControlStart))
+	m.HandleFunc("GET /v1/workspace/control/sessions/{id}", controlOwnerOnly(g.workspaceControlSession))
+	m.HandleFunc("POST /v1/workspace/control/sessions/{id}/stop", controlOwnerOnly(g.workspaceControlStop))
+	m.HandleFunc("POST /v1/workspace/control/tasks", controlOwnerOnly(g.workspaceControlTask))
+	m.HandleFunc("GET /v1/workspace/control/tasks/{id}", controlOwnerOnly(g.workspaceControlTaskStatus))
+	m.HandleFunc("GET /v1/workspace/control/tasks/{id}/frame", controlOwnerOnly(g.workspaceControlTaskFrame))
+	m.HandleFunc("POST /v1/workspace/control/tasks/{id}/cancel", controlOwnerOnly(g.workspaceControlTaskCancel))
+}
+
+// controlOwnerOnly is workspaceOnly behind the switch of the feature: while control is off nobody
+// learns more than that, signed in or not.
+func controlOwnerOnly(h http.HandlerFunc) http.HandlerFunc {
+	signedIn := workspaceOnly(h)
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !controlOff(w) {
+			signedIn(w, r)
+		}
+	}
 }
