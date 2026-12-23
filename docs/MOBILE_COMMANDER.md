@@ -66,10 +66,11 @@ Examples of tool arguments:
 Desktop `allow_remote_input` and `allow_remote_audio` are independent,
 default-false local agent config options. Restart the agent after explicitly
 enabling them. Each computer action presents a local approval prompt.
-macOS uses system permissions and osascript, Windows uses native desktop
-PowerShell/COM, and Linux currently requires X11, xdotool, zenity and pactl.
-Wayland-only input is not supported. Screen observation and agentic Pilot are
-separate from this bounded command channel.
+macOS uses system permissions and osascript, and Windows its own input
+functions. Linux asks with zenity or kdialog. On X11 it needs xdotool. On
+Wayland it needs ydotool with its daemon ydotoold running, and wtype on wlroots
+compositors for text outside ASCII. Sound needs pactl. Screen observation and
+agentic Pilot are separate from this bounded command channel.
 
 The new commands count against the existing free monthly quota. Paid plan
 quota extension for this path is not wired yet. Mobile apps are foreground
