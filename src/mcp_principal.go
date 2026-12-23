@@ -180,7 +180,9 @@ func (p mcpPrincipal) claims() cloudClaims {
 	}
 	c.Audience, c.ClientID, c.Scope = cloudResource, mcpOAuthClientIDs()[0], "openid profile"
 	if p.can(capAct) {
-		c.Scope += " commander:control" // in grant mode this scope gates every tool that is not a read
+		// In grant mode this one scope gates every tool that is not a read, input tools included. So
+		// cloudMCP checks mcpToolCapability before any of them.
+		c.Scope += " commander:control"
 	}
 	if p.Expires.IsZero() {
 		c.Exp = time.Now().Add(mcpPATClaimLife).Unix()

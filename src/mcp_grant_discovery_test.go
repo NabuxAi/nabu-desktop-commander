@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Grant mode is the default: static tokens of the environment, or a signed-in subject that
@@ -105,5 +106,74 @@ func TestMCPGrantAccess(t *testing.T) {
 		if hasCloudScope(p.claims().Scope, "commander:control") != want {
 			t.Error("wrong claims for", p.actor())
 		}
+	}
+}
+
+// A token that may act opens pages and apps. It must not reach the mouse, the keyboard, the screen of a
+// phone or an advanced tool, although grant mode has a single scope for all of them.
+func TestGrantModePATInputNeedsControl(t *testing.T) {
+	input := map[string]string{
+		"computer_action": `{"device_id":"mac","action":{"action":"click","x":10,"y":10}}`,
+		"desktop_input":   `{"device_id":"mac","step":{"action":"mouse_click","x":10,"y":10}}`,
+		"mobile_action":   `{"device_id":"phone","action":"tap","target":"com.example.app|200,400"}`,
+	}
+	advanced := []string{"advanced_terminal", "advanced_file_list", "advanced_file_read", "advanced_screenshot", "advanced_result"}
+	// call sends one tools/call to a fresh gateway and reports the answer and the jobs it left.
+	call := func(t *testing.T, tool, args string, bearer func(*Gateway, *mcpTestNabu) string) (mcpTestAnswer, []*Job) {
+		t.Helper()
+		g, n := mcpTestGrantGateway(t)
+		t.Setenv("NABU_MCP_SUBJECT_GRANTS", `{"alice":{"devices":["mac","phone"],"allow_mute":true,"allow_device_commands":true,"allow_android":true,"allow_browser":true}}`)
+		now := time.Now()
+		g.state.Devices["mac"] = &Device{ID: "mac", Name: "Alice Mac", Owner: "alice", OS: "darwin", LastSeen: now, ExecEnabled: true, PilotEnabled: true,
+			PilotInputEnabled: true, DesktopActions: []string{"control:click"}}
+		g.state.Devices["phone"] = &Device{ID: "phone", Name: "Alice phone", Owner: "alice", OS: "android", LastSeen: now, DesktopActions: []string{"mobile:tap"}}
+		g.state.Jobs = map[string]*Job{}
+		a := mcpTestSend(t, g.routes().ServeHTTP, bearer(g, n), mcpTestTool(tool, args))
+		jobs := []*Job{}
+		for _, j := range g.state.Jobs {
+			jobs = append(jobs, j)
+		}
+		return a, jobs
+	}
+	pat := func(scopes ...string) func(*Gateway, *mcpTestNabu) string {
+		return func(g *Gateway, _ *mcpTestNabu) string {
+			bearer, _ := mcpTestPAT(t, g, "alice", scopes...)
+			return bearer
+		}
+	}
+	oauth := func(_ *Gateway, n *mcpTestNabu) string {
+		return n.issue("alice", map[string]any{"aud": cloudResource, "scope": "openid commander:control"})
+	}
+	const denied = "does not include the permission commander:control"
+
+	for tool, args := range input {
+		t.Run(tool, func(t *testing.T) {
+			for name, bearer := range map[string]func(*Gateway, *mcpTestNabu) string{"read": pat(), "read and act": pat(capAct)} {
+				if a, jobs := call(t, tool, args, bearer); a.Code != 200 || !a.Result.IsError || !strings.Contains(a.text(), denied) || len(jobs) != 0 {
+					t.Errorf("%s: %d %s, jobs %d", name, a.Code, a.Body, len(jobs))
+				}
+			}
+			_, want := call(t, tool, args, oauth)
+			a, got := call(t, tool, args, pat(capAct, capControl))
+			if len(want) != 1 || len(got) != 1 || a.Result.IsError {
+				t.Fatalf("OAuth queued %d, token with control %d: %s", len(want), len(got), a.Body)
+			}
+			if got[0].Operation != want[0].Operation || got[0].DeviceID != want[0].DeviceID || got[0].Path != want[0].Path || got[0].Owner != "alice" {
+				t.Errorf("token queued %+v, OAuth %+v", got[0], want[0])
+			}
+		})
+	}
+	for _, tool := range advanced {
+		if a, jobs := call(t, tool, `{"device_id":"mac"}`, pat(capAct)); !a.Result.IsError || !strings.Contains(a.text(), denied) || len(jobs) != 0 {
+			t.Errorf("%s: %d %s, jobs %d", tool, a.Code, a.Body, len(jobs))
+		}
+	}
+	// Acting itself still works with such a token.
+	mute := `{"device_id":"mac","action":"mute"}`
+	if a, jobs := call(t, "desktop_action", mute, pat(capAct)); a.Result.IsError || len(jobs) != 1 {
+		t.Errorf("act was refused: %s, jobs %d", a.Body, len(jobs))
+	}
+	if a, jobs := call(t, "desktop_action", mute, pat()); !a.Result.IsError || len(jobs) != 0 {
+		t.Errorf("a reader acted: %s, jobs %d", a.Body, len(jobs))
 	}
 }

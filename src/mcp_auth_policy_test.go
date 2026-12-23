@@ -70,7 +70,9 @@ func TestMCPAudienceRule(t *testing.T) {
 func TestMCPToolCapability(t *testing.T) {
 	want := map[string]string{"device_status": capRead, "recent_requests": capRead, "request_result": capRead, "get_profile": capRead,
 		"browser_result": capRead, "browser_action": capAct, "desktop_action": capAct, "control_session": capControl, "computer": capControl,
-		"computer_task": capControl, "phone": capControl, "": capAct, "a_tool_added_later": capAct, "Device_Status": capAct}
+		"computer_task": capControl, "phone": capControl, "computer_action": capControl, "desktop_input": capControl, "mobile_action": capControl,
+		"advanced_terminal": capControl, "advanced_file_list": capControl, "advanced_file_read": capControl, "advanced_screenshot": capControl,
+		"advanced_result": capControl, "": capAct, "a_tool_added_later": capAct, "Device_Status": capAct}
 	for tool, capability := range want {
 		if got := mcpToolCapability(tool); got != capability {
 			t.Errorf("%q needs %s, want %s", tool, got, capability)

@@ -66,13 +66,18 @@ func mcpPublicScopes() []string {
 	return scopes
 }
 
-// mcpToolCapability names what a caller needs for a public tool. An unknown tool needs capAct, so a
-// new tool is never readable by accident.
+// mcpToolCapability names what a caller needs for a tool, in public and in grant mode. Whatever injects
+// input or reads the screen needs capControl. An unknown tool needs capAct, so a new tool is never
+// readable by accident.
 func mcpToolCapability(tool string) string {
 	switch tool {
 	case "device_status", "request_result", "recent_requests", "get_profile", "browser_result":
 		return capRead
-	case toolControlSession, toolComputer, toolComputerTask, toolPhone:
+	case toolControlSession, toolComputer, toolComputerTask, toolPhone,
+		"computer_action", "desktop_input", "mobile_action": // the last three exist in grant mode only
+		return capControl
+	}
+	if strings.HasPrefix(tool, "advanced_") {
 		return capControl
 	}
 	return capAct

@@ -195,8 +195,11 @@ func (g *Gateway) cloudMCP(w http.ResponseWriter,r *http.Request) {
  case "ping":resp["result"]=map[string]any{}
  case "tools/list":resp["result"]=map[string]any{"tools":cloudTools(true)}
  case "tools/call":
-  var p struct{Name string `json:"name"`;Arguments json.RawMessage `json:"arguments"`}
-  if json.Unmarshal(req.Params,&p)!=nil {resp["error"]=map[string]any{"code":-32602,"message":"invalid tool parameters"}} else {resp["result"]=g.cloudCall(c,grant,p.Name,p.Arguments)}
+  var call struct{Name string `json:"name"`;Arguments json.RawMessage `json:"arguments"`}
+  if json.Unmarshal(req.Params,&call)!=nil {resp["error"]=map[string]any{"code":-32602,"message":"invalid tool parameters"};break}
+  // OAuth callers are judged by their scope string inside the tools; a personal token by its own scopes.
+  if need:=mcpToolCapability(call.Name);p.Via==viaPAT && !p.can(need) {mcpScopeDenied(w,req.ID,p,need);return}
+  resp["result"]=g.cloudCall(c,grant,call.Name,call.Arguments)
  default:resp["error"]=map[string]any{"code":-32601,"message":"method not found"}
  }
  write(w,200,resp)
