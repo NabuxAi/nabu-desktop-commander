@@ -96,6 +96,8 @@ func consentText(r consentRequest) (title, body string) {
 	}
 	if who == "" {
 		who = "An unnamed program"
+	} else {
+		who = `"` + who + `"` // a name could be a sentence that sounds like ours
 	}
 	if device != "" {
 		device = " (" + device + ")"

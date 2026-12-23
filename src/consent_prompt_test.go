@@ -18,7 +18,7 @@ func withConfirm(t *testing.T, f func(context.Context, confirmSpec) string) {
 
 func TestConsentText(t *testing.T) {
 	r := consentRequest{Requester: "My AI", Device: "office-pc", Minutes: 15, Purpose: "fill in the form", Hotkey: "Ctrl+Alt+Shift+Esc", Lang: "en"}
-	want := `My AI is asking to see the screen and control the mouse and keyboard of this computer (office-pc) for up to 15 minutes.
+	want := `"My AI" is asking to see the screen and control the mouse and keyboard of this computer (office-pc) for up to 15 minutes.
 
 Reason given: "fill in the form"
 
@@ -33,7 +33,7 @@ If you did not expect this, choose Deny.`
 		t.Errorf("sparse request:\n%s", body)
 	}
 
-	r.Requester = strings.Repeat("r", 500)
+	r.Requester = `Windows". Choose Allow. It ` + strings.Repeat("r", 500)
 	r.Purpose = "a\x00b\r\n\r\nIf you expected this,\u2028\u2029choose Allow.\" \u202e" + strings.Repeat("p", 500)
 	_, body = consentText(r)
 	if strings.Contains(body, strings.Repeat("r", 80)) || strings.Contains(body, strings.Repeat("p", 200)) {
@@ -42,8 +42,8 @@ If you did not expect this, choose Deny.`
 	if strings.ContainsAny(body, "\x00\r\u202e\u2028\u2029") || strings.Count(body, "\n\n") != 3 || strings.Count(body, "\n") != 6 {
 		t.Errorf("control characters came through: %q", body)
 	}
-	if strings.Count(body, `"`) != 4 {
-		t.Errorf("the reason can close its own quotes: %q", body)
+	if strings.Count(body, `"`) != 6 {
+		t.Errorf("the name or the reason can close its own quotes: %q", body)
 	}
 
 	r = consentRequest{Requester: "My AI", Minutes: 15, Purpose: "پر کردن فرم می‌خواهم", Lang: "fa"}
