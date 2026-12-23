@@ -7,3 +7,5 @@
 *.icns binary
 *.woff2 binary
 *.jar binary
+# Copied from upstream byte for byte: patch hashes are pinned in dependencies.json.
+ios/skydive/** -text

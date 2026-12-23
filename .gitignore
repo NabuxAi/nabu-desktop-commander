@@ -22,3 +22,18 @@ xcuserdata/
 
 __pycache__/
 node_modules/
+
+# iOS phone-control runtime: fetched dependencies, build output, signing and pairing files
+/ios/**/.build/
+/ios/**/.swiftpm/
+/ios/**/Package.resolved
+/ios/**/Local.xcconfig
+/ios/**/*.ipa
+/ios/**/*.xcarchive/
+/ios/**/*.mobileprovision
+/ios/**/*.mobiledevicepairing
+/ios/**/*.p12
+/ios/**/*.p8
+/ios/**/*.pem
+/ios/**/*.key
+/ios/**/*.pfx
