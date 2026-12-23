@@ -76,11 +76,12 @@ func publicCloudTools() []any {
 		"path":      map[string]string{"type": "string", "description": "HTTP(S) URL, search terms, approved app name, or folder path."},
 	}, []string{"device_id", "operation", "path"}, false)
 	if publicBrowserEnabled(){tools=append(tools,browserToolDefinition(true),publicBrowserResultTool())}
-	return append(tools, commanderProfileTool())
+	return append(append(tools, controlTools()...), commanderProfileTool())
 }
 
 func (g *Gateway) publicCloudCall(r *http.Request, owner string, params json.RawMessage) any {
 	if result,handled:=g.publicBrowserCall(owner,params);handled{return result}
+	if result, handled := g.controlCall(r, owner, params); handled { return result }
 	var call struct {
 		Name      string
 		Arguments struct {
@@ -131,7 +132,7 @@ func (g *Gateway) publicCloudCall(r *http.Request, owner string, params json.Raw
 		request.SetPathValue("id", a.ID)
 		g.publicNavigationJob(recorder, request)
 	case "desktop_action":
-		if !isDesktopOperation(a.Operation) {
+		if !publicDesktopOperation(a.Operation) {
 			return reply("Unsupported desktop action", true)
 		}
 		body, _ := json.Marshal(map[string]any{"device_id": a.Device, "operation": a.Operation, "path": a.Path, "timeout_seconds": 20})
@@ -246,7 +247,7 @@ func (g *Gateway) publicNavigationJobs(w http.ResponseWriter,r *http.Request) {
  g.mu.Lock(); defer g.mu.Unlock()
  out:=[]Job{}
  for _,j:=range g.state.Jobs {
-  if !g.jobVisible(r,j)||!isDesktopOperation(j.Operation){continue}
+  if !g.jobVisible(r,j)||!publicDesktopOperation(j.Operation){continue}
   c:=*j
   if c.Status=="queued"&&time.Since(c.Created)>=time.Hour{c.Status="expired"}
   if c.Status=="running"&&time.Since(c.Started)>time.Duration(c.Timeout+60)*time.Second{c.Status="unknown"}
@@ -260,7 +261,7 @@ func (g *Gateway) publicNavigationJobs(w http.ResponseWriter,r *http.Request) {
 func (g *Gateway) publicNavigationJob(w http.ResponseWriter,r *http.Request) {
  g.mu.Lock(); defer g.mu.Unlock()
  j:=g.state.Jobs[r.PathValue("id")]
- if !g.jobVisible(r,j)||!isDesktopOperation(j.Operation){fail(w,404,"not found");return}
+ if !g.jobVisible(r,j)||!publicDesktopOperation(j.Operation){fail(w,404,"not found");return}
  c:=*j
  if c.Status=="queued"&&time.Since(c.Created)>=time.Hour{c.Status="expired"}
  if c.Status=="running"&&time.Since(c.Started)>time.Duration(c.Timeout+60)*time.Second{c.Status="unknown"}

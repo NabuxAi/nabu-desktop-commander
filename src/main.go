@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"syscall"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -27,7 +28,6 @@ import (
 	"time"
 )
 
-var version = "0.6.0"
 const maxOutput = 128 * 1024
 const maxBody = 2 * 1024 * 1024
 
@@ -49,6 +49,7 @@ type Device struct {
 	PairExpires    *time.Time `json:"pair_expires,omitempty"`
 	PilotInputEnabled bool       `json:"pilot_input_enabled,omitempty"`
 	PilotEnabled      bool       `json:"pilot_enabled,omitempty"`
+	Control *DeviceControl `json:"control,omitempty"`
 }
 type Job struct {
 	CloudAdvancedScope string `json:"cloud_advanced_scope,omitempty"`
@@ -84,6 +85,9 @@ type State struct {
 	Devices      map[string]*Device      `json:"devices"`
 	Jobs         map[string]*Job         `json:"jobs"`
 	MonthlyUsage map[string]monthlyUsage `json:"monthly_usage,omitempty"`
+	AccessTokens    map[string]*AccessToken    `json:"access_tokens,omitempty"`
+	ControlSessions map[string]*ControlSession `json:"control_sessions,omitempty"`
+	ControlUsage    map[string]*controlUsage   `json:"control_usage,omitempty"`
 }
 type Gateway struct {
 	cloudAdvancedResults map[string]advancedTemporaryResult
@@ -98,6 +102,9 @@ type Gateway struct {
 	path   string
 	admin  string
 	notify chan struct{}
+	control *controlHub
+	mcpSeen mcpIntrospectionCache
+	mcpFail mcpFailureLimiter
 }
 type Config struct {
 	CloudCommandAliases map[string][]string `json:"cloud_command_aliases,omitempty"`
@@ -121,6 +128,7 @@ type Config struct {
 	AllowDesktopNavigation bool              `json:"allow_desktop_navigation"`
 	DesktopApps            map[string]string `json:"desktop_apps,omitempty"`
 	AllowDesktop           bool              `json:"allow_desktop_control"`
+	Control *ControlConfig `json:"control,omitempty"`
 }
 type Heartbeat struct {
 	CloudAdvancedOptIns []CloudAdvancedCapability `json:"cloud_advanced_opt_ins,omitempty"`
@@ -281,6 +289,8 @@ func (g *Gateway) routes() http.Handler {
 	m.HandleFunc("POST /mcp", g.mcpHTTP)
  }
 	m.HandleFunc("GET /mcp", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(405) })
+	g.mcpAuthRoutes(m)
+	g.controlRoutes(m)
 	m.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) { write(w, 200, map[string]string{"status": "ok"}) })
 	m.HandleFunc("POST /v1/devices", g.adminOnly(g.enroll))
 	m.HandleFunc("GET /v1/devices", g.adminOnly(g.devices))
@@ -609,7 +619,7 @@ func (g *Gateway) poll(w http.ResponseWriter, r *http.Request) {
 		var selected *Job
 		for _, j := range g.state.Jobs {
 			if j.DeviceID == d.ID && j.Status == "queued" && time.Since(j.Created) < time.Hour &&
-				(j.Operation != "pilot" || time.Since(j.Created) < 2*time.Minute) && mobileDispatchAllowed(d,j) && desktopControlDispatchAllowed(d,j) && advancedJobDispatchAllowed(d,j) && browserDispatchAllowed(d,j) &&
+				(j.Operation != "pilot" || time.Since(j.Created) < 2*time.Minute) && mobileDispatchAllowed(d,j) && desktopControlDispatchAllowed(d,j) && advancedJobDispatchAllowed(d,j) && browserDispatchAllowed(d,j) && g.controlDispatchAllowed(d,j) &&
 				(!isDesktopOperation(j.Operation) || slices.Contains(d.DesktopActions, j.Operation)) &&
 				(!isAndroidOperation(j.Operation) || (d.OS=="android" && slices.Contains(d.DesktopApps,j.Path) && time.Since(j.Created)<2*time.Minute)) &&
 				(selected == nil || j.Created.Before(selected.Created)) {
@@ -671,6 +681,8 @@ func (g *Gateway) result(w http.ResponseWriter, r *http.Request) {
 	if err != nil {fail(w,400,err.Error());return}
 	attachment, err := g.prepareMobileAttachment(j, &in)
 	if err != nil { fail(w,400,err.Error());return }
+	controlFrame, err := g.prepareControlResult(j, &in)
+	if err != nil { fail(w,400,err.Error());return }
 	var androidPayload *androidFile
 	if j.Operation=="android_file" {var err error;androidPayload,err=g.stageAndroidFile(j,d,&in);if err!=nil{fail(w,400,err.Error());return}}
 	old := *j
@@ -689,6 +701,7 @@ func (g *Gateway) result(w http.ResponseWriter, r *http.Request) {
 	if attachment!=nil {if g.mobileAttachments==nil{g.mobileAttachments=map[string]mobileAttachment{}};g.mobileAttachments[j.ID]=*attachment; id:=j.ID; expires:=attachment.expires;time.AfterFunc(mobileShareTTL,func(){g.mu.Lock();defer g.mu.Unlock();if a,ok:=g.mobileAttachments[id];ok&&a.expires.Equal(expires){delete(g.mobileAttachments,id)}})}
 	g.storeAdvancedResult(j.ID,advancedResult)
 	g.keepAndroidFile(j.ID,androidPayload)
+	g.finishControlJob(j, controlFrame)
 	log.Printf("finished job %s status %s", j.ID, j.Status)
 	write(w, 200, map[string]string{"status": "recorded"})
 }
@@ -717,6 +730,8 @@ func gateway(args []string) error {
 	if g.state.Devices == nil || g.state.Jobs == nil {
 		return errors.New("invalid state")
 	}
+	g.mcpStateLoaded()
+	g.controlStateLoaded()
 	host, _, e := net.SplitHostPort(*listen)
 	if e != nil {
 		return e
@@ -800,6 +815,7 @@ func (l *limited) Write(p []byte) (int, error) {
 	return n, nil
 }
 func execute(ctx context.Context, j *Job, cfg Config) Result {
+	if isControlOperation(j.Operation) { return executeControl(ctx, j, cfg) }
 	if advancedJobCapability(j.Operation)!="" {return executeAdvancedJob(ctx,j,cfg)}
 	if j.Operation == "pilot" { return pilotExecute(ctx,j,cfg) }
 	if j.Operation == "desktop_control" { return executeDesktopControl(ctx,j,cfg) }
@@ -895,9 +911,11 @@ func agent(args []string) error {
 	if e != nil {
 		return e
 	}
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
  defer closeBrowser()
+	controlRT := startControlRuntime(ctx, *path, cfg, c)
+	defer controlRT.close()
 	host, _ := os.Hostname()
 	hb := Heartbeat{Host: host, OS: runtime.GOOS, Arch: runtime.GOARCH, ExecEnabled: cfg.AllowExec, FileEnabled: cfg.FileRoot != ""}
 	hb.DesktopActions, hb.DesktopApps = desktopCapabilities(cfg)
@@ -947,6 +965,7 @@ func agent(args []string) error {
 		}
 		log.Printf("running job %s", j.ID)
 		jobCtx:=context.WithValue(ctx,browserFrameSenderKey{},browserFrameSender(func(frameCtx context.Context, frame string)error{return c.call(frameCtx,"POST","/v1/agent/browser/"+url.PathEscape(j.ID)+"/frame",map[string]string{"data":frame},nil)}))
+		jobCtx = context.WithValue(jobCtx, controlRuntimeKey{}, controlRT)
   r := execute(jobCtx, j, cfg)
 		for ctx.Err() == nil {
 			e = c.call(ctx, "POST", "/v1/agent/result/"+url.PathEscape(j.ID), r, nil)
@@ -1061,6 +1080,8 @@ func main() {
 		e = admin(os.Args[2:])
 	case "pilot":
 		e = pilot(os.Args[2:])
+	case "control":
+		e = controlCLI(os.Args[2:])
 	case "token":
 		fmt.Println(token())
 	default:

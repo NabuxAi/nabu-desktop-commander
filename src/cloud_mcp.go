@@ -159,7 +159,7 @@ func (g *Gateway) cloudCall(c cloudClaims, grant cloudGrant, name string, args j
   j:=g.state.Jobs[a["request_id"]]
   if len(a)!=1 || j==nil || j.CloudSubject!=c.Subject || !grant.permits(j.DeviceID) || g.state.Devices[j.DeviceID]==nil || !advancedStatusAllowed(g.state.Devices[j.DeviceID],j,c) {return cloudError("request not found")}
   if j.Operation==browserOperation&&(!grant.AllowBrowser||!hasCloudScope(c.Scope,"commander:control")||g.state.Devices[j.DeviceID].Owner!=c.Subject){return cloudError("browser request not found")}
-  out:=cloudJobStatus(j);g.mobileAttachmentLink(j,out);return cloudText(out)
+  out:=cloudJobStatus(j);g.mobileAttachmentLink(j,out);return g.withMobileSnapshot(j,cloudText(out))
  case "android_tasker_run":
   d:=g.state.Devices[a["device_id"]]
   if !grant.AllowAndroid || !hasCloudScope(c.Scope,"commander:control") || len(a)!=2 || d==nil || d.Owner!=c.Subject || !grant.permits(d.ID) || d.OS!="android" || !cloudOnline(d) || !slices.Contains(d.DesktopActions,"android_tasker") || !validAndroidTask(a["task"]) || !slices.Contains(d.DesktopApps,a["task"]) {return cloudError("Android task unavailable or unauthorized")}

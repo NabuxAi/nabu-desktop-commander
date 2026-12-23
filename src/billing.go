@@ -118,7 +118,6 @@ func (g *Gateway) billingCancel(w http.ResponseWriter, r *http.Request) {
 var landingHTML string
 
 func landing(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
-	io.WriteString(w, landingHTML)
+	pageHeaders(w, cspLanding, permStatic)
+	io.WriteString(w, controlCopy(landingHTML))
 }

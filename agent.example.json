@@ -16,5 +16,8 @@
   "allow_remote_audio": false,
   "allow_browser": false,
   "browser_entry": "",
-  "browser_allowed_hosts": []
+  "browser_allowed_hosts": [],
+  "control": {
+    "mode": "off"
+  }
 }
