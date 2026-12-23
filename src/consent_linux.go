@@ -38,7 +38,7 @@ func osConfirm(ctx context.Context, c confirmSpec) string {
 			return a
 		}
 	}
-	return terminalAsk(ctx, c)
+	return askReadably(func() string { return terminalAsk(ctx, c) })
 }
 
 func linuxAsk(ctx context.Context, p toolCall) string {
@@ -85,7 +85,30 @@ func openTerminal() *os.File {
 	return t
 }
 
+// dropTyped forgets the input that already waits in a terminal: it was typed
+// before anybody could read the question.
+func dropTyped(t *os.File) error {
+	const flush = 0x540B // TCFLSH; package syscall does not have it on every platform
+	raw, e := t.SyscallConn()
+	if e != nil {
+		return e
+	}
+	var failed syscall.Errno
+	if e = raw.Control(func(fd uintptr) {
+		_, _, failed = syscall.Syscall(syscall.SYS_IOCTL, fd, flush, syscall.TCIFLUSH)
+	}); e != nil {
+		return e
+	}
+	if failed != 0 {
+		return failed
+	}
+	return nil
+}
+
 func terminalAsk(ctx context.Context, c confirmSpec) string {
+	if ctx.Err() != nil {
+		return "timeout"
+	}
 	t := openTerminal()
 	if t == nil {
 		return "unavailable"
@@ -96,6 +119,9 @@ func terminalAsk(ctx context.Context, c confirmSpec) string {
 	}
 	defer context.AfterFunc(ctx, func() { t.SetReadDeadline(time.Now()) })()
 	if _, e := t.WriteString(linuxTerminalText(c)); e != nil {
+		return "unavailable"
+	}
+	if dropTyped(t) != nil {
 		return "unavailable"
 	}
 	line, e := bufio.NewReader(t).ReadString('\n')

@@ -89,6 +89,13 @@ func linuxSessionState() string {
 	return linuxLock.state
 }
 
+func linuxUnlocked() error {
+	if linuxSessionState() == "protected" {
+		return errLinuxLocked
+	}
+	return nil
+}
+
 // quickTool runs a program that answers a question.
 func quickTool(name string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -162,8 +169,8 @@ func (b *linuxBackend) grab(ctx context.Context, p linuxPlan) (image.Image, scre
 	if p.Capture == "" {
 		return nil, screenRect{}, p.captureProblem()
 	}
-	if linuxSessionState() == "protected" {
-		return nil, screenRect{}, errLinuxLocked
+	if e := linuxUnlocked(); e != nil {
+		return nil, screenRect{}, e
 	}
 	img, e := linuxShot(ctx, p.Capture)
 	if e != nil {
@@ -267,17 +274,13 @@ func (b *linuxBackend) act(ctx context.Context, build func(linuxPlan) ([]toolCal
 	if e != nil {
 		return e
 	}
-	if linuxSessionState() == "protected" {
-		return errLinuxLocked
-	}
 	b.input.Lock()
 	defer b.input.Unlock()
 	for _, c := range calls {
-		if e = cmp.Or(ctx.Err(), inputGate()); e != nil {
+		if e = cmp.Or(ctx.Err(), linuxUnlocked()); e != nil {
 			break
 		}
-		b.dirty = true
-		if e = linuxRun(ctx, c); e != nil {
+		if e = runInput(func() error { b.dirty = true; return linuxRun(ctx, c) }); e != nil {
 			break
 		}
 		if e = sleepCtx(ctx, c.Pause); e != nil {

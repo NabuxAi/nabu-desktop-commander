@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -163,6 +162,66 @@ func TestLinuxLockedInput(t *testing.T) {
 	}
 	if log() != "" {
 		t.Error("something ran on a locked screen:", log())
+	}
+}
+
+// A screen that is locked while a long text is being typed ends the typing.
+func TestLinuxLockedWhileTyping(t *testing.T) {
+	log := fakeTools(t, "x11", map[string]string{"loginctl": `[ -e "$LOG" ] && echo yes || echo no`, "xdotool": logged + "/bin/sleep 1.1"})
+	b := &linuxBackend{}
+	if e := b.TypeText(t.Context(), strings.Repeat("a", 500)); e != errLinuxLocked {
+		t.Error(e)
+	}
+	// The answer of loginctl counts for two seconds.
+	if n := strings.Count(log(), "xdotool type"); n < 1 || n > 2 {
+		t.Errorf("%d helper runs:\n%s", n, log())
+	}
+}
+
+// Keys that a helper is still sending must not land in the prompt.
+func TestLinuxPromptWaitsForTyping(t *testing.T) {
+	log := fakeTools(t, "x11", map[string]string{"xdotool": `[ "$1" = type ] || exit 0; echo begin >> "$LOG"; /bin/sleep 0.5; echo end >> "$LOG"`})
+	typed := make(chan error, 1)
+	go func() { typed <- (&linuxBackend{}).TypeText(t.Context(), strings.Repeat("a", 500)) }()
+	for end := time.Now().Add(20 * time.Second); log() == ""; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("no helper started")
+		}
+	}
+	asked := ""
+	withConfirm(t, func(context.Context, confirmSpec) string {
+		asked = log()
+		if e := <-typed; !errors.Is(e, errInputPaused) {
+			t.Errorf("typing under an open prompt: %v", e)
+		}
+		return "no"
+	})
+	promptConsent(t.Context(), consentRequest{})
+	if !strings.HasSuffix(asked, "end\n") || log() != asked {
+		t.Errorf("when asked: %q, in the end: %q", asked, log())
+	}
+}
+
+// The older path on macOS must not leave the button down when it is stopped.
+func TestMacDoFinishesClick(t *testing.T) {
+	log := fakeTools(t, "x11", map[string]string{"osascript": `echo down >> "$LOG"; /bin/sleep 0.5; echo up >> "$LOG"`})
+	x := 5
+	for _, kind := range []string{"click", "drag"} {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		before := log()
+		done := make(chan error, 1)
+		go func() { done <- macDo(ctx, Action{Kind: kind, Button: "left", Count: 1, X: &x, Y: &x, X2: &x, Y2: &x}) }()
+		for log() == before && len(done) == 0 {
+			time.Sleep(5 * time.Millisecond)
+		}
+		cancel()
+		if e := <-done; e != nil || log() != before+"down\nup\n" {
+			t.Errorf("%s: %v %q", kind, e, log())
+		}
+		if e := macDo(ctx, Action{Kind: kind, X: &x, Y: &x, X2: &x, Y2: &x}); !errors.Is(e, context.Canceled) || log() != before+"down\nup\n" {
+			t.Errorf("%s after Stop: %v %q", kind, e, log())
+		}
 	}
 }
 
@@ -361,13 +420,14 @@ func TestLinuxTerminalPrompt(t *testing.T) {
 		return
 	}
 	fakeTools(t, "none", nil)
-	for _, c := range []struct{ typed, limit, want string }{
-		{"allow\n", "20s", "terminal=yes."}, {"y\n", "20s", "terminal=no."}, {"\n", "20s", "terminal=no."}, {"allow", "500ms", "terminal=timeout."},
+	for _, c := range []struct{ before, after, limit, want string }{
+		{"", "allow\n", "20s", "terminal=yes."}, {"", "y\n", "20s", "terminal=no."}, {"", "\n", "20s", "terminal=no."}, {"", "allow", "3s", "terminal=timeout."},
+		{"allow\nallow\nal", "", "3s", "terminal=timeout."}, // typed before the question was there
 	} {
 		t.Setenv("NABU_TEST_TTY", c.limit)
-		screen, exit := onTerminal(t, c.typed)
+		screen, exit := onTerminal(t, c.before, c.after)
 		if exit != nil || !strings.Contains(screen, c.want) || !strings.Contains(screen, `Body\u001b[2J`) {
-			t.Errorf("%q: %v\n%s", c.typed, exit, screen)
+			t.Errorf("%q, %q: %v\n%s", c.before, c.after, exit, screen)
 		}
 	}
 	t.Setenv("NABU_TEST_TTY", "")
@@ -382,7 +442,9 @@ func TestLinuxTerminalPrompt(t *testing.T) {
 	}
 }
 
-func onTerminal(t *testing.T, typed string) (screen string, exit error) {
+// onTerminal types before the child starts, and again once the question has
+// been readable for a moment.
+func onTerminal(t *testing.T, before, after string) (screen string, exit error) {
 	t.Helper()
 	m, e := os.OpenFile("/dev/ptmx", os.O_RDWR|syscall.O_NOCTTY, 0)
 	if e != nil {
@@ -402,16 +464,22 @@ func onTerminal(t *testing.T, typed string) (screen string, exit error) {
 	cmd := exec.Command(os.Args[0], "-test.run=^TestLinuxTerminalPrompt$")
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = s, s, s
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
+	m.WriteString(before)
 	if e = cmd.Start(); e != nil {
 		t.Fatal(e)
 	}
 	s.Close()
-	out := make(chan string)
-	go func() {
-		b, _ := io.ReadAll(m) // ends when the child closes the terminal
-		out <- string(b)
-	}()
-	m.WriteString(typed)
-	exit = cmd.Wait()
-	return <-out, exit
+	buf := make([]byte, 4096)
+	for asked := false; ; {
+		n, e := m.Read(buf) // fails when the child closes the terminal
+		screen += string(buf[:n])
+		if e != nil {
+			return screen, cmd.Wait()
+		}
+		if !asked && strings.Contains(screen, "press Enter") {
+			asked = true
+			time.Sleep(consentMinRead + 200*time.Millisecond)
+			m.WriteString(after)
+		}
+	}
 }
