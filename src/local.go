@@ -11,6 +11,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -46,8 +47,12 @@ func localText(format string, a ...any) []localPart {
 }
 
 func localJSON(v any) []localPart {
-	b, _ := json.MarshalIndent(v, "", " ")
-	return []localPart{{Type: "text", Text: string(b)}}
+	var b strings.Builder
+	e := json.NewEncoder(&b)
+	e.SetEscapeHTML(false)
+	e.SetIndent("", " ")
+	_ = e.Encode(v)
+	return []localPart{{Type: "text", Text: b.String()}}
 }
 
 func localObject(required []string, props map[string]any) map[string]any {

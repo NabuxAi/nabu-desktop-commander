@@ -328,7 +328,8 @@ const localFactsJS = `() => {
 }`
 
 var localFailedRequest = regexp.MustCompile(`(?m)^.*\[(?:failed - [^\]]*|[a-z]+ - [45]\d\d|[45]\d\d|net::[^\]]*)\].*$`)
-var localConsoleError = regexp.MustCompile(`(?m)^.*\[(?:error|issue|assert)\].*$`)
+var localConsoleIssue = regexp.MustCompile(`(?m)^.*\[issue\].*$`)
+var localConsoleError = regexp.MustCompile(`(?m)^.*\[(?:error|assert)\].*$`)
 
 func localProblems(size string, p localPageFacts) []string {
 	var out []string
@@ -376,7 +377,7 @@ func (w *localWeb) check(ctx context.Context, raw json.RawMessage) ([]localPart,
 	}
 	wanted, _ := json.Marshal(want)
 	report := map[string]any{}
-	problems, shots := []string{}, []localPart{}
+	problems, notes, shots := []string{}, []string{}, []localPart{}
 	for _, size := range a.Sizes {
 		// A fresh load per size: many pages choose their layout only once.
 		page, e := w.open(ctx, a.URL, size)
@@ -403,6 +404,11 @@ func (w *localWeb) check(ctx context.Context, raw json.RawMessage) ([]localPart,
 			c, e := w.tool(ctx, name, map[string]any{"pageId": page, "pageSize": 200})
 			if e != nil {
 				return nil, e
+			}
+			if name == "list_console_messages" {
+				for _, line := range localConsoleIssue.FindAllString(localJoin(c), 10) {
+					notes = append(notes, size+": "+localClip(strings.TrimSpace(line), 300))
+				}
 			}
 			label := map[string]string{"list_console_messages": "console", "list_network_requests": "request"}[name]
 			for i, line := range find.FindAllString(localJoin(c), -1) {
@@ -434,6 +440,9 @@ func (w *localWeb) check(ctx context.Context, raw json.RawMessage) ([]localPart,
 	}
 	slices.Sort(problems)
 	report["ok"], report["problems"] = len(problems) == 0, slices.Compact(problems)
+	if len(notes) > 0 {
+		report["notes"] = notes // browser advice, not failures
+	}
 	return append(localJSON(report), shots...), nil
 }
 

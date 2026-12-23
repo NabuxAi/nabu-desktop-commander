@@ -221,7 +221,7 @@ func TestLocalWebLive(t *testing.T) {
 			fmt.Fprint(w, `<!doctype html><html lang="fa" dir="rtl"><head><meta name="viewport" content="width=device-width"><link rel="icon" href="data:,"><title>t</title></head><body>`+body+`</body></html>`)
 		}
 	}
-	mux.HandleFunc("/good", page(`<h1>سلام دنیا</h1><label>نام <input id="n"></label><button onclick="document.getElementById('o').textContent='سلام '+document.getElementById('n').value">ثبت</button><p id="o"></p>`))
+	mux.HandleFunc("/good", page(`<h1>سلام دنیا</h1><label>نام <input id="n"></label><label>x <input></label><button onclick="document.getElementById('o').textContent='سلام '+document.getElementById('n').value">ثبت</button><p id="o"></p>`))
 	mux.HandleFunc("/bad", page(`<h1>x</h1><div class="wide" style="width:900px">wide</div><img src="/none.png"><script>console.error('boom');fetch('/api')</script>`))
 	mux.HandleFunc("/api", func(w http.ResponseWriter, r *http.Request) { http.Error(w, "no", 500) })
 	srv := httptest.NewServer(mux)
@@ -241,8 +241,9 @@ func TestLocalWebLive(t *testing.T) {
 		}
 		return m, parts
 	}
+	// The unnamed input makes Chrome give advice, which must not fail the page.
 	good, parts := verdict("/good", `,"expect":["سلام دنیا"]`)
-	if good["ok"] != true || len(parts) != 5 || parts[2].Type != "image" {
+	if good["ok"] != true || good["notes"] == nil || len(parts) != 5 || parts[2].Type != "image" {
 		t.Fatal(good, len(parts))
 	}
 	bad, _ := verdict("/bad", `,"expect":["never"]`)
