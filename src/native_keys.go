@@ -13,7 +13,7 @@ import (
 // form lands on pixel p exactly when Windows maps back with n*size/65536; the
 // common p*65535/(size-1) can be one pixel off.
 func winNorm(p, origin, size int) int32 {
-	n := 65536*(p-origin)/size + 1
+	n := 65536*(p-origin)/max(size, 1) + 1 // size is 0 when Windows shows no desktop
 	return int32(min(max(n, 0), 65535))
 }
 

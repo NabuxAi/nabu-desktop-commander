@@ -80,7 +80,7 @@ func TestWinNormRoundTrip(t *testing.T) {
 			}
 		}
 	}
-	if winNorm(-1, 0, 100) != 0 || winNorm(100, 0, 100) != 65535 {
+	if winNorm(-1, 0, 100) != 0 || winNorm(100, 0, 100) != 65535 || winNorm(5, 0, 0) != 65535 {
 		t.Error("points outside must be clamped")
 	}
 }
