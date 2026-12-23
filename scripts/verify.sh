@@ -46,6 +46,7 @@ in_src() { (cd src && "$@"); }
 vet() { in_src "$GO" vet ./...; }
 tests() { in_src "$GO" test -count=1 -timeout 15m ./...; }
 build() { in_src "$GO" build -o "$tmp/nabu-commander" .; }
+real_page() { in_src env NABU_JOINT_BROWSER=1 "$GO" test -count=1 -timeout 6m -run '^TestJointDashboard$' .; }
 cross() {
   local os arch
   for os in linux darwin windows; do
@@ -80,6 +81,7 @@ if [[ -n "$full" ]]; then
   step 'six targets' cross
   step 'update signing' "$GO" test scripts/sign-ota.go scripts/sign-ota_test.go
   if command -v node > /dev/null; then step 'tests/dashboard-surface-browser.mjs' node tests/dashboard-surface-browser.mjs; else skip 'tests/dashboard-surface-browser.mjs' 'node is missing'; fi
+  if command -v node > /dev/null; then step 'the page with the real gateway and agent' real_page; else skip 'the page with the real gateway and agent' 'node is missing'; fi
   if [[ -n "$python" ]]; then
     step 'scripts/test-browser-crm-report.py' "$python" scripts/test-browser-crm-report.py
     step 'android release check' "$python" -m unittest discover -s android -p 'test_release_preflight.py'

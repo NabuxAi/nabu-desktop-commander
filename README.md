@@ -70,7 +70,7 @@ Everything beyond status is off until the owner of the computer allows it in the
 
 - `allow_desktop_navigation` opens web pages, searches, folders below `file_root` and the apps listed in `desktop_apps`, with the open function of the system and without a shell.
 - `allow_exec`, `allowed_executables`, `file_root` and `allow_file_write` let the operator of a private gateway run programs and exchange files up to 512 KiB. A replaced file must still have the SHA-256 of the downloaded one. These are rules, not a sandbox.
-- `control.mode` is changed only by `nabu-commander control`. While `allow_exec` is on, or the configuration lies where remote file jobs may write, control counts as off.
+- `control.mode` is changed only by `nabu-commander control`; a mode written into the file by hand counts as off. While `allow_exec` is on, or the configuration lies where remote file jobs may write, control counts as off.
 
 ## More
 

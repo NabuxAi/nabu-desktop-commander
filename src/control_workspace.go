@@ -155,7 +155,16 @@ func (g *Gateway) workspaceControlStart(w http.ResponseWriter, r *http.Request) 
 		controlFailRefusal(w, deny)
 		return
 	}
-	g.controlAwaitSession(r.Context(), id, min(10*time.Second, controlSyncWait))
+	// Until the question is on the screen, not until it is answered: the page shows that somebody has
+	// to go to the computer, and waits for the answer with its next request.
+	g.controlWait(r.Context(), min(10*time.Second, controlSyncWait), func() bool {
+		s := g.state.ControlSessions[id]
+		if s == nil {
+			return true
+		}
+		status, _ := g.controlSessionState(s, time.Now())
+		return status != "requested"
+	})
 	g.controlSessionAnswer(w, 201, id)
 }
 

@@ -2424,6 +2424,7 @@ window.NabuDash=(function(){
     const run=S,id=S.chosen;
     if(!id||S.starting)return;
     S.starting=id;S.problem='';renderControl();
+    $('controlCard').scrollIntoView({block:'nearest'}); // the form went away and the page is shorter now
     try{await work(id,run)}
     catch(error){if(run===S)S.problem=problemText(error)}
     finally{if(run===S){S.starting='';await loadControl();loadSessions()}}
@@ -2512,7 +2513,8 @@ window.NabuDash=(function(){
     if(info.status!=='running'||!info.step||key===task.last)return;
     task.last=key;
     const item=el('li',stepText(info)),log=$('taskSteps');
-    if(info.detail&&info.action!=='think'){item.append(' ');item.append(el('bdi',info.detail))}
+    // Without an action the detail is the goal or the result, and both are on the page already.
+    if(info.detail&&info.action&&info.action!=='think'){item.append(' ');item.append(el('bdi',info.detail))}
     log.append(item);while(log.children.length>60)log.firstChild.remove();
     log.scrollTop=log.scrollHeight;
   }

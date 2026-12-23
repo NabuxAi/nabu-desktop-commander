@@ -6,8 +6,11 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
+	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -101,4 +104,57 @@ func TestJointClient(t *testing.T) {
 	inputs, _, early := r.desk.seen()
 	name, typed := jointScene{r.desk}.clicked()
 	put("inputs.json", map[string]any{"inputs": inputs, "without_bar": early, "clicked": name, "typed": typed, "log": r.log()})
+}
+
+// TestJointDashboard opens the workspace page of the real gateway in a headless
+// browser, with a real agent behind it: a session that waits, is approved and
+// stopped, a goal, and a new token that an AI can use. Only the screen, the
+// approval box, the bar and the model are stand-ins. scripts/verify.sh sets
+// NABU_JOINT_BROWSER=1; NABU_JOINT_BROWSER=<folder> keeps pictures there.
+func TestJointDashboard(t *testing.T) {
+	shots := os.Getenv("NABU_JOINT_BROWSER")
+	if shots == "" {
+		t.Skip("set NABU_JOINT_BROWSER=1")
+	}
+	node, e := exec.LookPath("node")
+	if e != nil {
+		t.Skip("node is missing")
+	}
+	r := jointStartOn(t, controlModeAsk, true, func(d *fakeControlDesktop) ControlDesktop { return jointScene{d} })
+	r.ui.mu.Lock()
+	r.ui.answer = func(ctx context.Context, p ControlPrompt) (bool, error) {
+		if p.Client != "workspace" {
+			t.Errorf("the question names %q", p.Client)
+		}
+		sleep(ctx, 1500*time.Millisecond) // a person reads first
+		return ctx.Err() == nil, ctx.Err()
+	}
+	r.ui.mu.Unlock()
+	asked := 0
+	fakeGate(t, func(w http.ResponseWriter, _ string, _ []byte) {
+		time.Sleep(700 * time.Millisecond)
+		answers := []string{`{"action":"click","x":755,"y":648}`, `{"action":"type","text":"سلام"}`, `{"action":"done","text":"The green button is pressed"}`}
+		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"role": "assistant", "content": answers[min(asked, 2)]}}}})
+		asked++
+	})
+	args := []string{"../tests/dashboard-surface-browser.mjs", "--gateway", r.srv.URL}
+	if shots != "1" {
+		args = append(args, "--shots", shots)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	out, e := exec.CommandContext(ctx, node, args...).CombinedOutput()
+	t.Logf("%s", out)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if strings.Contains(string(out), "skipped:") {
+		t.Skip("no browser")
+	}
+	if name, typed := (jointScene{r.desk}).clicked(); name != "green circle" || typed != 4 {
+		t.Fatalf("clicked %q, typed %d characters", name, typed)
+	}
+	if _, _, early := r.desk.seen(); early != 0 {
+		t.Fatalf("%d inputs without a bar", early)
+	}
 }

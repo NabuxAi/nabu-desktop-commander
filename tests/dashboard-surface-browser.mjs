@@ -1,5 +1,6 @@
 // Opens the real workspace page in a headless Chromium against a stub gateway on this computer.
 //   node tests/dashboard-surface-browser.mjs [--shots DIR] [--only TEXT]
+//   ... --gateway URL    the page of the real gateway at URL; only TestJointDashboard starts it this way
 // Needs Node 22 or newer and nothing else. CHROME_PATH names a browser; without any browser the test
 // says "skipped" and ends with 0. No request leaves the computer: every other host name fails.
 import assert from 'node:assert/strict';
@@ -10,7 +11,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const option = name => { const i = process.argv.indexOf(name); return i < 0 ? '' : process.argv[i + 1] || ''; };
-const shots = option('--shots'), only = option('--only');
+const shots = option('--shots'), only = option('--only'), gateway = option('--gateway');
 const source = file => readFileSync(new URL('../src/' + file, import.meta.url), 'utf8');
 const pause = ms => new Promise(done => setTimeout(done, ms));
 
@@ -130,6 +131,14 @@ function serve() {
         response.end(data === undefined ? undefined : type ? data : JSON.stringify(data));
       };
       try {
+        if (gateway) { // a signed-in owner whose browser is at the public address
+          const { host, connection, 'content-length': size, ...headers } = request.headers;
+          if (headers.origin) headers.origin = 'https://link.nabuxai.com';
+          const r = await fetch(gateway + request.url, { method: request.method, headers: { ...headers, cookie: '__Host-nabu-session=session-alice' }, body: body.length ? body : undefined, redirect: 'manual' });
+          const { 'content-encoding': packed, 'transfer-encoding': chunked, 'content-length': length, ...kept } = Object.fromEntries(r.headers);
+          response.writeHead(r.status, kept);
+          return response.end(Buffer.from(await r.arrayBuffer()));
+        }
         if (url.pathname === '/connect' || url.pathname === '/') {
           response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': csp, 'Permissions-Policy': permissions, 'X-Content-Type-Options': 'nosniff' });
           response.end(url.pathname === '/' ? html : html.replace('<html lang="en">', '<html lang="en" data-interface="cloud">'));
@@ -277,6 +286,9 @@ const signedIn = async (browser, site, world, options) => { site.world = world; 
 const SPEECH = `window.ears=[];window.webkitSpeechRecognition=class{start(){ears.push(this);window.ear=this}stop(){this.onend()}abort(){this.onend()}};delete window.SpeechRecognition;
 window.said=text=>{ear.onresult({resultIndex:0,results:[Object.assign([{transcript:text}],{isFinal:true})]});ear.onend()};window.deaf=error=>{ear.onerror({error});ear.onend()};`;
 const NO_SPEECH = 'delete window.SpeechRecognition;delete window.webkitSpeechRecognition;';
+
+// What a person has to read now must be on the screen, below the bar on top.
+const inView = (page, selector) => page.wait(`(b=>b.top>=60&&b.bottom<=innerHeight)(document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect())`, selector + ' is on the screen');
 
 const cases = [];
 const test = (name, work) => cases.push({ name, work });
@@ -445,7 +457,7 @@ test('a session: ask, refuse, silence, approve, stop', async (browser, site) => 
   const world = newWorld(), page = await signedIn(browser, site, world);
   await page.shot('ready', '#control-panel');
   await page.click('#sessionStart');
-  await page.says('#sessionState', 'Waiting for approval on');
+  await page.says('#sessionState', 'Waiting for approval on'); await inView(page, '#controlCard');
   await page.says('#sessionStop', 'Withdraw');
   await page.shot('waiting-approval', '#control-panel');
   world.end(world.sessions[0], 'denied');
@@ -669,7 +681,7 @@ for (const lang of ['en', 'fa']) for (const theme of ['dark', 'light']) test(`la
     await page.shot(`${lang}-${theme}-${width}-off`, '#control-panel');
     await page.pick('#controlDevice', 'pc');
     await page.type('#goalText', lang === 'fa' ? 'اسکن‌های پوشهٔ فاکتورها را بر اساس تاریخ نام‌گذاری کن' : 'Rename the scans in the invoices folder by date');
-    await page.click('#goalSend'); await page.shows('#taskCancel');
+    await page.click('#goalSend'); await page.shows('#taskCancel'); await inView(page, '#controlCard');
     world.approve(world.sessions[0], 754);
     const task = Object.keys(world.tasks).pop();
     world.progress(task, { status: 'running', step: 4, action: 'click', detail: 'Rename', frame_seq: 1 });
@@ -691,6 +703,29 @@ for (const lang of ['en', 'fa']) for (const theme of ['dark', 'light']) test(`la
   }
   await page.close();
 });
+
+// Not a stub: the gateway, the agent and this page as they are. Only the screen, the approval box, the
+// bar and the model belong to the test, see TestJointDashboard.
+if (gateway) {
+  cases.length = 0;
+  test('the page with the real gateway and a real agent', async (browser, site) => {
+    const page = await openPage(browser, site), state = 'document.querySelector("#sessionState").textContent';
+    await page.shows('#app'); await page.says('#sessionState', 'is ready.');
+    await page.click('#sessionStart'); await page.says('#sessionState', 'Waiting for approval'); await inView(page, '#controlCard'); await page.shot('real-waiting');
+    await page.says('#sessionState', 'AI is controlling'); await page.shows('#controlBanner'); await page.shot('real-active');
+    await page.click('#sessionStop'); await page.wait(`!${state}.includes('controlling')&&!document.querySelector('#controlBanner').checkVisibility()`, 'the end of the session');
+    await page.shows('#goalForm'); await page.type('#goalText', 'Press the green button and write سلام'); await page.click('#goalSend');
+    await page.shows('#taskCancel'); await page.shows('#taskShot'); await page.shot('real-goal');
+    await page.says('#taskSummary', 'The green button is pressed'); assert.doesNotMatch(await page.text('#taskSteps'), /green button/, 'a step repeats the goal'); await page.shot('real-done');
+    await page.click('#tokenNew'); await page.type('#tokenLabel', 'Claude Code'); await page.click('#tokenCreate'); await page.shows('#tokenResult');
+    const secret = await page.run(`[...document.querySelectorAll('#tokenResult input,#tokenResult code')].map(e=>e.value||e.textContent).find(t=>/^nbc_/.test(t))`);
+    const call = (name, args) => fetch(gateway + '/mcp', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: 'Bearer ' + secret }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) }).then(r => r.text());
+    assert.match(await call('device_status', {}), /Desk/, 'the new token works');
+    await page.click('#tokenDone');
+    assert.doesNotMatch(await page.run('document.documentElement.outerHTML'), new RegExp(secret), 'the token left the page');
+    await page.close();
+  });
+}
 
 const file = findBrowser();
 if (!file) { console.log('skipped: no Chromium found. Set CHROME_PATH to a browser to run this test.'); process.exit(0); }
