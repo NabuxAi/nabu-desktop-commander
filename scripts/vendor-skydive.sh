@@ -117,21 +117,21 @@ diff --git a/Docs/README.md b/Docs/README.md
 +<!-- Modified by NabuxAI, 2026: links to files that are not in this copy now point to UPSTREAM.md. -->
 +
  # cell-use documentation
- 
+
  cell-use is an open-source Swift SDK for on-device iPhone automation. It provides
 @@ -7,7 +9,7 @@ tunnel that developers can embed in their own apps.
  ## Start here
- 
+
  - [iPhone demo setup](setup.md): signing, Developer Mode, pairing and connection.
 -- [Run the demos](demo.md): swipe in Settings, type in Notes and use Calculator.
 +- Run the demos: not in this copy, see [UPSTREAM.md](../UPSTREAM.md).
  - [Frequently asked questions](faq.md): architecture, models and app packaging.
- 
+
  ## Build with cell-use
 @@ -23,9 +25,7 @@ tunnel that developers can embed in their own apps.
- 
+
  ## Project
- 
+
 -- [Source and overview](../README.md)
 -- [Changelog](../CHANGELOG.md)
 -- [Contributing](../CONTRIBUTING.md)
@@ -147,18 +147,18 @@ diff --git a/Docs/faq.md b/Docs/faq.md
 +<!-- Modified by NabuxAI, 2026: the link to the demo steps now points to UPSTREAM.md. -->
 +
  # cell-use FAQ
- 
+
  ## What is cell-use?
 @@ -95,7 +97,8 @@ uses Developer Mode, saved pairing and prepared developer services. See
- 
+
  ## What should I try first?
- 
+
 -The [scripted demos](demo.md) cover a Settings swipe, typing into a Notes draft
 +The scripted demos (not in this copy, see [UPSTREAM.md](../UPSTREAM.md)) cover a
 +Settings swipe, typing into a Notes draft
  and two Calculator taps that change `0` to `7` and then `77`. They show the action
  loop before you connect a model.
- 
+
 diff --git a/Docs/runtime-integration.md b/Docs/runtime-integration.md
 --- a/Docs/runtime-integration.md
 +++ b/Docs/runtime-integration.md
@@ -166,10 +166,10 @@ diff --git a/Docs/runtime-integration.md b/Docs/runtime-integration.md
 +<!-- Modified by NabuxAI, 2026: references to the demo app build now point to UPSTREAM.md. -->
 +
  # iPhone runtime integration
- 
+
  `CellUse` provides the agent API and execution loop. `CellUseRuntime` connects
 @@ -17,13 +19,14 @@ native framework used by this adapter target iOS 27. See
- 
+
  The root Swift package provides `CellUse`, the portable agent API and runner.
  The `Runtime` package provides `CellUseRuntime`, the Apple session adapter.
 -After cloning this repository, run `bash Scripts/build-macos.sh` on macOS with
@@ -179,15 +179,15 @@ diff --git a/Docs/runtime-integration.md b/Docs/runtime-integration.md
 +dependencies and `bash Scripts/build-native-pairing.sh` builds the native
 +framework. The reference app and its build script are not in this copy, see
 +[UPSTREAM.md](../UPSTREAM.md). See also [setup](setup.md).
- 
+
  For your own iOS host, add the `Runtime` directory as a local Swift package and
 -select its `CellUseRuntime` product. The reference `project.yml` also shows the
 -required DeviceHubLive, private-media and native-framework targets. Use this source build for native iPhone control.
 +select its `CellUseRuntime` product. The reference `project.yml` (not in this copy,
 +see [UPSTREAM.md](../UPSTREAM.md)) also shows the required DeviceHubLive, private-media and native-framework targets. Use this source build for native iPhone control.
- 
+
  ## What your app manages
- 
+
 diff --git a/Docs/setup.md b/Docs/setup.md
 --- a/Docs/setup.md
 +++ b/Docs/setup.md
@@ -195,11 +195,11 @@ diff --git a/Docs/setup.md b/Docs/setup.md
 +<!-- Modified by NabuxAI, 2026: references to demo app files now point to UPSTREAM.md. -->
 +
  # Set up the iPhone demo
- 
+
  This page covers the released demo with an external tunnel and free-account
 @@ -55,21 +57,17 @@ account. Follow its signing and device-trust prompts. Never share signing or
  pairing credentials in a GitHub issue.
- 
+
  If signing changes the bundle identifier, the continued-processing task wildcard
 -must match the **final signed identifier**. The helper below edits a copy of the
 -unsigned archive's Info.plist before you sign it:
@@ -210,30 +210,30 @@ diff --git a/Docs/setup.md b/Docs/setup.md
 +must match the **final signed identifier**. Upstream has a helper that edits a copy
 +of the unsigned archive's Info.plist before you sign it. The helper is not in this
 +copy, see [UPSTREAM.md](../UPSTREAM.md).
- 
+
  Choose the final identifier in your signing tool, use that same identifier with
  the helper, then sign the resulting archive. A mismatched wildcard prevents the
  extended test from registering. Normal tests and the report expose this separately.
  No personalized archive or Apple identifier is distributed with the release.
- 
+
 -If building on Mac instead, copy `Config/Local.xcconfig.example` to
 -`Config/Local.xcconfig`, set your bundle identifier/team, run the build script,
 -and open `CellUseDemo.xcodeproj` to sign and run. Ensure the permitted background
 +Building the demo on a Mac needs its project, configuration and build script. They
 +are not in this copy, see [UPSTREAM.md](../UPSTREAM.md). Ensure the permitted background
  task identifier in Info.plist matches your chosen bundle identifier plus `.probe.*`.
- 
+
  ## Prepare developer services
 @@ -95,7 +93,8 @@ Complete device preparation before starting a native session.
  The demo uses bundle ID `com.raynan.celluse`. Pair it after installation.
- 
+
  Disconnect USB and stop any desktop control sessions before evaluating the
 -on-device execution claim. Keep the phone unlocked. Follow [the demo steps](demo.md).
 +on-device execution claim. Keep the phone unlocked. The demo steps are not in this copy,
 +see [UPSTREAM.md](../UPSTREAM.md).
- 
+
  ## Diagnose setup separately from actions
- 
+
 diff --git a/Scripts/build-glide-pairing.sh b/Scripts/build-native-pairing.sh
 similarity index 98%
 rename from Scripts/build-glide-pairing.sh
@@ -274,7 +274,7 @@ diff --git a/Scripts/test-linux.sh b/Scripts/test-linux.sh
  swift test --scratch-path "$HOME/.cache/cell-use-sdk-build" 2>&1 | tee .build/validation/swift-tests.log
  swift test --package-path Runtime --scratch-path "$HOME/.cache/cell-use-native-core-build" 2>&1 | tee .build/validation/runtime-tests.log
 -swiftc -frontend -parse Examples/CellUseDemo/*.swift
- 
+
  # NTFS mounts may not preserve POSIX mode bits. Upstream's integrity check
  # includes those bits, so materialize its dependency on the Linux filesystem.
 diff --git a/Templates/EmbeddedTunnel/Info.plist b/Templates/EmbeddedTunnel/Info.plist
@@ -368,7 +368,7 @@ main() {
   stage="$work/stage"
   mkdir "$stage"
 
-  git init --quiet --bare "$work/repo.git"
+  git init --quiet --bare --object-format=sha1 "$work/repo.git"
   git --git-dir="$work/repo.git" -c gc.auto=0 -c maintenance.auto=false \
     fetch --quiet --no-tags --depth=1 "$clone" HEAD
   [ "$(scratch_git rev-parse FETCH_HEAD)" = "$PIN" ] || die "fetched a commit other than $PIN"
