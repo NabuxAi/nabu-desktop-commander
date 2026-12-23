@@ -94,6 +94,7 @@ type controlLease struct {
 
 	// Guarded by controlRuntime.mu.
 	live, over, shown, told bool
+	answered                bool // the session request has its answer
 	started, expires        time.Time
 	timer                   *time.Timer
 	steps, frames           int
@@ -462,7 +463,10 @@ func (rt *controlRuntime) state() (ControlAgentState, <-chan struct{}) {
 		s.Displays = rt.displays
 	}
 	if l := rt.lease; l != nil && !l.over {
-		if l.live {
+		// The gateway answers its caller as soon as it hears of the lease. Reported
+		// before the result of the request, that answer would lack the first
+		// screenshot; "pending" stops just as well.
+		if l.live && l.answered {
 			s.Lease = &ControlLeaseState{SessionID: l.id, Mode: l.mode, SecondsLeft: max(0, int(l.left().Seconds())), Steps: l.steps}
 		} else {
 			s.Pending = l.id
@@ -652,6 +656,7 @@ func (rt *controlRuntime) execSession(ctx context.Context, j *Job) Result {
 		code, why = "limit_reached", "several requests were declined or not answered at this computer; try again later"
 	default:
 		rt.lease = l
+		rt.poke() // the caller hears that it is pending, and from now on a Stop comes through at once
 		rt.jobs[j.ID] = func() { rt.end(l, "stopped_by_owner", "session_ended", true) }
 	}
 	conf := rt.conf
@@ -663,6 +668,7 @@ func (rt *controlRuntime) execSession(ctx context.Context, j *Job) Result {
 	defer func() {
 		rt.mu.Lock()
 		delete(rt.jobs, j.ID)
+		l.answered = true
 		rt.mu.Unlock()
 	}()
 	defer context.AfterFunc(ctx, func() { rt.end(l, "agent_exit", "session_ended", true) })()
@@ -716,9 +722,6 @@ func (rt *controlRuntime) execSession(ctx context.Context, j *Job) Result {
 	minutes = min(minutes, conf.MaxMinutes, controlMaxMinutes)
 
 	if mode == controlModeAsk {
-		rt.mu.Lock()
-		rt.poke() // the caller hears that approval is pending
-		rt.mu.Unlock()
 		if code, why := rt.ask(l, ControlPrompt{Client: client, Purpose: purpose, Device: controlCleanText(rt.host, 80), Minutes: minutes, Timeout: controlConsentWait}); code != "" {
 			return fail(1, code, why)
 		}
@@ -768,8 +771,7 @@ func (rt *controlRuntime) execSession(ctx context.Context, j *Job) Result {
 	if !l.over {
 		l.live, l.started, l.expires = true, time.Now(), expires
 		l.timer = time.AfterFunc(time.Until(expires), func() { rt.end(l, "expired", "session_ended", true) })
-		rt.probe = p
-		rt.poke()
+		rt.probe = p // no poke: the next sync reports the lease, after the result of this job
 	}
 	caps := rt.capabilities()
 	rt.mu.Unlock()
