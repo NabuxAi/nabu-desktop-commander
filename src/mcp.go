@@ -74,15 +74,7 @@ func mcp(args []string) error {
 		var rpcErr any
 		switch req.Method {
 		case "initialize":
-			var p struct {
-				ProtocolVersion string `json:"protocolVersion"`
-			}
-			json.Unmarshal(req.Params, &p)
-			v := "2024-11-05"
-			if p.ProtocolVersion == "2025-03-26" || p.ProtocolVersion == "2025-06-18" || p.ProtocolVersion == "2025-11-25" {
-				v = p.ProtocolVersion
-			}
-			result = map[string]any{"protocolVersion": v, "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": map[string]string{"name": "nabu-desktop-commander", "version": version}}
+			result = mcpInitializeResult(req.Params, mcpStdioFallback, "nabu-desktop-commander")
 		case "ping":
 			result = map[string]any{}
 		case "tools/list":
