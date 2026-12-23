@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"testing"
 	"time"
 )
@@ -48,6 +49,28 @@ func TestDodgeAnchor(t *testing.T) {
 		if top := y == work.Y+8; top != (p[1] >= 48+2*h) {
 			t.Errorf("point %v: bar at %v", p, bar)
 		}
+	}
+}
+
+func TestWatchIndicator(t *testing.T) {
+	looks := 0
+	// Out of sight for five looks, back for one, then gone.
+	why := watchIndicator(t.Context(), nil, func() bool { looks++; return looks == 6 }, 12*time.Millisecond)
+	if why != "indicator_lost" || looks != 12 {
+		t.Errorf("%q after %d looks", why, looks)
+	}
+	stopped := make(chan string, 1)
+	stopped <- "button"
+	if why = watchIndicator(t.Context(), stopped, nil, time.Hour); why != "button" {
+		t.Error(why)
+	}
+	ended, cancel := context.WithCancel(t.Context())
+	cancel()
+	if why = watchIndicator(ended, nil, nil, time.Hour); why != "" {
+		t.Error(why)
+	}
+	if !indicatorSeen(&recIndicator{}) {
+		t.Error("a bar on the screen counts as out of sight")
 	}
 }
 

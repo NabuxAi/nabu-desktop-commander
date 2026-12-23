@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -47,6 +48,39 @@ func (noIndicator) HideForCapture() (restore func()) { return func() {} }
 func (noIndicator) HotkeyLabel() string              { return "" }
 func (noIndicator) Stopped() <-chan string           { return nil }
 func (noIndicator) Close()                           {}
+
+// indicatorGrace is how long the bar may be out of sight before control ends.
+const indicatorGrace = 3 * time.Second
+
+// indicatorSeen reports whether the person can see the bar. A lock screen or
+// an administrator prompt in front of it is fine: nothing can be controlled
+// there.
+func indicatorSeen(ind Indicator) bool {
+	n := nativeDefault()
+	return ind.Visible() || n != nil && n.Status().Session == "protected"
+}
+
+// watchIndicator waits until control has to end and says why: what stopped
+// reports, or "indicator_lost" when seen stays false for grace. It returns ""
+// when ctx ends first.
+func watchIndicator(ctx context.Context, stopped <-chan string, seen func() bool, grace time.Duration) string {
+	const looks = 6 // counted, not timed: a busy or sleeping computer alone does not end it
+	tick := time.NewTicker(grace / looks)
+	defer tick.Stop()
+	for missed := 0; missed < looks; {
+		select {
+		case <-ctx.Done():
+			return ""
+		case why := <-stopped:
+			return why
+		case <-tick.C:
+			if missed++; seen() {
+				missed = 0
+			}
+		}
+	}
+	return "indicator_lost"
+}
 
 // indicatorLang resolves the language of the bar and the consent prompt.
 func indicatorLang(lang string) string {

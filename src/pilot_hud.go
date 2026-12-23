@@ -132,6 +132,13 @@ func findHUD() string {
 	if p := os.Getenv("NABU_PILOT_HUD"); p != "" {
 		return p
 	}
+	return bundledHUD()
+}
+
+// bundledHUD is the overlay that was installed with the agent. A control
+// session takes only this one: a program from the environment could show
+// nothing.
+func bundledHUD() string {
 	exe, e := os.Executable()
 	if e != nil {
 		return ""

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 )
@@ -15,6 +17,22 @@ func (r *recIndicator) Visible() bool      { return true }
 func (r *recIndicator) HideForCapture() func() {
 	r.log = append(r.log, "hide")
 	return func() { r.log = append(r.log, "restore") }
+}
+
+// A program named by the environment may be the pilot's overlay, but never the
+// required indicator of a control session: it could show nothing.
+func TestBundledHUD(t *testing.T) {
+	other := filepath.Join(t.TempDir(), "other")
+	if e := os.WriteFile(other, nil, 0o700); e != nil {
+		t.Fatal(e)
+	}
+	t.Setenv("NABU_PILOT_HUD", other)
+	if got := findHUD(); got != other {
+		t.Errorf("the pilot's overlay: %q", got)
+	}
+	if got := bundledHUD(); got == other {
+		t.Error("the environment replaced the indicator")
+	}
 }
 
 func TestIndicatorHUD(t *testing.T) {

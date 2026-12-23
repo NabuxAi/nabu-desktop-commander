@@ -302,10 +302,9 @@ func pilotRun(args []string) error {
 		defer ind.Close()
 		hud = &indicatorHUD{ind: ind}
 		go func() {
-			select {
-			case <-ind.Stopped():
+			if why := watchIndicator(ctx, ind.Stopped(), func() bool { return indicatorSeen(ind) }, indicatorGrace); why != "" {
+				fmt.Fprintf(os.Stderr, "stopped (%s)\n", why)
 				cancel()
-			case <-ctx.Done():
 			}
 		}()
 	} else if hudPath != "" && hudPath != "off" && !*dry {

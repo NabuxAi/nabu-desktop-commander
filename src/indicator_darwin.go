@@ -8,8 +8,8 @@ import (
 
 // newIndicator must stay cheap: status calls it to read Level.
 func newIndicator() Indicator {
-	path := findHUD()
-	if path == "" || !fileExists(path) {
+	path := bundledHUD()
+	if path == "" {
 		return noIndicator{macNoHUD}
 	}
 	return &macIndicator{path: path, stopped: make(chan string, 1), done: make(chan struct{})}
