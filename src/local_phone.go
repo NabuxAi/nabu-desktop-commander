@@ -185,7 +185,7 @@ func (a *localAndroid) start(ctx context.Context, avd string, show bool) (string
 	}
 	// Read-only: the saved virtual device is never changed, so tests start
 	// clean and cannot spoil it for anyone else.
-	args := []string{"-avd", avd, "-read-only", "-no-snapshot-save", "-no-boot-anim", "-no-audio"}
+	args := []string{"-avd", avd, "-read-only", "-no-snapshot-save", "-no-boot-anim", "-no-audio", "-gpu", "host"}
 	if !show {
 		args = append(args, "-no-window")
 	}
@@ -194,11 +194,16 @@ func (a *localAndroid) start(ctx context.Context, avd string, show bool) (string
 	if e = cmd.Start(); e != nil {
 		return "", e
 	}
+	if e = tieToThisProcess(cmd.Process); e != nil {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return "", fmt.Errorf("the emulator could not be tied to this session: %w", e)
+	}
 	exited := make(chan struct{})
 	go func() { _ = cmd.Wait(); close(exited) }()
 	wait, cancel := context.WithTimeout(ctx, 4*time.Minute)
 	defer cancel()
-	serial := ""
+	serial, booted := "", false
 	for {
 		select {
 		case <-exited:
@@ -206,8 +211,9 @@ func (a *localAndroid) start(ctx context.Context, avd string, show bool) (string
 		case <-wait.Done():
 			if serial == "" {
 				_ = cmd.Process.Kill()
+				return "", errors.New("the emulator did not start in time")
 			}
-			return "", errors.New("the emulator was not ready in time")
+			return "", errors.New(serial + " started but is still too slow to use; this computer may be busy. Try android_look again in a minute, or stop it")
 		case <-time.After(2 * time.Second):
 		}
 		if serial == "" {
@@ -229,9 +235,26 @@ func (a *localAndroid) start(ctx context.Context, avd string, show bool) (string
 			}
 			continue
 		}
-		if out, e := a.shell(wait, serial, "getprop", "sys.boot_completed"); e == nil && strings.TrimSpace(out) == "1" {
-			return serial, nil
+		if !booted {
+			out, e := a.shell(wait, serial, "getprop", "sys.boot_completed")
+			booted = e == nil && strings.TrimSpace(out) == "1"
+			continue
 		}
+		// Android reports a finished boot long before it answers well, so wait
+		// until the screen can really be read.
+		list, e := a.readElements(wait, serial)
+		if e != nil || len(list) == 0 {
+			continue
+		}
+		// On a busy computer Android's own parts are reported as "not
+		// responding" while they start. No tested app runs yet, so keep waiting.
+		if el, e := findAndroid(list, "aerr_wait"); e == nil {
+			if by, e := a.shrink(wait, serial); e == nil {
+				_, _ = a.shell(wait, serial, "input", "tap", strconv.Itoa(el.X*by), strconv.Itoa(el.Y*by))
+			}
+			continue
+		}
+		return serial, nil
 	}
 }
 
@@ -374,7 +397,25 @@ func parseAndroidElements(raw []byte, by int) ([]androidElement, error) {
 	}
 }
 
-func (a *localAndroid) elements(ctx context.Context, serial string) ([]androidElement, error) {
+// elements tries again when a read fails: Android refuses while something on
+// the screen is moving, and a busy device drops the reader now and then.
+func (a *localAndroid) elements(ctx context.Context, serial string) (list []androidElement, e error) {
+	for try := 0; try < 4; try++ {
+		if try > 0 {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(2 * time.Second):
+			}
+		}
+		if list, e = a.readElements(ctx, serial); e == nil {
+			return list, nil
+		}
+	}
+	return nil, e
+}
+
+func (a *localAndroid) readElements(ctx context.Context, serial string) ([]androidElement, error) {
 	by, e := a.shrink(ctx, serial)
 	if e != nil {
 		return nil, e

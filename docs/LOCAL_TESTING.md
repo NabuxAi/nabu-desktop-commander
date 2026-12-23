@@ -47,6 +47,9 @@ pass its script with `--browser-entry`; this has not been tested there yet.
   not accept other scripts, Persian included.
 - An emulator is started read-only: nothing done in it is saved, so install the
   app again after each start.
+- A started emulator uses about 2 GB of memory and a lot of processor time.
+  Windows closes it together with the AI session, even after a crash; on macOS
+  and Linux only a normal end does that.
 - It does not control desktop programs or iPhones.
 
 ## Test
