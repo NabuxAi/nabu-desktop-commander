@@ -24,6 +24,8 @@ bash deploy/deploy.sh rollback --host HOST --to STAMP --apply
    connect again by themselves.
 5. Asks the public address as a visitor and as an AI client. If an answer is wrong, the old
    container comes back.
+6. Removes `state.json.before` when everything was right: a request that was open at that moment
+   holds its text. For a longer way back make your own copy first, and remove it later.
 
 The old container stays, stopped, as `nabu-commander-gateway-before-STAMP`. Remove old ones by
 hand when the release has run well for some days.
@@ -54,14 +56,15 @@ Secrets stay on the server and the script neither reads nor prints them:
 4. `NABU_CLOUD_CONTROL=1`.
 
 After the first release look at one line of `docker logs`: it must begin with the address of the
-visitor. If every line has the same private address, Traefik does not pass the address on, and the
-limit on failed sign-ins would count all visitors as one.
+visitor. If every line has the same private address, Traefik does not pass the address on. The
+limit on failed sign-ins would then count all visitors as one, and the limit on open requests in
+`nginx.conf` would not work at all.
 
 ## Going back
 
 `rollback` starts the container that ran before. The state stays as it is. A gateway older than 0.7
-drops personal access tokens at its first save; `state.json.before` in the folder of the release
-still has what was there before it.
+drops personal access tokens at its first save, so after going back their owners have to make new
+ones. When a release fails its own check, `state.json.before` in its folder still has them.
 
 ## Not tried yet
 

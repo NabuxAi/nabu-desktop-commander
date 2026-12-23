@@ -164,11 +164,11 @@ exec nginx -c /opt/nabu-nginx.conf -g 'daemon off;'
 RUN
 chmod 644 run.sh
 cat > create.sh <<'CREATE'
-# create.sh NAME STATE_DIR DOCKER_OPTIONS...: the container of this release, with the limits of the live one
+# create.sh NAME STATE_DIR DOCKER_OPTIONS...: the container of this release
 name="$1" state="$2"
 shift 2
 here="$(cd "$(dirname "$0")" && pwd)"
-docker create --name "$name" --user 101:101 --read-only --tmpfs /tmp:rw,nosuid,nodev,mode=1777 \
+docker create --name "$name" --user 101:101 --read-only --tmpfs /tmp:rw,nosuid,nodev,mode=1777,size=384m --memory 1g \
   --cap-drop ALL --security-opt no-new-privileges:true --log-opt max-size=10m --log-opt max-file=3 \
   --env-file "$here/../../gateway.env" --env-file "$here/settings.env" \
   --mount "type=bind,src=$here/nabu-commander,dst=/opt/nabu-commander,readonly" \
@@ -224,6 +224,10 @@ REMOTE
   if [[ -n "$apply" ]]; then sleep 3; fi
   if ! check_site; then give_back; exit 1; fi
   echo
+  # The copy was made while requests could be open, and an open request holds its text.
+  remote 'the release is good: remove the copy of the state' <<'REMOTE'
+rm -f "$base/releases/$stamp/state.json.before"
+REMOTE
   if [[ -n "$apply" ]]; then
     echo "Release $version runs. Way back: deploy/deploy.sh rollback --host $host --to $stamp --apply"
   else

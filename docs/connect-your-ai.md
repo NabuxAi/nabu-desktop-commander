@@ -102,7 +102,7 @@ All variables are optional.
 |---|---|
 | `NABU_MCP_OAUTH_CLIENT_IDS` | OAuth clients whose tokens are accepted, separated by commas. Replaces the default `nabu-commander-chatgpt`, so repeat that one. List only clients that are used for Nabu Commander alone. |
 | `NABU_MCP_TOKENS=0` | Refuses every personal token at once and switches off the token routes. |
-| `NABU_MCP_CONTROL_SCOPE` | Name of an OAuth scope that a signed-in client needs for remote control. |
+| `NABU_MCP_CONTROL_SCOPE` | Name of an OAuth scope that a signed-in client needs for remote control. Without it every signed-in client may ask for a session. |
 | `NABU_MCP_REQUIRE_RESOURCE_AUD=1` | Accepts only OAuth tokens issued for this address. Leave it off until NabuAuth issues such tokens. |
 | `NABU_MCP_CHALLENGE_STATUS=200` | Answers a tool call without a credential with HTTP 200 for every client. By default only ChatGPT gets 200, and all others get the 401 they need to start a sign-in. |
 | `NABU_MCP_LEGACY_LENIENT=1` | Way back to the checks of version 0.6: a credential counts for tool calls only, the protocol header is not checked, and wrong credentials are not limited. |

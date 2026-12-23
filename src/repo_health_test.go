@@ -269,6 +269,14 @@ func TestNginxWhitelistCoversRoutes(t *testing.T) {
 			t.Errorf("missing: %s", want)
 		}
 	}
+	for _, want := range []string{"worker_connections 16384;", "worker_rlimit_nofile 32768;", "limit_conn visitor 200;", "client_body_timeout 15s;", `location ^~ /auth/nabu/ { error_log /dev/stderr crit;`} {
+		if !strings.Contains(conf, want) {
+			t.Errorf("one visitor could take the gateway down, or a sign-in code could reach the log; missing: %s", want)
+		}
+	}
+	if script := repoHealthRead(t, "deploy/deploy.sh"); !regexp.MustCompile(`--tmpfs /tmp:\S*size=\d+m --memory \d+g`).MatchString(script) {
+		t.Error("the container needs a size for /tmp and for its memory")
+	}
 	format := regexp.MustCompile(`log_format [^;]*;`).FindString(conf)
 	for _, secret := range []string{"$http_authorization", "$request ", "$request_uri", "$args", "$query_string", "$http_cookie", "$request_body", "$http_referer"} {
 		if format == "" || strings.Contains(format+" ", secret) {

@@ -22,6 +22,10 @@ Windows limits that stay: windows opened with administrator rights, the lock scr
 | The official MCP client library, versions 1.32 and 2.3 | Tested the same day in the same way; without a token every call was refused |
 | ChatGPT, Claude (web, desktop, phone), Gemini CLI, Codex, Cursor, VS Code | Not tried against this version. The steps in [connect-your-ai.md](connect-your-ai.md) come from their documentation |
 
+## Security
+
+An independent review of the code on 2026-12-23 found no way from one account to the computers of another, and no way for the server to switch control on. It found ways to stall the server and a way for an AI in a session to switch off the questions for later sessions; these are closed and have tests. The review did not cover the phone apps, the installers, the sign-in service or a real screen.
+
 ## The rest
 
 | Feature | State |
