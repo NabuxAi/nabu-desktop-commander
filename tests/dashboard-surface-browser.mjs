@@ -366,8 +366,11 @@ test('a token is shown once and kept nowhere', async (browser, site) => {
   assert.ok(!(await traces()).includes(secret), 'the token stands in storage, the address, an attribute or the text');
   await page.key('Escape');
   assert.equal(await page.seen('#tokenResult'), true, 'Escape must not throw the token away');
+  // Read in the same click: the close event of a dialog comes later, and the token must not wait for it.
+  await page.run(`document.querySelector('#tokenDone').addEventListener('click',()=>{window.left=document.querySelector('#tokenValue').value})`);
   await page.click('#tokenDone');
   await page.hides('#tokenDialog');
+  assert.equal(await page.run('window.left'), '', 'the token is gone with the click');
   assert.equal(await page.run(`document.querySelector('#tokenValue').value`), '');
   assert.equal(await page.run('document.activeElement.id'), 'tokenNew', 'the focus returns to the button');
   assert.ok(!(await traces()).includes(secret) && !page.console.join().includes(secret));
