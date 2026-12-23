@@ -33,7 +33,11 @@ function findBrowser() {
 const go = source('web_pages.go'), html = source('dashboard.html');
 const constant = name => go.match(new RegExp(`const ${name} = "([^"]+)"`))[1];
 const csp = constant('cspDashboard'), permissions = constant('permDashboard');
-const JPEG = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=', 'base64');
+// Draws a plain desktop of a real size; the browser of the test makes the JPEG.
+let JPEG;
+const DESKTOP = `(()=>{const c=document.createElement('canvas'),g=c.getContext('2d'),box=(x,y,w,h,f)=>{g.fillStyle=f;g.fillRect(x,y,w,h)};c.width=1280;c.height=800;
+  box(0,0,1280,800,'#2b5d8a');box(0,760,1280,40,'#16202c');box(180,90,820,560,'#f6f7f9');box(180,90,820,40,'#dfe5ec');g.font='18px sans-serif';g.fillStyle='#222';g.fillText('Invoices',200,116);
+  for(let i=0;i<9;i++){box(200,150+i*50,780,1,'#d5dae0');g.fillStyle='#333';g.fillText('2026-'+String(i+1).padStart(2,'0')+'-14 scan.pdf',240,182+i*50);box(206,166+i*50,20,20,'#c2413a')}return c.toDataURL('image/jpeg',.7).split(',')[1]})()`;
 const OLD = 'This device has not reported that it can hold control sessions.';
 
 function newWorld(change = {}) {
@@ -454,6 +458,9 @@ test('a session: ask, refuse, silence, approve, stop', async (browser, site) => 
   assert.ok(await page.run(`document.querySelector('#sessionStop').getBoundingClientRect().height>=52`), 'Stop is large');
   await page.shot('active-session', '#control-panel');
   await page.run('scrollTo(0,document.body.scrollHeight)'); await pause(200);
+  await page.pick('#theme', 'light');
+  assert.equal(await page.run(`getComputedStyle(document.querySelector('#controlBanner')).backgroundColor`), 'rgb(255, 255, 255)', 'the banner covers what is behind it');
+  await page.pick('#theme', 'dark');
   assert.ok(await page.run(`(b=>b.top>=0&&b.bottom<=innerHeight)(document.querySelector('#controlBanner button').getBoundingClientRect())`), 'Stop stays in sight');
   await page.click('#controlBanner button');
   await page.says('#sessionState', 'stopped from here');
@@ -650,7 +657,7 @@ for (const lang of ['en', 'fa']) for (const theme of ['dark', 'light']) test(`la
   for (const width of [320, 390, 1280]) {
     await page.size(width);
     await page.click('#logout').catch(e => { throw Error(`sign-out at ${width}: ${e.message}`); });
-    world.account = 'A'; await page.go(); await page.shows('#goalForm');
+    await page.shows('#ssoBox'); world.account = 'A'; await page.go(); await page.shows('#goalForm');
     await page.layout(`${width} ready`);
     await page.shot(`${lang}-${theme}-${width}-top`);
     await page.shot(`${lang}-${theme}-${width}-ready`, '#control-panel');
@@ -687,6 +694,7 @@ if (!file) { console.log('skipped: no Chromium found. Set CHROME_PATH to a brows
 if (typeof WebSocket === 'undefined') { console.log('skipped: this test needs Node 22 or newer.'); process.exit(0); }
 if (shots) mkdirSync(shots, { recursive: true });
 const site = await serve(), browser = await launch(file);
+JPEG = Buffer.from(await (await openPage(browser, site, { path: '/404' })).run(DESKTOP), 'base64');
 let failed = 0;
 try {
   for (const { name, work } of cases.filter(c => c.name.includes(only))) {
