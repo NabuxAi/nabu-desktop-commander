@@ -131,10 +131,6 @@ func openLink(address string) error {
 	}
 }
 
-func connectDesktop(launchOnly bool) error {
- return connectDesktopProfile(launchOnly, nil)
-}
-
 func connectDesktopProfile(launchOnly bool,args []string) error {
  flags := flag.NewFlagSet("connect",flag.ContinueOnError)
  profile := flags.String("profile","default","local account profile")

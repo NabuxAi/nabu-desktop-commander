@@ -1,7 +1,692 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nabu Commander Cloud — Your computers, everywhere</title><meta name="description" content="Connect your computers to AI. 10,000 free cloud requests every month."><style>
-:root{color-scheme:dark;--ink:#f8f6ff;--muted:#b7b6d1;--line:#ffffff26;--accent:#c5b4ff;--mint:#a7f7dc}*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;color:var(--ink);font:16px/1.6 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;background:radial-gradient(ellipse at 15% 2%,#624077 0,transparent 37%),radial-gradient(ellipse at 95% 20%,#1e5361 0,transparent 32%),radial-gradient(ellipse at 60% 85%,#34265a,transparent 48%),#141329}a{color:inherit;text-decoration:none}a:focus-visible{outline:3px solid var(--mint);outline-offset:4px}.wrap{max-width:1180px;padding:0 28px;margin:auto}header{position:sticky;top:0;z-index:9;background:#1b1833b8;backdrop-filter:blur(28px);border-bottom:1px solid var(--line)}nav{height:76px;display:flex;align-items:center;justify-content:space-between;gap:24px}.brand{display:flex;align-items:center;gap:12px;font-weight:750;letter-spacing:-.4px}.logo{width:42px;height:42px;display:grid;place-items:center;border-radius:14px;background:linear-gradient(145deg,#d4ccff,#9c76f2 58%,#654baf);box-shadow:inset 0 1px 3px #fff9,0 8px 25px #9273ff45;color:#fff;font:700 22px monospace}.navlinks{display:flex;gap:25px;align-items:center;color:var(--muted);font-size:14px}.btn{display:inline-flex;justify-content:center;align-items:center;padding:12px 22px;min-height:46px;border-radius:14px;border:1px solid #ffffff38;background:#ffffff10;font-weight:650;font-size:14px;transition:transform .2s,background .2s}.btn:hover{transform:translateY(-2px);background:#ffffff25}.primary{background:linear-gradient(135deg,#ded3ff,#b39aff);color:#27184d;border-color:#ddd0ff;box-shadow:0 10px 32px #8761ff45,inset 0 1px 1px #fff9}.primary:hover{background:#ded3ff}.hero{text-align:center;padding:85px 0 45px}.tag{display:inline-flex;gap:8px;align-items:center;padding:6px 13px;border:1px solid #bbabff55;border-radius:99px;color:#dfd3ff;background:#a78bfa18;font-size:12px;letter-spacing:.7px}.dot{display:inline-block;width:8px;height:8px;background:var(--mint);box-shadow:0 0 12px #85ffd0;border-radius:50%}h1{font-size:clamp(44px,7vw,86px);line-height:1.04;letter-spacing:-.065em;margin:24px 0}h1 span{background:linear-gradient(110deg,#fff 10%,#cbb5ff 52%,#a0f0e5);color:transparent;background-clip:text;-webkit-background-clip:text}.hero p{max-width:650px;margin:0 auto 28px;color:var(--muted);font-size:19px}.cta{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}.sub{font-size:12px;color:var(--muted);margin-top:15px}.glass{border:1px solid #ffffff30;background:linear-gradient(135deg,#ffffff18,#ffffff06);box-shadow:inset 0 1px 1px #ffffff25,0 22px 70px #08071755;backdrop-filter:blur(18px);border-radius:24px}.preview{max-width:980px;margin:10px auto 0;overflow:hidden;transform:perspective(1500px) rotateX(2deg)}.window{height:46px;display:flex;align-items:center;gap:7px;padding:0 17px;border-bottom:1px solid var(--line);background:#ffffff09}.traffic{width:10px;height:10px;border-radius:50%;background:#f19bae}.traffic:nth-child(2){background:#f8d59b}.traffic:nth-child(3){background:#a0e7c6}.window small{margin:auto;color:#ddd5ee;letter-spacing:.5px}.mock{display:grid;grid-template-columns:210px 1fr;text-align:left;min-height:390px}.sidebar{padding:25px 15px;border-right:1px solid var(--line);background:#ffffff08}.sidebar small{color:var(--muted);font-size:10px;letter-spacing:1.5px}.navitem{display:block;padding:11px;border-radius:10px;font-size:13px;color:var(--muted);margin:6px 0}.navitem.selected{background:#c0abff28;color:#eee7ff}.mockbody{padding:30px}.mockbody h2{font-size:24px;margin:0 0 5px;letter-spacing:-.7px}.mockbody p{margin:0;font-size:12px;color:var(--muted)}.stats{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:20px 0}.stat{padding:17px;border-radius:16px;border:1px solid var(--line);background:#ffffff0c}.stat strong{display:block;font-size:28px;letter-spacing:-1px}.stat small,.device small{color:var(--muted)}.bar{height:7px;border-radius:20px;background:#ffffff1b;margin:10px 0}.bar i{display:block;width:24%;height:100%;border-radius:20px;background:linear-gradient(90deg,#b7a0ff,#9df1de)}.device{border-top:1px solid var(--line);padding:15px 0;display:flex;align-items:center;gap:14px}.screen{width:42px;height:32px;border-radius:6px;border:2px solid #c9baff;background:linear-gradient(135deg,#8778be,#354a65)}.device span:last-child{margin-left:auto;font-size:12px;color:var(--mint)}.section{padding:90px 0 0}.heading{text-align:center;max-width:670px;margin:0 auto 32px}.heading h2{font-size:clamp(30px,4.5vw,48px);line-height:1.12;letter-spacing:-.045em;margin:8px 0 12px}.heading p{color:var(--muted)}.features{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}.feature{padding:26px}.feature i{display:grid;place-items:center;width:45px;height:45px;border-radius:14px;background:linear-gradient(135deg,#b6a3ff52,#6cdbd42b);font-style:normal;color:#d7caff;font-size:23px}.feature h3{margin:16px 0 7px;letter-spacing:-.5px}.feature p{color:var(--muted);font-size:14px;margin:0}.plans{display:grid;grid-template-columns:1fr 1fr;gap:22px;max-width:820px;margin:auto}.plan{padding:32px;display:flex;flex-direction:column}.pro{border-color:#c0a7ff80;background:linear-gradient(145deg,#9d78f52e,#ffffff09);box-shadow:inset 0 1px 1px #fff4,0 25px 80px #6c45e632}.plan h3{font-size:21px;margin:0}.price{font-size:54px;letter-spacing:-3px;font-weight:750;line-height:1.2;margin:20px 0 6px}.price small{font-size:14px;font-weight:450;letter-spacing:0;color:var(--muted)}.plan p{color:var(--muted);margin:0}.plan ul{list-style:none;padding:20px 0;flex:1;line-height:2.15;margin:0;font-size:14px}.plan li:before{content:"✓";color:var(--mint);margin-right:10px}.plan .btn{width:100%}.fine{font-size:12px!important;line-height:1.6;margin-top:13px!important}.faq{max-width:820px;margin:auto}.faq details{border-bottom:1px solid var(--line);padding:18px 0}.faq summary{font-weight:650;cursor:pointer}.faq p{color:var(--muted);font-size:14px}.footer{margin-top:80px;padding:25px 0;border-top:1px solid var(--line);color:var(--muted);font-size:13px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.footer a:hover{color:white}@media(max-width:740px){.wrap{padding:0 18px}.navlinks a:not(.btn){display:none}.brand{font-size:13px}.logo{width:34px;height:34px}.hero{padding:55px 0 35px}.hero p{font-size:16px}.mock{grid-template-columns:1fr;min-height:300px}.sidebar{display:none}.mockbody{padding:20px}.features,.plans{grid-template-columns:1fr}.section{padding-top:62px}.preview{transform:none}.plan{padding:25px}.stat strong{font-size:23px}.navlinks{gap:0}}@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn{transition:none}}
-@keyframes auroraFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}@keyframes auroraOrbit{0%,100%{opacity:.75}50%{opacity:1}}.aurora-art{display:block;width:100%;height:auto;overflow:visible}.aurora-float{animation:auroraFloat 6s ease-in-out infinite}.aurora-orbit{animation:auroraOrbit 4s ease-in-out infinite}@media(prefers-reduced-motion:reduce){.aurora-float,.aurora-orbit{animation:none!important}}body{background:radial-gradient(ellipse at 78% 12%,#472080 0,transparent 38%),radial-gradient(ellipse at 5% 38%,#50247b 0,transparent 36%),radial-gradient(ellipse at 93% 57%,#183b6b 0,transparent 34%),#110b2b}.wrap{max-width:1360px}header{top:12px;margin:12px auto 0;max-width:1320px;width:calc(100% - 36px);border:1px solid #b99bff50;border-radius:60px;background:linear-gradient(120deg,#67439855,#241942a8);box-shadow:inset 0 1px 1px #ffffff32,0 12px 40px #07051b44}nav{height:67px}.logo{background:linear-gradient(140deg,#9b6eff,#4435be 60%,#62d9fd);box-shadow:inset 0 1px 2px #fff9,0 6px 25px #8d5dff60}.brand{line-height:1.15}.brand small{display:block;font-weight:450;font-size:12px;color:#cfc3ee}.hero{display:grid;grid-template-columns:1fr 1.12fr;gap:15px;text-align:left;align-items:center;padding:76px 0 44px}.hero h1{font-size:clamp(43px,5.5vw,78px);letter-spacing:-.055em;line-height:1.06}.hero p{margin:0 0 24px;max-width:560px}.cta{justify-content:flex-start}.primary{background:linear-gradient(110deg,#88eaff,#c79aff 62%,#e8b6ff);border-radius:28px;box-shadow:0 0 22px #a36bff73,inset 0 1px 2px #fff9;color:#161034}.primary:hover{background:linear-gradient(110deg,#baf4ff,#e5c3ff)}.hero-art{min-width:0;filter:drop-shadow(0 12px 26px #381e7b80)}.hero-features{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px;margin:0 0 58px}.hero-features a{display:flex;align-items:center;gap:12px;min-height:105px;padding:18px;border:1px solid #c2a5ff66;border-radius:23px;background:linear-gradient(135deg,#c387ff37,#5243ab33 70%,#47c8ec35);box-shadow:inset 0 1px 1px #fff5,0 12px 32px #05031a30;transition:transform .2s,border-color .2s}.hero-features a:hover{transform:translateY(-3px);border-color:#d7bcff}.hero-features i{font-style:normal;font-size:32px;color:#c3b2ff;text-shadow:0 0 18px #b388ff}.preview{transform:none;background:linear-gradient(145deg,#362362,#19143e 65%,#243a62);border-color:#b4a0ff60}.mock .sidebar{background:#b0a4ff0e}.mock .navitem.selected{background:linear-gradient(125deg,#9471dc66,#5d63c359)}.mockbody .stat,.feature,.plan{background:linear-gradient(145deg,#8265c82c,#38307536);border-color:#b3a0ff45}.feature i{box-shadow:inset 0 1px 1px #fff5,0 7px 20px #6f4aff50}.section{scroll-margin-top:80px}.preview h2{font-size:30px}.preview .aurora-art{width:min(100%,370px);margin:auto}.preview .mockbody{text-align:center}.preview .stats{text-align:left}.preview .device{text-align:left}@media(max-width:850px){header{top:5px;width:calc(100% - 20px)}nav{height:58px}.hero{grid-template-columns:1fr;text-align:center;padding:48px 0 18px}.hero p{margin:0 auto 24px}.cta{justify-content:center}.hero-art{max-width:520px;margin:auto}.hero-features{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:30px}.hero-features a{min-height:78px;padding:12px;font-size:13px}.hero-features i{font-size:25px}.preview .mockbody{padding:17px}}@media(prefers-reduced-motion:reduce){.hero-features a{transition:none}}.aurora-front{animation:auroraOrbit 4s ease-in-out infinite}.aurora-signal{animation:auroraOrbit 2.4s ease-in-out infinite;filter:drop-shadow(0 0 5px #79e9ff)}.aurora-art .aurora-float{transform-box:fill-box;transform-origin:center}.aurora-art{isolation:isolate}@media(prefers-reduced-motion:reduce){.aurora-front,.aurora-signal{animation:none!important}}/* Aurora glass: approved visual direction */ :root{--ink:#f5f3ff;--muted:#ccc3e9;--line:#d9c8ff36;--mint:#63f3cb}body{background:radial-gradient(ellipse at 7% 14%,#673ab769,transparent 42%),radial-gradient(ellipse at 92% 22%,#00d9ff26,transparent 32%),radial-gradient(ellipse at 70% 72%,#673ab755,transparent 48%),#130c29}header{background:#130c29ac}.logo{background:linear-gradient(145deg,#00d9ff,#ab76ff 48%,#673ab7);box-shadow:0 0 24px #ab76ff60,inset 0 1px 2px #fff9;font:850 26px system-ui}.primary{color:#100b23;background:linear-gradient(110deg,#00d9ff,#ab76ff);border-color:#e7d9ff;box-shadow:0 0 24px #00d9ff38,inset 0 1px 2px #fff9}.primary:hover{background:linear-gradient(110deg,#8df3ff,#d3b7ff)}.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);align-items:center;text-align:left;padding:68px 0 46px;gap:12px}.hero h1{font-size:clamp(42px,5.3vw,76px);letter-spacing:-.055em}.hero h1 span{background-image:linear-gradient(100deg,#f4c5ff,#ab76ff 50%,#00d9ff)}.hero p{margin:0 0 24px}.hero .cta{justify-content:flex-start}.hero .sub{max-width:500px}.aurora-art{min-width:0;filter:drop-shadow(0 18px 22px #0b061d80)}.aurora-art svg{width:100%;height:auto;overflow:visible}.orbit{transform-origin:330px 245px;animation:orbitglow 5s ease-in-out infinite}.float-one,.float-two,.float-three{animation:cardglow 4s ease-in-out infinite}.float-two{animation-delay:-1.4s}.float-three{animation-delay:-2.6s}.machine{animation:cardglow 5s ease-in-out infinite}@keyframes orbitglow{50%{opacity:.55}}@keyframes cardglow{50%{filter:drop-shadow(0 0 9px #ab76ff)}}.glass{background:linear-gradient(140deg,#ab76ff24,#6f83c411 65%,#00d9ff0c);border-color:#c5b2ff45;box-shadow:inset 0 1px 1px #fff4,0 22px 65px #08071755}.preview{max-width:1080px;transform:none}.sidebar{background:#ab76ff12}.navitem.selected{background:linear-gradient(110deg,#673ab7,#ab76ff70);box-shadow:0 0 15px #ab76ff38}.feature{transition:transform .25s,border-color .25s}.feature:hover{transform:translateY(-3px);border-color:#ab76ff}.feature i{background:linear-gradient(145deg,#ab76ff55,#00d9ff22);box-shadow:inset 0 1px 1px #fff6,0 6px 22px #673ab744}.platforms{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0 0}.platforms span{border:1px solid #ab76ff55;background:#ffffff0b;border-radius:11px;padding:6px 12px;font-size:13px}.screen{background:linear-gradient(145deg,#ab76ff,#27235d 58%,#00d9ff)}@media(max-width:740px){.hero{grid-template-columns:1fr;text-align:center;padding:42px 0 25px}.hero .cta,.platforms{justify-content:center}.hero p,.hero .sub{margin-left:auto;margin-right:auto}.aurora-art{max-width:480px;margin:auto}.hero h1{font-size:clamp(38px,9vw,60px)}}@media(prefers-reduced-motion:reduce){.aurora-art *{animation:none!important}.feature{transition:none}}
-</style></head><body><header><nav class="wrap"><a class="brand" href="/"><span class="logo"><svg viewBox="0 0 48 48" width="28" height="28" aria-hidden="true"><path d="M24 2Q29 19 46 24Q29 29 24 46Q19 29 2 24Q19 19 24 2Z" fill="#eee9ff" stroke="#b6ebff" stroke-width="1.2"/></svg></span><span>Nabu<small>Desktop Commander</small></span></a><div class="navlinks"><a href="#features">Features</a><a href="#pricing">Pricing</a><a href="https://github.com/NabuxAi/nabu-desktop-commander/releases">Download</a><a class="btn" href="/connect">Open workspace</a></div></nav></header><main class="wrap"><section class="hero"><div class="hero-copy"><span class="tag"><span class="dot"></span> YOUR AI, CONNECTED TO YOUR DESKTOP</span><h1>Nabu Desktop<br><span>Commander</span></h1><p>Give your AI a secure connection to your own computers. Open sites, search the web, launch approved apps and follow real request results from one workspace.</p><div class="cta"><a class="btn primary" href="/connect">Get started — free</a><a class="btn" href="https://github.com/NabuxAi/nabu-desktop-commander/releases">Download Commander</a></div><div class="sub">10,000 accepted cloud requests every month · No card required for Free</div></div><div class="hero-art"><svg class="aurora-art" viewBox="0 0 640 390" role="img" aria-label="Nabu laptop surrounded by luminous rings" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="ar-screen" x2="1" y2="1"><stop stop-color="#13295e"/><stop offset=".5" stop-color="#4724a6"/><stop offset="1" stop-color="#141038"/></linearGradient><linearGradient id="ar-metal" x2="0" y2="1"><stop stop-color="#e6e7ff"/><stop offset=".5" stop-color="#9384bf"/><stop offset="1" stop-color="#342b67"/></linearGradient><linearGradient id="ar-ring"><stop stop-color="#59f5ff"/><stop offset=".5" stop-color="#b185ff"/><stop offset="1" stop-color="#7a45ff"/></linearGradient><radialGradient id="ar-glow"><stop stop-color="#ac59ff" stop-opacity=".65"/><stop offset="1" stop-color="#3816ad" stop-opacity="0"/></radialGradient><filter id="ar-blur"><feGaussianBlur stdDeviation="9"/></filter><linearGradient id="ar-mark" x2="1" y2="1"><stop stop-color="#effbff"/><stop offset=".35" stop-color="#64deff"/><stop offset=".68" stop-color="#a77bff"/><stop offset="1" stop-color="#eaa6ff"/></linearGradient><linearGradient id="ar-edge" x2="1" y2="1"><stop stop-color="#eff5ff"/><stop offset=".28" stop-color="#605db1"/><stop offset=".62" stop-color="#b99cf8"/><stop offset="1" stop-color="#53d8fa"/></linearGradient><linearGradient id="ar-reflect" x2="1" y2="1"><stop stop-color="#dffaff" stop-opacity=".37"/><stop offset=".5" stop-color="#b9a4ff" stop-opacity=".04"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><radialGradient id="ar-blue"><stop stop-color="#54edff" stop-opacity=".85"/><stop offset="1" stop-color="#147cff" stop-opacity="0"/></radialGradient><radialGradient id="ar-purple"><stop stop-color="#d882ff" stop-opacity=".88"/><stop offset="1" stop-color="#8c29ff" stop-opacity="0"/></radialGradient><clipPath id="ar-display"><path d="M190 66 L481 47 467 237 179 246Z"/></clipPath><filter id="ar-shine"><feGaussianBlur stdDeviation="3"/></filter></defs><ellipse cx="320" cy="240" rx="300" ry="145" fill="url(#ar-glow)"/><g class="aurora-orbit" fill="none" stroke="url(#ar-ring)"><ellipse cx="320" cy="288" rx="292" ry="74" stroke-width="12" opacity=".4" filter="url(#ar-blur)"/><ellipse cx="320" cy="288" rx="292" ry="74" stroke-width="3"/><ellipse cx="320" cy="288" rx="260" ry="60" opacity=".4"/><circle cx="64" cy="252" r="5" fill="#b5faff" stroke="none"/><circle cx="563" cy="332" r="5" fill="#e6b4ff" stroke="none"/></g><g class="aurora-float"><path d="M180 62 Q180 50 193 50 L478 33 Q493 33 493 47 L478 247 166 257Z" fill="#111028" stroke="url(#ar-edge)" stroke-width="3"/><path d="M190 66 L481 47 467 237 179 246Z" fill="url(#ar-screen)"/><g clip-path="url(#ar-display)"><ellipse cx="197" cy="100" rx="150" ry="117" fill="url(#ar-blue)"/><ellipse cx="467" cy="195" rx="180" ry="136" fill="url(#ar-purple)"/><path d="M158 130 C274 69 340 260 501 112" fill="none" stroke="#b27bff" stroke-width="25" opacity=".32" filter="url(#ar-blur)"/><path d="M162 196 C280 300 362 93 500 148" fill="none" stroke="#54dfff" stroke-width="10" opacity=".4" filter="url(#ar-shine)"/></g><path d="M180 207 C280 118 340 257 476 128 L468 237 179 246Z" fill="#8a54ff" opacity=".48"/><path d="M182 225 C300 276 371 132 474 165 L468 237 179 246Z" fill="#24d5f3" opacity=".32"/><path d="M326 91 C339 123 351 137 385 148 C351 160 339 176 326 210 C313 176 301 160 267 148 C301 137 313 123 326 91Z" fill="#b883ff" opacity=".75" filter="url(#ar-blur)"/><path d="M326 91 C339 123 351 137 385 148 C351 160 339 176 326 210 C313 176 301 160 267 148 C301 137 313 123 326 91Z" fill="url(#ar-mark)" stroke="#e9deff" stroke-width="2"/><path d="M326 95 Q330 135 381 148 Q335 152 326 205 Q321 162 271 148 Q316 142 326 95Z" fill="url(#ar-reflect)"/><path d="M193 69 L480 50 397 114 185 184Z" fill="url(#ar-reflect)" opacity=".47"/><path d="M301 57 L301 66 Q302 70 308 70 L340 68 Q346 68 347 64 L347 54Z" fill="#100c22"/><circle cx="324" cy="62" r="2" fill="#6283b2"/><path d="M166 257 L478 247 555 289 Q562 299 547 303 L91 314 Q76 313 84 304Z" fill="url(#ar-metal)" stroke="#d7d1ff" stroke-width="1.5"/><path d="M187 262 L455 255 493 278 142 287Z" fill="#211a48"/><g transform="matrix(1,-.027,-1.55,.91,190,263)"><rect x="0.0" y="0.0" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="19.7" y="0.0" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="39.4" y="0.0" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="59.1" y="0.0" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="78.8" y="0.0" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="98.5" y="0.0" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="118.2" y="0.0" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="137.9" y="0.0" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="157.6" y="0.0" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="177.3" y="0.0" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="197.0" y="0.0" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="216.7" y="0.0" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="236.4" y="0.0" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="0.0" y="4.2" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="19.7" y="4.2" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="39.4" y="4.2" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="59.1" y="4.2" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="78.8" y="4.2" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="98.5" y="4.2" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="118.2" y="4.2" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="137.9" y="4.2" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="157.6" y="4.2" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="177.3" y="4.2" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="197.0" y="4.2" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="216.7" y="4.2" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="236.4" y="4.2" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="0.0" y="8.3" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="19.7" y="8.3" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="39.4" y="8.3" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="59.1" y="8.3" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="78.8" y="8.3" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="98.5" y="8.3" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="118.2" y="8.3" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="137.9" y="8.3" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="157.6" y="8.3" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="177.3" y="8.3" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="197.0" y="8.3" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="216.7" y="8.3" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="236.4" y="8.3" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="0.0" y="12.5" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="19.7" y="12.5" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="39.4" y="12.5" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="59.1" y="12.5" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="78.8" y="12.5" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="98.5" y="12.5" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="118.2" y="12.5" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="137.9" y="12.5" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="157.6" y="12.5" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="177.3" y="12.5" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="197.0" y="12.5" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="216.7" y="12.5" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="236.4" y="12.5" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="0.0" y="16.6" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="19.7" y="16.6" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="39.4" y="16.6" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="59.1" y="16.6" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="78.8" y="16.6" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="98.5" y="16.6" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="118.2" y="16.6" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="137.9" y="16.6" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="157.6" y="16.6" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="177.3" y="16.6" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="197.0" y="16.6" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="216.7" y="16.6" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/><rect x="236.4" y="16.6" width="16.8" height="3.1" rx=".7" fill="#17162c" stroke="#9387b9" stroke-width=".35"/></g><path d="M260 286 L373 283 394 297 243 301Z" fill="url(#ar-metal)" stroke="#c7b9ed" stroke-width=".75"/><path d="M85 309 L549 298" stroke="#f1e3ff" stroke-width="2"/><path d="M86 309 L549 298 Q548 307 538 309 L101 320 Q88 320 86 309Z" fill="#55467e" opacity=".82"/><path d="M283 313 L345 311" stroke="#e3d9ff" stroke-width="2.8" stroke-linecap="round"/></g><g class="aurora-front" fill="none"><path d="M29 290 C29 385 610 388 612 287" stroke="url(#ar-ring)" stroke-width="9" opacity=".35" filter="url(#ar-blur)"/><path d="M29 290 C29 385 610 388 612 287" stroke="url(#ar-ring)" stroke-width="2.5"/><circle class="aurora-signal" cx="158" cy="350" r="4" fill="#ccfdff" stroke="#7ef8ff" stroke-width="2"/><circle class="aurora-signal" cx="507" cy="344" r="3.5" fill="#f5d8ff" stroke="#cf9eff" stroke-width="2"/></g></svg></div></section><div class="hero-features"><a href="/connect"><i>✦</i><strong>AI Control</strong></a><a href="#features"><i>◇</i><strong>Secure Permissions</strong></a><a href="/connect"><i>▣</i><strong>Device Management</strong></a><a href="#features"><i>☁</i><strong>Cloud Connection</strong></a></div><div class="preview glass" aria-label="Illustrative workspace preview"><div class="window"><i class="traffic"></i><i class="traffic"></i><i class="traffic"></i><small>Nabu Commander — illustrative preview</small></div><div class="mock"><aside class="sidebar"><small>WORKSPACE</small><span class="navitem selected">◫ Overview</span><span class="navitem">▣ Devices</span><span class="navitem">❯_ Commands</span><span class="navitem">◷ Requests</span><span class="navitem">◇ Billing</span></aside><div class="mockbody"><h2>Everything in your control.</h2><p>See your connected computers and monthly allowance.</p><div class="stats"><div class="stat"><small>Cloud requests</small><strong>2,400 <small>/ 10,000</small></strong><div class="bar"><i></i></div><small>Example monthly usage</small></div><div class="stat"><small>Your workspace</small><strong>3 devices</strong><small>One secure connection</small></div></div><div class="device"><i class="screen"></i><div><b>MacBook Air</b><br><small>macOS · Example device</small></div><span>● Online</span></div><div class="device"><i class="screen"></i><div><b>Work PC</b><br><small>Windows · Example device</small></div><span>● Online</span></div></div></div></div>
-<section id="features" class="section"><div class="heading"><div class="tag">BUILT FOR YOUR WORKFLOW</div><h2>More than a remote connection.</h2><p>Designed to keep account ownership, local permissions and request results in one place.</p></div><div class="features"><article class="glass feature"><i>▣</i><h3>Connected devices</h3><p>Manage enrolled macOS, Windows and Linux computers in one account. Device capabilities depend on local configuration.</p></article><article class="glass feature"><i>❯_</i><h3>AI-ready MCP</h3><p>Discover cloud tools and send supported desktop actions through an authorized MCP connection.</p></article><article class="glass feature"><i>◷</i><h3>Real request history</h3><p>Follow queued, running and completed requests. A queued action is never treated as proof of execution.</p></article></div></section>
-<section id="pricing" class="section"><div class="heading"><div class="tag">SIMPLE PRICING</div><h2>Start free. Upgrade when you need it.</h2><p>One monthly allowance across your account, not per device.</p></div><div class="plans"><article class="glass plan"><h3>Free</h3><div class="price">$0 <small>/ month</small></div><p>For everyday AI-powered desktop tasks.</p><ul><li>10,000 accepted requests monthly</li><li>Connected computers and history</li><li>Authorized cloud MCP tools</li><li>No payment details required</li></ul><a class="btn" href="/connect">Start free</a></article><article class="glass plan pro"><h3>Pro</h3><div class="price">$20 <small>/ month</small></div><p>For people who use Commander every day.</p><ul><li>No monthly request quota</li><li>All Free features</li><li>Recurring payment via NabuPay / PayPal</li><li>Cancel future renewals in your workspace</li></ul><a class="btn primary" href="/connect?billing=upgrade">Manage or upgrade</a><p class="fine">Checkout requires availability and explicit approval. Technical concurrency and safety limits apply. Subscription renews monthly until cancelled.</p></article></div></section>
-<section class="section"><div class="heading"><h2>Frequently asked questions</h2></div><div class="faq"><details><summary>What counts as a request?</summary><p>An accepted cloud desktop action. Reading device or request status does not consume the monthly quota. The allowance resets each calendar month in UTC.</p></details><details><summary>How does payment work?</summary><p>When enabled, Pro checkout is managed by NabuPay. You approve the subscription on PayPal; Pro is unlocked only after a completed payment is verified.</p></details><details><summary>Can I cancel?</summary><p>Yes. Cancel future renewals from the workspace when billing is available. A verified paid period remains accessible until it ends.</p></details></div></section></main><footer class="wrap footer"><span>© Nabu Commander · A Nabux product</span><a href="/connect">Workspace</a><a href="https://github.com/NabuxAi/nabu-desktop-commander">GitHub</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/support">Support</a></footer><script>if(/^#verify=[a-f0-9]{64}$/.test(location.hash))location.replace('/connect'+location.hash);</script></body></html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nabu Commander: connect your AI to your own computers</title>
+<meta name="description" content="Connect ChatGPT, Claude or another MCP app to the computers you enrolled yourself. 10,000 free cloud requests every month.">
+<meta name="theme-color" content="#22064a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='13' fill='%23b0088f'/%3E%3Cpath d='M24 8q4 12 16 16q-12 4-16 16q-4-12-16-16q12-4 16-16z' fill='%23fff'/%3E%3C/svg%3E">
+<script data-nabu="early">/*<nabu-early v1>*/(function(){try{var d=document.documentElement,q=/[?&]lang=(fa|en)(&|$)/.exec(location.search),l=q&&q[1],s=null;
+try{s=localStorage}catch(e){}
+if(!l&&s)l=s.getItem('nabu.lang');
+if(l!=='fa'&&l!=='en')l=/^fa/i.test([].concat(navigator.languages||navigator.language||[]).find(function(x){return/^(fa|en)/i.test(x)})||'')?'fa':'en';
+d.lang=l;d.dir=l==='fa'?'rtl':'ltr';if(s&&s.getItem('nabu.theme')==='light')d.dataset.theme='light'}catch(e){}})();
+/*</nabu-early>*/</script>
+<style>
+/*<nabu-theme v1>*//* Visual theme adapted from NabuxAi/NabuClean (ui/src/style.css, glass.jsx, bg.js, spring.js) @ f556d5c. Technique and tokens only. */
+@layer nc.tokens, nc.base, nc.comp, nc.util;
+
+@layer nc.tokens {
+:root {
+  color-scheme: dark;
+  --nc-base: #22064a; --nc-solid: #181034; --nc-hue: #ff4fe0;
+  --nc-text: #fff; --nc-text-2: rgba(255,255,255,.82); --nc-text-3: rgba(255,255,255,.72); --nc-text-4: rgba(255,255,255,.45);
+  --nc-fill-1: rgba(255,255,255,.065); --nc-fill-2: rgba(255,255,255,.09); --nc-fill-3: rgba(255,255,255,.13); --nc-fill-4: rgba(255,255,255,.19);
+  --nc-well: rgba(0,0,0,.17); --nc-hair: rgba(255,255,255,.13); --nc-code: rgba(0,0,0,.28); --nc-bar: rgba(34,6,74,.62);
+  --nc-ok: #8dffa8; --nc-ok-bg: rgba(110,240,140,.2); --nc-warn: #ffd36b; --nc-warn-bg: rgba(255,200,70,.2);
+  --nc-bad: #ffb0b0; --nc-bad-bg: rgba(255,90,90,.22); --nc-danger: #ff5a6e;
+  --nc-r-ctl: 8px; --nc-r-row: 10px; --nc-r-btn: 11px; --nc-r-card: 15px; --nc-r-pop: 22px; --nc-r-dialog: 26px;
+  --nc-rim: linear-gradient(160deg,rgba(255,255,255,.5),rgba(255,255,255,.13) 30%,rgba(255,255,255,.07) 62%,rgba(255,255,255,.27));
+  --nc-blur: 18px; --nc-opaque-1: #361c5a; --nc-opaque-2: #432b65; --nc-opaque-3: #574275;
+  --nc-ease: cubic-bezier(.22,.8,.24,1); --nc-pop: cubic-bezier(.2,1.25,.35,1); --nc-fast: .14s; --nc-slow: .36s;
+  --nc-ring: #fff;
+  --nc-font: "Inter Variable","Inter","Vazirmatn Variable","Vazirmatn","Segoe UI",system-ui,-apple-system,"Noto Sans Arabic",Tahoma,sans-serif;
+  --nc-mono: ui-monospace,"Cascadia Mono","SF Mono",Consolas,monospace;
+}
+[dir="rtl"] { --nc-font: "Vazirmatn Variable","Vazirmatn","Inter Variable","Inter","Segoe UI",system-ui,-apple-system,"Noto Sans Arabic",Tahoma,sans-serif; }
+:root[data-theme="light"] {
+  color-scheme: light;
+  --nc-base: #f3effa; --nc-solid: #fff;
+  --nc-text: #1c1033; --nc-text-2: rgba(28,16,51,.8); --nc-text-3: rgba(28,16,51,.7); --nc-text-4: rgba(28,16,51,.45);
+  --nc-fill-1: rgba(28,16,51,.04); --nc-fill-2: rgba(28,16,51,.07); --nc-fill-3: rgba(28,16,51,.11); --nc-fill-4: rgba(28,16,51,.16);
+  --nc-well: rgba(28,16,51,.05); --nc-hair: rgba(28,16,51,.16); --nc-code: rgba(28,16,51,.07); --nc-bar: rgba(243,239,250,.78);
+  --nc-ok: #0a6b2f; --nc-ok-bg: rgba(10,122,53,.12); --nc-warn: #7a4f00; --nc-warn-bg: rgba(190,130,0,.15); --nc-bad: #a51f18; --nc-bad-bg: rgba(179,38,30,.12);
+  --nc-ring: #3a12a8; --nc-rim: none; --nc-opaque-1: #fff; --nc-opaque-2: #fff; --nc-opaque-3: #ece6f6;
+}
+@media (prefers-contrast: more) {
+  :root { --nc-hair: rgba(255,255,255,.34); --nc-text-2: var(--nc-text); --nc-text-3: var(--nc-text); }
+  :root[data-theme="light"] { --nc-hair: rgba(28,16,51,.45); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root:root { --nc-fill-1: var(--nc-opaque-1); --nc-fill-2: var(--nc-opaque-2); --nc-fill-3: var(--nc-opaque-2); --nc-fill-4: var(--nc-opaque-3); --nc-bar: var(--nc-opaque-1); }
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  :root:root { --nc-bar: var(--nc-opaque-1); }
+}
+}
+
+@layer nc.base {
+*, *::before, *::after { box-sizing: border-box; }
+html { background: var(--nc-base); scroll-behavior: smooth; scroll-padding-block-start: 96px; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; min-block-size: 100vh; color: var(--nc-text); font: 400 16px/1.6 var(--nc-font); overflow-wrap: break-word; -webkit-font-smoothing: antialiased; }
+body::before { content: ""; position: fixed; inset: 0; z-index: -2; pointer-events: none; background:
+  radial-gradient(60% 50% at 18% 12%,#5a1392 0,transparent 70%), radial-gradient(55% 45% at 85% 20%,#6b0b98 0,transparent 70%),
+  radial-gradient(70% 60% at 60% 95%,#37025f 0,transparent 72%), linear-gradient(160deg,#22064a,#100043); }
+:root[data-theme="light"] body::before { background: radial-gradient(60% 50% at 18% 8%,#e6d4ff 0,transparent 70%), radial-gradient(55% 45% at 88% 18%,#ffdcf6 0,transparent 70%), linear-gradient(160deg,#f7f3fd,#ece6f8); }
+[dir="rtl"] { font-family: var(--nc-font); }
+:lang(fa) { letter-spacing: 0 !important; }
+body:lang(fa), [lang="fa"] { line-height: 1.85; }
+h1, h2, h3 { margin: 0; line-height: 1.2; letter-spacing: -.02em; font-weight: 700; text-wrap: balance; }
+h1:lang(fa), h2:lang(fa), h3:lang(fa) { line-height: 1.5; }
+h1 { font-size: clamp(1.9rem,1.2rem + 3.2vw,3.4rem); }
+h2 { font-size: clamp(1.45rem,1.15rem + 1.5vw,2.2rem); }
+h3 { font-size: 1.1rem; letter-spacing: -.01em; }
+p { margin: 0; text-wrap: pretty; }
+a { color: inherit; text-underline-offset: .22em; text-decoration-thickness: 1px; }
+b, strong { font-weight: 650; }
+small { font-size: .85em; }
+button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
+input:not([type="checkbox"],[type="radio"]), select, textarea { min-block-size: 44px; max-inline-size: 100%; padding: 9px 12px; border: 1px solid var(--nc-hair); border-radius: var(--nc-r-ctl); background: var(--nc-well); }
+option { color: var(--nc-text); background: var(--nc-solid); }
+::placeholder { color: var(--nc-text-3); opacity: 1; }
+:disabled { opacity: .5; cursor: not-allowed; }
+pre, code, kbd, samp { font-family: var(--nc-mono); font-size: .9em; direction: ltr; unicode-bidi: isolate; }
+code, kbd { padding: .12em .42em; border-radius: 6px; background: var(--nc-code); overflow-wrap: anywhere; }
+kbd { border: 1px solid var(--nc-hair); }
+pre { margin: 0; max-inline-size: 100%; overflow: auto; text-align: left; }
+pre code { padding: 0; background: none; }
+summary { min-block-size: 44px; cursor: pointer; }
+dialog { inline-size: min(560px,calc(100vw - 24px)); max-block-size: calc(100vh - 24px); padding: 24px; border: 1px solid var(--nc-hair); border-radius: var(--nc-r-dialog); color: var(--nc-text); background: var(--nc-solid); }
+::backdrop { background: rgba(10,0,30,.6); }
+:focus-visible { outline: 2px solid var(--nc-ring); outline-offset: 2px; box-shadow: 0 0 0 4px rgba(0,0,0,.45); }
+}
+
+@layer nc.comp {
+.nc-glass, .nc-card, .nc-bar, .nc-banner { position: relative; min-inline-size: 0; border-radius: var(--nc-r-card); background: linear-gradient(160deg,var(--nc-fill-3),var(--nc-fill-1) 55%); }
+.nc-glass::before, .nc-card::before, .nc-bar::before, .nc-banner::before { content: ""; position: absolute; inset: 0; padding: 1px; border-radius: inherit; pointer-events: none; background: var(--nc-rim);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.nc-card { padding: clamp(18px,2.6vw,28px); }
+.nc-bar { background: var(--nc-bar); -webkit-backdrop-filter: blur(var(--nc-blur)) saturate(1.4); backdrop-filter: blur(var(--nc-blur)) saturate(1.4); }
+:root[data-theme="light"] :is(.nc-glass,.nc-card,.nc-bar,.nc-banner) { background-color: rgba(255,255,255,.55); box-shadow: inset 0 0 0 1px var(--nc-hair); }
+
+.nc-btn, button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-block-size: 44px; max-inline-size: 100%; padding: 8px 20px; border: 0; border-radius: var(--nc-r-btn); font-weight: 600; line-height: 1.3; text-align: center; text-decoration: none; cursor: pointer; transition: transform var(--nc-slow) var(--nc-pop), filter var(--nc-fast), background var(--nc-fast); }
+.nc-btn, .nc-btn--soft, button { color: var(--nc-text); background: var(--nc-fill-2); box-shadow: inset 0 0 0 1px var(--nc-hair); }
+.nc-btn--white, button.primary { color: #17131f; background: linear-gradient(180deg,#fff,#ecebf2); box-shadow: 0 2px 8px rgba(0,0,0,.2), inset 0 0 0 1px rgba(0,0,0,.06); }
+.nc-btn--hot { color: #fff; background: linear-gradient(180deg,#cf14a8,#b0088f 60%,#9c0380); box-shadow: inset 0 1px 0 rgba(255,255,255,.4), inset 0 0 0 1px rgba(255,255,255,.12), 0 6px 22px rgba(255,20,200,.3); }
+.nc-btn--danger { color: #fff; background: linear-gradient(180deg,#d42a41,#b01830); box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 4px 16px rgba(255,40,70,.25); }
+:is(.nc-btn,button):hover:not(:disabled) { filter: brightness(1.12); }
+:is(.nc-btn,button):active:not(:disabled) { transform: scale(.965); }
+:is(.nc-btn,button,.nc-seg label):is(:focus-visible,:focus-within:has(:focus-visible)) { outline: 2px solid var(--nc-ring); outline-offset: 2px; box-shadow: 0 0 0 4px rgba(0,0,0,.45); }
+
+.nc-pill { display: inline-flex; align-items: center; gap: 7px; padding: 3px 11px; border-radius: 99px; font-size: .84rem; font-weight: 600; line-height: 1.6; color: var(--nc-text-2); background: var(--nc-fill-2); }
+.nc-pill::before { content: ""; flex: none; inline-size: 7px; block-size: 7px; border-radius: 50%; background: currentColor; }
+.nc-pill[data-state="ok"] { color: var(--nc-ok); background: var(--nc-ok-bg); }
+.nc-pill[data-state="warn"] { color: var(--nc-warn); background: var(--nc-warn-bg); }
+.nc-pill[data-state="bad"] { color: var(--nc-bad); background: var(--nc-bad-bg); }
+
+.nc-seg { display: flex; flex-wrap: wrap; gap: 4px; min-inline-size: 0; margin: 0; padding: 4px; border: 0; border-radius: var(--nc-r-btn); background: var(--nc-well); }
+.nc-seg label { position: relative; flex: 1 1 auto; display: grid; place-items: center; min-block-size: 44px; padding: 6px 14px; border-radius: var(--nc-r-ctl); color: var(--nc-text-2); font-weight: 600; text-align: center; cursor: pointer; }
+.nc-seg input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.nc-seg label:has(:checked) { color: var(--nc-text); background: var(--nc-fill-4); }
+
+.nc-code { display: flex; align-items: center; gap: 10px; min-inline-size: 0; padding: 6px 6px 6px 14px; border-radius: var(--nc-r-row); background: var(--nc-code); box-shadow: inset 0 0 0 1px var(--nc-hair); direction: ltr; unicode-bidi: isolate; }
+.nc-code > :is(code,pre) { flex: 1 1 auto; min-inline-size: 0; padding: 0; background: none; overflow: auto; overflow-wrap: anywhere; text-align: left; }
+.nc-code > button { flex: none; }
+
+.nc-steps { display: grid; gap: 18px; margin: 0; padding: 0; list-style: none; counter-reset: nc; }
+.nc-steps > li { position: relative; counter-increment: nc; min-block-size: 34px; min-inline-size: 0; padding-inline-start: 50px; }
+.nc-steps > li::before { content: counter(nc); position: absolute; inset-block-start: 0; inset-inline-start: 0; display: grid; place-items: center; inline-size: 34px; block-size: 34px; border-radius: 50%; font-weight: 700; line-height: 1; background: var(--nc-fill-4); box-shadow: inset 0 0 0 1px var(--nc-hair); }
+.nc-steps > li:lang(fa)::before { content: counter(nc,persian); }
+
+.nc-banner { position: sticky; inset-block-start: 8px; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; background: linear-gradient(var(--nc-bad-bg),var(--nc-bad-bg)), var(--nc-solid); }
+
+.nc-prose { max-inline-size: 72ch; }
+.nc-prose :is(p,li,dd) { color: var(--nc-text-2); }
+.nc-prose :is(b,strong) { color: var(--nc-text); }
+.nc-prose > * + * { margin-block-start: 1em; }
+.nc-prose h2 { margin-block-start: 1.9em; font-size: 1.35rem; }
+.nc-prose h3 { margin-block-start: 1.4em; color: var(--nc-text); }
+.nc-prose :is(ul,ol):not(.nc-steps) { padding-inline-start: 1.4em; }
+.nc-prose li + li { margin-block-start: .45em; }
+.nc-prose ol:lang(fa):not(.nc-steps) { list-style-type: persian; }
+.nc-prose .nc-steps h3 { margin-block: .28em .35em; }
+.nc-prose .nc-steps p + p, .nc-prose .nc-steps .nc-code + p { margin-block-start: .7em; }
+.nc-prose a { color: var(--nc-text); overflow-wrap: anywhere; }
+
+.nc-lit::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity var(--nc-slow); background: radial-gradient(circle 220px at var(--mx,50%) var(--my,50%),rgba(255,255,255,.1),transparent); }
+.nc-lit.nc-hot::after { opacity: 1; }
+.nc-bg { position: fixed; inset: 0; z-index: -1; inline-size: 100%; block-size: 100%; pointer-events: none; }
+}
+
+@layer nc.util {
+.nc-sr { position: absolute !important; inline-size: 1px; block-size: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.nc-skip:not(:focus) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+.nc-skip:focus { position: fixed; inset-block-start: 12px; inset-inline-start: 12px; z-index: 50; }
+.nc-ltr { direction: ltr; unicode-bidi: isolate; }
+.nc-stack { display: grid; grid-template-columns: minmax(0,1fr); gap: 14px; }
+.nc-cluster { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.nc-cluster > * { min-inline-size: 0; }
+[dir="rtl"] .nc-flip { transform: scaleX(-1); }
+[hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  .nc-lit::after, .nc-bg { display: none; }
+}
+@media (forced-colors: active) {
+  .nc-glass, .nc-card, .nc-bar, .nc-banner, .nc-btn, button, .nc-code, .nc-seg { border: 1px solid CanvasText; }
+  .nc-seg label:has(:checked) { outline: 2px solid Highlight; }
+  .nc-lit::after, .nc-bg, body::before { display: none; }
+}
+}
+/*</nabu-theme>*/
+/*<landing-css>*/
+.wrap{inline-size:min(1120px,100% - 40px);margin-inline:auto}
+.top{position:sticky;inset-block-start:10px;z-index:10;display:flex;align-items:center;gap:8px;margin-block-start:10px;padding:8px 10px 8px 14px}
+[dir="rtl"] .top{padding:8px 14px 8px 10px}
+.brand{display:flex;align-items:center;gap:10px;margin-inline-end:auto;min-block-size:44px;font-weight:700;line-height:1.15;text-decoration:none}
+.mark{flex:none;display:grid;place-items:center;inline-size:34px;block-size:34px;border-radius:10px;background:linear-gradient(180deg,#cf14a8,#9c0380);box-shadow:inset 0 1px 0 rgba(255,255,255,.4)}
+.top nav{display:flex;gap:2px}
+.top nav a{display:flex;align-items:center;min-block-size:44px;padding-inline:12px;border-radius:var(--nc-r-ctl);color:var(--nc-text-2);font-size:.94rem;text-decoration:none}
+.top nav a:hover{color:var(--nc-text);background:var(--nc-fill-2)}
+.top .nc-btn,.top button{padding-inline:14px;font-size:.94rem}
+.top button{background:none;box-shadow:none;color:var(--nc-text-2)}
+.top button:focus-visible{box-shadow:0 0 0 4px rgba(0,0,0,.45)}
+section{padding-block-start:clamp(64px,9vw,112px)}
+.head{display:grid;gap:12px;max-inline-size:62ch;margin-block-end:clamp(22px,3vw,34px)}
+.head p,.soft{color:var(--nc-text-2)}
+.hero{display:grid;grid-template-columns:minmax(0,1.02fr) minmax(0,.98fr);align-items:center;gap:clamp(32px,5vw,64px);padding-block:clamp(44px,7vw,92px) 0}
+.hero .copy{display:grid;gap:22px;justify-items:start}
+.hero p{color:var(--nc-text-2);font-size:1.12rem;max-inline-size:54ch}
+.hero .fine{font-size:.94rem;color:var(--nc-text-3)}
+.big{min-block-size:52px;padding-inline:28px;font-size:1.05rem}
+.quiet{display:inline-flex;align-items:center;min-block-size:44px}
+.hero .nc-cluster{gap:8px 22px}
+.demo{display:grid;gap:12px;margin:0;font-size:.95rem;line-height:1.5}
+.say{max-inline-size:86%;padding:10px 15px;border-radius:16px}
+.me{justify-self:end;background:var(--nc-fill-4);border-end-end-radius:5px}
+.ai{justify-self:start;background:var(--nc-well);box-shadow:inset 0 0 0 1px var(--nc-hair);border-end-start-radius:5px}
+.screen{position:relative;display:grid;align-content:start;gap:18px;padding:12px 12px 26px;overflow:hidden;background:linear-gradient(160deg,rgba(255,255,255,.16),rgba(255,255,255,.05))}
+.ctl{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:7px 7px 7px 14px;border-radius:12px;color:#fff;background:#1a0b33;box-shadow:0 6px 22px rgba(0,0,0,.35);font-size:.86rem;font-weight:600}
+[dir="rtl"] .ctl{padding:7px 14px 7px 7px}
+.ctl i{flex:none;inline-size:9px;block-size:9px;border-radius:50%;background:#ff5a6e;box-shadow:0 0 0 4px rgba(255,90,110,.25)}
+.ctl span{flex:1 1 12em}
+.ctl b{padding:5px 12px;border-radius:8px;background:#c4233b}
+.win{margin-inline:clamp(0px,4%,24px);padding:12px;border-radius:12px;background:rgba(0,0,0,.24);box-shadow:inset 0 0 0 1px var(--nc-hair)}
+.win>b{display:block;padding:0 6px 8px}
+.win span{display:block;padding:6px;border-radius:7px;color:var(--nc-text-2);font-size:.88rem}
+.win .on{color:var(--nc-text);background:rgba(255,79,224,.26)}
+.hand{position:absolute;inset-block-end:16px;inset-inline-end:21%;filter:drop-shadow(0 2px 5px rgba(0,0,0,.5))}
+.req{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 6px}
+.req+.req{border-block-start:1px solid var(--nc-hair)}
+.req small{display:block;color:var(--nc-text-3)}
+.steps{padding:clamp(22px,3vw,34px)}
+.steps .nc-steps{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:28px 32px}
+.steps li{padding-inline-start:0!important;padding-block-start:50px}
+.steps h3,.rules h3{margin-block-end:6px}
+.steps p,.rules p{color:var(--nc-text-2)}
+.stay{display:grid;grid-template-columns:minmax(0,1.62fr) minmax(0,1fr);gap:18px;align-items:start}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:26px 34px;margin:0;padding:clamp(22px,3vw,34px);list-style:none}
+.know{display:grid;gap:14px;background:linear-gradient(160deg,rgba(255,196,70,.2),rgba(255,255,255,.05) 60%)}
+.know ul,.plan ul{display:grid;gap:11px;margin:0;padding:0;list-style:none}
+.know li{padding-block-start:11px;border-block-start:1px solid var(--nc-hair);color:var(--nc-text-2)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:18px}
+.two .nc-card{display:grid;align-content:start;gap:12px}
+.two .nc-card p{color:var(--nc-text-2)}
+.addr{margin-block-end:18px}
+.addr code{font-size:1.02rem}
+.today{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:clamp(24px,4vw,48px);padding:clamp(22px,3vw,34px)}
+.plat{margin:0;padding:0;list-style:none}
+.plat li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 14px;padding-block:12px}
+.plat li+li{border-block-start:1px solid var(--nc-hair)}
+.plat small{display:block;color:var(--nc-text-2)}
+.plan{display:grid;align-content:start;gap:16px}
+.two .plan .price{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;color:var(--nc-text);font-size:2.5rem;font-weight:700;line-height:1.2}
+.plan .price small{color:var(--nc-text-2);font-size:1rem;font-weight:400}
+.plan li{position:relative;padding-inline-start:26px;color:var(--nc-text-2)}
+.plan li::before{content:"";position:absolute;inset-block-start:.42em;inset-inline-start:3px;inline-size:6px;block-size:11px;border:solid var(--nc-ok);border-width:0 2px 2px 0;rotate:42deg}
+.plan .nc-btn{margin-block-start:6px;justify-self:start}
+.two .plan .fine{color:var(--nc-text-3);font-size:.9rem}
+.faq{padding-block:8px}
+.faq details+details{border-block-start:1px solid var(--nc-hair)}
+.faq summary{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-block:14px;font-weight:600;list-style:none;border-radius:var(--nc-r-ctl)}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"";flex:none;inline-size:9px;block-size:9px;margin-inline-end:4px;border:solid currentColor;border-width:0 2px 2px 0;rotate:45deg;transition:rotate var(--nc-fast)}
+.faq details[open] summary::after{rotate:225deg}
+.faq p{padding-block-end:18px;max-inline-size:72ch;color:var(--nc-text-2)}
+.foot{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:center;margin-block-start:clamp(64px,9vw,112px);padding-block:22px 34px;border-block-start:1px solid var(--nc-hair);color:var(--nc-text-2);font-size:.94rem}
+.foot span{margin-inline-end:auto}
+.foot a{display:inline-flex;align-items:center;min-block-size:44px}
+@media (max-width:860px){.hero,.stay,.today{grid-template-columns:minmax(0,1fr)}.top nav{display:none}}
+@media (max-width:560px){.wrap{inline-size:calc(100% - 24px)}.top{gap:4px;padding:6px 6px 6px 8px}[dir="rtl"] .top{padding:6px 8px 6px 6px}.brand{gap:8px;font-size:.92rem}.brand span{display:grid}.top .nc-btn,.top button{padding-inline:10px;font-size:.9rem}.hero p{font-size:1.05rem}.foot span{flex:1 1 100%}}
+@media (prefers-reduced-transparency:reduce){.screen,.know{background:var(--nc-opaque-2)}}
+:root[data-theme="light"] .win{background:rgba(255,255,255,.5)}
+/*</landing-css>*/
+</style></head>
+<body><script>if(/^#verify=[a-f0-9]{64}$/.test(location.hash))location.replace('/connect'+location.hash);</script>
+<a class="nc-btn nc-btn--white nc-skip" href="#main" data-i18n="nav.skip">Skip to content</a>
+<header class="wrap nc-bar top">
+<a class="brand" href="/"><i class="mark" aria-hidden="true"><svg viewBox="0 0 48 48" width="22" height="22"><path d="M24 2Q29 19 46 24Q29 29 24 46Q19 29 2 24Q19 19 24 2Z" fill="#fff"/></svg></i><span class="nc-ltr"><span>Nabu</span> <span>Commander</span></span></a>
+<nav aria-label="On this page" data-i18n-attr="aria-label:nav.label"><a href="#how" data-i18n="nav.how">How it works</a><a href="#connect" data-i18n="nav.connect">Connect your AI</a><a href="#pricing" data-i18n="nav.pricing">Pricing</a><a href="#questions" data-i18n="nav.questions">Questions</a></nav>
+<button type="button" id="langToggle" lang="fa" hidden>فارسی</button>
+<a class="nc-btn" href="/connect" data-i18n="nav.workspace">Workspace</a>
+</header>
+<main id="main" class="wrap">
+
+<div class="hero"><div class="copy">
+<!--control-on--><h1 data-i18n="hero.on.title">Your AI works at your computer. You stay in charge.</h1>
+<p data-i18n="hero.on.text">Ask in plain words, or by voice. Your AI sees the screen, moves the mouse and types on a Windows computer you enrolled. It can do that only after you switch control on there, and only in a visible, time-limited session you can stop at any moment.</p><!--/control-on-->
+<!--control-off--><h1 data-i18n="hero.off.title">Connect your AI to your own computers.</h1>
+<p data-i18n="hero.off.text">Ask your AI to open a site, run a web search, or open an app or folder you approved. It happens on your own computer, and you follow the real result in one workspace.</p><!--/control-off-->
+<div class="nc-cluster"><a class="nc-btn nc-btn--hot big" href="/connect" data-i18n="hero.start">Get started free</a><a class="quiet" href="https://github.com/NabuxAi/nabu-desktop-commander/releases" data-i18n="hero.download">Download Commander</a></div>
+<p class="fine" data-i18n="hero.fine">10,000 accepted requests every month. No card needed for the free plan.</p>
+</div>
+<!--control-on--><figure class="demo" role="img" aria-label="Illustration: you ask your AI to rename files, approve the session, and a bar with a Stop button stays on the computer's screen while the AI works." data-i18n-attr="aria-label:demo.on.label">
+<div class="say me" data-i18n="demo.on.me">Rename the scans in my Invoices folder by date.</div>
+<div class="say ai" data-i18n="demo.on.ai">I need your computer for that. Please approve the session there.</div>
+<div class="nc-glass screen"><div class="ctl"><i></i><span data-i18n="demo.on.bar">AI is controlling this computer - 14:32 left</span><b data-i18n="demo.on.stop">Stop</b></div>
+<div class="win"><b data-i18n="demo.on.folder">Invoices</b><span><bdi>2026-10-04.pdf</bdi></span><span><bdi>2026-11-02.pdf</bdi></span><span class="on"><bdi>scan_0193.pdf</bdi></span><span><bdi>scan_0194.pdf</bdi></span></div>
+<svg class="hand" viewBox="0 0 24 24" width="26" height="26"><path d="M5 2l14 11-6.4.8L9.2 20z" fill="#fff" stroke="#22064a" stroke-width="1.4" stroke-linejoin="round"/></svg></div>
+</figure><!--/control-on-->
+<!--control-off--><figure class="demo" role="img" aria-label="Illustration: you ask your AI to open a site on your computer, and the workspace lists each request with its real state." data-i18n-attr="aria-label:demo.off.label">
+<div class="say me" data-i18n="demo.off.me">Open the train timetable on my work computer.</div>
+<div class="say ai" data-i18n="demo.off.ai">Done. It is open in the browser there.</div>
+<div class="nc-card"><div class="req"><div><b data-i18n="demo.off.r1">Open a site</b><small data-i18n="demo.off.where">Work computer</small></div><span class="nc-pill" data-state="ok" data-i18n="demo.off.done">Done</span></div>
+<div class="req"><div><b data-i18n="demo.off.r2">Search the web</b><small data-i18n="demo.off.where">Work computer</small></div><span class="nc-pill" data-state="warn" data-i18n="demo.off.run">Running</span></div>
+<div class="req"><div><b data-i18n="demo.off.r3">Open the Projects folder</b><small data-i18n="demo.off.where">Work computer</small></div><span class="nc-pill" data-i18n="demo.off.wait">Waiting</span></div></div>
+</figure><!--/control-off-->
+</div>
+
+<section id="how"><div class="head"><h2 data-i18n="how.title">From download to the first task</h2><!--control-on--><p data-i18n="how.on.sub">Four steps. The third one happens only at your computer.</p><!--/control-on--></div>
+<div class="nc-glass steps"><ol class="nc-steps">
+<li><h3 data-i18n="how.1.title">Install Commander</h3><p data-i18n="how.1.text">Download it, open it on your computer, and approve that computer in your workspace.</p></li>
+<li><h3 data-i18n="how.2.title">Connect your AI</h3><p data-i18n="how.2.text">Add Commander to the AI app you already use, by signing in or with an access token.</p></li>
+<!--control-on--><li><h3 data-i18n="how.on3.title">Switch control on, at the computer</h3><p data-i18n="how.on3.text">Control starts switched off. You switch it on at that computer, by typing a confirmation there. The website and the AI cannot do it for you.</p></li>
+<li><h3 data-i18n="how.on4.title">Ask, approve, watch</h3><p data-i18n="how.on4.text">Tell your AI what you want done. The computer asks you first, and a bar stays on its screen until the session ends.</p></li><!--/control-on-->
+<!--control-off--><li><h3 data-i18n="how.off3.title">Ask, then check the result</h3><p data-i18n="how.off3.text">Ask for a site, a search, or an app or folder you approved. The workspace shows what was sent and what came back.</p></li><!--/control-off-->
+</ol></div></section>
+
+<!--control-on--><section id="control"><div class="head"><h2 data-i18n="ctl.title">You stay in charge</h2><p data-i18n="ctl.sub">What has to be true before an AI can touch anything, and what stays true while it works.</p></div>
+<div class="stay"><ul class="nc-glass rules">
+<li><h3 data-i18n="ctl.1.title">Only computers you enrolled</h3><p data-i18n="ctl.1.text">Your AI reaches the devices you added to your own account, and no others.</p></li>
+<li><h3 data-i18n="ctl.2.title">Off until you switch it on</h3><p data-i18n="ctl.2.text">You switch control on at the device itself. It cannot be switched on from the website or by an AI.</p></li>
+<li><h3 data-i18n="ctl.3.title">It asks before every session</h3><p data-i18n="ctl.3.text">In ask mode the computer shows who is asking, why, and for how long. No answer counts as no.</p></li>
+<li><h3 data-i18n="ctl.4.title">Always visible, always stoppable</h3><p><span data-i18n="ctl.4.text">A bar says “AI is controlling this computer” and has a Stop button. The stop key</span> <kbd>Ctrl+Alt+Shift+Esc</kbd> <span data-i18n="ctl.4.more">works too.</span></p></li>
+<li><h3 data-i18n="ctl.5.title">It ends by itself</h3><p data-i18n="ctl.5.text">A session lasts 15 minutes by default and never more than 60.</p></li>
+<li><h3 data-i18n="ctl.6.title">Every action is on record</h3><p data-i18n="ctl.6.text">Each action goes into a log on the computer and into your workspace history. Text the AI typed is recorded by its length only.</p></li>
+</ul>
+<aside class="nc-card know" aria-labelledby="knowTitle"><h3 id="knowTitle" data-i18n="know.title">Before you approve a session</h3><ul>
+<li data-i18n="know.reach">The AI gets the reach of a person at that keyboard. That includes your files, commands and settings.</li>
+<li data-i18n="know.gateway">Screenshots and typed text pass through the Nabu gateway and go to the company behind the AI that does the work.</li>
+<li data-i18n="know.mistakes">An AI can make mistakes. Stay nearby, and keep it away from payments, passwords and anything you cannot undo.</li>
+<li data-i18n="know.unattended">There is also an unattended mode that asks nobody. Use it only on a computer you would leave unlocked for that AI.</li>
+</ul><a class="quiet" href="/privacy" data-trust data-i18n="know.link">What we process and keep</a></aside></div></section><!--/control-on-->
+
+<section id="connect"><div class="head"><h2 data-i18n="con.title">Works with the AI you already use</h2><p data-i18n="con.sub">One address for every app that supports MCP, the open standard for giving an AI tools.</p></div>
+<div class="nc-code addr"><code id="mcpUrl">https://link.nabuxai.com/mcp</code><button type="button" id="copyUrl" hidden data-i18n="con.copy">Copy</button></div><p class="nc-sr" role="status" id="copyState"></p>
+<div class="two"><article class="nc-card"><h3 data-i18n="con.in.title">Sign in, for ChatGPT and Claude</h3><p data-i18n="con.in.text">Add a custom connector with the address above and sign in with your Nabu account.</p><p><span data-i18n="con.in.id">If the app asks for a client ID, enter</span> <code>nabu-commander-chatgpt</code> <span data-i18n="con.in.secret">and leave the secret empty.</span></p></article>
+<article class="nc-card"><h3 data-i18n="con.tok.title">Access token, for everything else</h3><p data-i18n="con.tok.text">For Cursor, VS Code, Gemini CLI, your own code and other apps that can send a bearer token. Create the token in your workspace.</p><p data-i18n="con.tok.revoke">It is shown once, and you can revoke it at any time.</p></article></div></section>
+
+<section id="features"><div class="nc-glass today"><div class="nc-stack"><h2 data-i18n="now.title">What works today</h2><p class="soft" data-i18n="now.text">We list a platform as working only after it has run on the real device.</p><p class="soft" data-i18n="now.local">Each computer keeps its own list of apps and folders that may be opened. The workspace cannot widen it.</p><p class="soft" data-i18n="now.result">Every request shows whether it is waiting, running or finished. A waiting request is never shown as done.</p></div>
+<ul class="plat">
+<li><div><b>Windows</b><!--control-on--><small data-i18n="now.win.on">Control sessions with screen, mouse and keyboard</small><!--/control-on--><!--control-off--><small data-i18n="now.win.off">Sites, searches, approved apps and folders</small><!--/control-off--></div><span class="nc-pill" data-state="ok" data-i18n="now.works">Works</span></li>
+<li><b>macOS</b><span class="nc-pill" data-i18n="now.prep">In preparation</span></li>
+<li><b>Linux</b><span class="nc-pill" data-i18n="now.prep">In preparation</span></li>
+<li><b>Android</b><span class="nc-pill" data-i18n="now.prep">In preparation</span></li>
+<li><b>iPhone</b><span class="nc-pill" data-i18n="now.prep">In preparation</span></li>
+</ul></div></section>
+
+<section id="pricing"><div class="head"><h2 data-i18n="pr.title">Start free. Pay when you need more.</h2><p data-i18n="pr.sub">One allowance for your whole account, not per device.</p></div>
+<div class="two"><article class="nc-card plan"><h3 data-i18n="pr.free">Free</h3><p class="price"><span data-i18n="pr.free.price">$0</span> <small data-i18n="pr.month">a month</small></p><ul><li data-i18n="pr.free.1">10,000 accepted requests a month</li><li data-i18n="pr.free.2">All your enrolled devices and their history</li><li data-i18n="pr.free.3">Connection for your AI app</li><li data-i18n="pr.free.4">No payment details</li></ul><a class="nc-btn" href="/connect" data-i18n="pr.free.go">Start free</a></article>
+<article class="nc-card plan"><h3 data-i18n="pr.pro">Pro</h3><p class="price"><span data-i18n="pr.pro.price">$20</span> <small data-i18n="pr.month">a month</small></p><ul><li data-i18n="pr.pro.1">No monthly request quota</li><li data-i18n="pr.pro.2">Everything in Free</li><!--control-on--><li data-i18n="pr.pro.on">Longer control sessions and higher daily limits</li><!--/control-on--><li data-i18n="pr.pro.3">Monthly payment through NabuPay and PayPal</li><li data-i18n="pr.pro.4">Cancel renewals in your workspace</li></ul><a class="nc-btn nc-btn--white" href="/connect?billing=upgrade" data-i18n="pr.pro.go">Upgrade to Pro</a><p class="fine" data-i18n="pr.pro.fine">Checkout must be available and needs your approval. Technical and safety limits still apply. The plan renews every month until you cancel.</p></article></div></section>
+
+<section id="questions"><div class="head"><h2 data-i18n="faq.title">Questions</h2></div><div class="nc-card faq">
+<!--control-on--><details open><summary data-i18n="faq.know.q">Can an AI control my computer without me knowing?</summary><p data-i18n="faq.know.a">No. Control is off until you switch it on at the computer. In ask mode the computer then asks before each session. While a session runs, the bar stays on the screen, and it stops when you press Stop. Unattended mode skips the question, but the bar, the Stop button, the time limit and the log stay.</p></details>
+<details><summary data-i18n="faq.see.q">What does the AI see?</summary><p data-i18n="faq.see.a">Screenshots of the screen, and only during a session. They pass through the Nabu gateway, which holds them in memory for up to five minutes and does not write them to disk, and go to the AI that does the work: the one you connected, or our own service NabuGate when you hand over a goal as a whole.</p></details>
+<details><summary data-i18n="faq.stop.q">How do I stop it?</summary><p><span data-i18n="faq.stop.a">Press Stop on the bar, press Stop in your workspace, or press</span> <kbd>Ctrl+Alt+Shift+Esc</kbd> <span data-i18n="faq.stop.b">on the computer. If another program already uses that key, the bar shows the one that works.</span></p></details>
+<details><summary data-i18n="faq.silent.q">Does it install anything silently or get around system permissions?</summary><p data-i18n="faq.silent.a">No. You install the app yourself, it runs under your own user, and it does not ask for administrator rights. App windows opened with administrator rights stay out of its reach.</p></details><!--/control-on-->
+<!--control-off--><details open><summary data-i18n="faq.off.q">Can the AI see my screen or use my mouse?</summary><p data-i18n="faq.off.a">No. This server does not offer screen, keyboard or mouse control. Your AI can open sites, run searches, and open the apps and folders you approved.</p></details><!--/control-off-->
+<details><summary data-i18n="faq.count.q">What counts as a request?</summary><p><span data-i18n="faq.count.a">One accepted action on a device. Checking the state of a device or a request does not count. The allowance starts again every calendar month, in UTC.</span> <!--control-on--><span data-i18n="faq.count.on">Starting a control session counts as one request, and each goal handed over as a whole counts as one more. The single steps do not count. Control also has daily limits that depend on your plan.</span><!--/control-on--></p></details>
+<details><summary data-i18n="faq.pay.q">How does payment work?</summary><p data-i18n="faq.pay.a">When it is available, Pro checkout runs through NabuPay. You approve the subscription on PayPal, and Pro opens only after the payment is confirmed.</p></details>
+<details><summary data-i18n="faq.cancel.q">Can I cancel?</summary><p data-i18n="faq.cancel.a">Yes. Cancel future renewals in your workspace when billing is available. The month you paid for stays open until it ends.</p></details>
+</div></section>
+</main>
+<footer class="wrap foot"><span data-i18n="foot.owner">© Nabu Commander · A Nabux product</span><a href="/connect" data-i18n="nav.workspace">Workspace</a><a href="https://github.com/NabuxAi/nabu-desktop-commander">GitHub</a><a href="/privacy" data-trust data-i18n="foot.privacy">Privacy</a><a href="/terms" data-trust data-i18n="foot.terms">Terms</a><a href="/support" data-trust data-i18n="foot.support">Support</a></footer>
+<script data-nabu="ui">/*<nabu-ui v1>*/window.NabuUI = (function () {
+  'use strict';
+  var d = document, root = d.documentElement, no = function () {};
+  // What the page gets when anything below fails: English text, no motion, no exception.
+  var stub = { lang: 'en', start: no, setLang: no, onLang: no, light: no,
+    t: function (k, f) { return f === undefined ? k : f; },
+    num: String, date: String, dur: String, bg: { start: no, stop: no, set: no } };
+  try {
+    var dict = { fa: {}, en: {} }, original = new WeakMap(), subs = [], title = d.title;
+    var ui = { lang: 'en' };
+    var store = function (k, v) {
+      try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) {}
+      return null;
+    };
+    var media = function (q) { return window.matchMedia ? matchMedia(q) : { matches: false }; };
+    var calm = media('(prefers-reduced-motion: reduce)'), plain = media('(prefers-reduced-transparency: reduce)');
+    var locale = function () { return ui.lang === 'fa' ? 'fa-IR' : 'en-US'; };
+
+    // ---- language ---------------------------------------------------------
+    ui.t = function (key, fallback, vars) {
+      var s = dict[ui.lang][key];
+      if (s === undefined) s = dict.en[key];
+      if (s === undefined) s = fallback === undefined ? key : fallback;
+      return vars ? s.replace(/\{(\w+)\}/g, function (m, n) { return n in vars ? vars[n] : m; }) : s;
+    };
+    ui.num = function (n) { return new Intl.NumberFormat(locale()).format(n); };
+    ui.date = function (v) {
+      var x = new Date(v);
+      return isNaN(x) ? '' : new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'short' }).format(x);
+    };
+    ui.dur = function (sec) { // 65 -> 1:05, in the digits of the language
+      sec = Math.max(0, Math.round(sec));
+      var two = new Intl.NumberFormat(locale(), { minimumIntegerDigits: 2 });
+      return ui.num(Math.floor(sec / 60)) + ':' + two.format(sec % 60);
+    };
+    ui.onLang = function (fn) { subs.push(fn); };
+    function put(node, slot, key, get, set) {
+      var was = original.get(node);
+      if (!was) original.set(node, was = {});
+      if (!(slot in was)) was[slot] = get();
+      var s = ui.lang === 'en' ? was[slot] : ui.t(key, was[slot]);
+      if (get() !== s) set(s);
+    }
+    ui.setLang = function (lang, keep) {
+      ui.lang = lang = lang === 'fa' ? 'fa' : 'en';
+      root.lang = lang;
+      root.dir = lang === 'fa' ? 'rtl' : 'ltr';
+      if (keep !== false) store('nabu.lang', lang);
+      d.querySelectorAll('[data-i18n]').forEach(function (n) {
+        put(n, 'text', n.getAttribute('data-i18n'), function () { return n.textContent; }, function (s) { n.textContent = s; });
+      });
+      d.querySelectorAll('[data-i18n-attr]').forEach(function (n) {
+        n.getAttribute('data-i18n-attr').split(';').forEach(function (pair) {
+          var i = pair.indexOf(':'), a = pair.slice(0, i).trim();
+          if (i > 0) put(n, a, pair.slice(i + 1).trim(), function () { return n.getAttribute(a) || ''; }, function (s) { n.setAttribute(a, s); });
+        });
+      });
+      d.querySelectorAll('a[data-trust]').forEach(function (a) {
+        a.setAttribute('href', a.getAttribute('href').split('#')[0] + (lang === 'fa' ? '#fa' : ''));
+      });
+      d.title = lang === 'en' ? title : ui.t('page.title', title);
+      subs.forEach(function (fn) { try { fn(lang); } catch (e) {} });
+    };
+    ui.start = function (o) {
+      dict = { fa: o && o.fa || {}, en: o && o.en || {} };
+      var q = /[?&]lang=(fa|en)(&|$)/.exec(location.search), saved = store('nabu.lang');
+      // nabu-early.js made the same choice before the first paint
+      var lang = q ? q[1] : saved === 'fa' || saved === 'en' ? saved : root.lang;
+      ui.setLang(lang, !!q);
+    };
+
+    // ---- pointer light ----------------------------------------------------
+    ui.light = function (el) {
+      if (!el || calm.matches || plain.matches || !media('(pointer: fine)').matches) return;
+      var x = 0, y = 0, due = 0;
+      el.classList.add('nc-lit');
+      el.addEventListener('pointermove', function (e) {
+        x = e.clientX; y = e.clientY;
+        if (!due) due = requestAnimationFrame(function () {
+          var r = el.getBoundingClientRect();
+          due = 0;
+          el.style.setProperty('--mx', x - r.left + 'px');
+          el.style.setProperty('--my', y - r.top + 'px');
+          el.classList.add('nc-hot');
+        });
+      }, { passive: true });
+      el.addEventListener('pointerleave', function () { el.classList.remove('nc-hot'); });
+    };
+
+    // ---- moving background: twelve soft blobs of colour -------------------
+    var VS = 'attribute vec2 p;varying vec2 v;void main(){v=p*.5+.5;gl_Position=vec4(p,0.,1.);}';
+    var FS = 'precision highp float;varying vec2 v;uniform vec3 c[12];uniform float t,a,asp,hue;' +
+      'float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}' +
+      'void main(){vec2 q=v-.5;q.y=-q.y;q.x*=asp;float s=sin(a),k=cos(a);q=mat2(k,s,-s,k)*q;' +
+      'q+=.055*vec2(sin(q.y*3.1+t*.35)+.6*sin(q.y*5.3-t*.22),cos(q.x*2.7-t*.31)+.6*cos(q.x*4.6+t*.19));' +
+      'q.x/=mix(asp,1.25,.35);vec3 sum=vec3(0.);float w=0.;' +
+      'for(int i=0;i<12;i++){float n=float(i);vec2 g=vec2(-.42+.28*mod(n,4.),-.40+.40*floor(n/4.+.001));' +
+      'g+=.035*vec2(sin(t*.23+n*1.7),cos(t*.27+n*2.3));vec2 e=(q-g)*vec2(1.,.86);' +
+      'float f=exp(-dot(e,e)*15.)+1e-4;sum+=c[i]*c[i]*f;w+=f;}' +
+      'vec3 o=sqrt(sum/w);o=mix(o,o*vec3(1.45,.7,.62),hue);' +
+      'o+=(h(gl_FragCoord.xy+fract(t)*61.)-.5)/200.;gl_FragColor=vec4(o,1.);}';
+    var PALETTE = '5a13923c04705e06896b0b9854089052007b43006b37025f29004e1c004010004309003c';
+    var MODES = { idle: [0, 0], busy: [.5, 0], alert: [.25, 1] };
+    var cv = null, gl = null, at = null, raf = 0, last = 0, acc = 0, time = 0, angle = 0, speed = 0, hue = 0;
+    var goal = MODES.idle, scale = .5, frames = 0, spent = 0, lost = 0, watching = false;
+
+    function allowed() {
+      var c = navigator.connection, off = null;
+      try { off = sessionStorage.getItem('nabu.bg'); } catch (e) {}
+      return !calm.matches && !plain.matches && !(c && c.saveData) && !(navigator.hardwareConcurrency <= 2) &&
+        !(navigator.deviceMemory <= 2) && root.getAttribute('data-theme') !== 'light' && off !== 'off';
+    }
+    function build() {
+      gl = cv.getContext('webgl', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'low-power' });
+      if (!gl) return false;
+      var pr = gl.createProgram();
+      [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]].forEach(function (x) {
+        var s = gl.createShader(x[0]);
+        gl.shaderSource(s, x[1]); gl.compileShader(s); gl.attachShader(pr, s);
+      });
+      gl.linkProgram(pr);
+      if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return false;
+      gl.useProgram(pr);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      var p = gl.getAttribLocation(pr, 'p'), rgb = [];
+      gl.enableVertexAttribArray(p);
+      gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
+      for (var i = 0; i < PALETTE.length; i += 2) rgb.push(parseInt(PALETTE.substr(i, 2), 16) / 255);
+      gl.uniform3fv(gl.getUniformLocation(pr, 'c[0]'), new Float32Array(rgb));
+      at = {};
+      ['t', 'a', 'asp', 'hue'].forEach(function (n) { at[n] = gl.getUniformLocation(pr, n); });
+      return true;
+    }
+    function draw(now) {
+      raf = requestAnimationFrame(draw);
+      var step = last ? now - last : 0;
+      last = now;
+      if (step > 0 && step < 1000) { spent += step; frames++; }
+      if (frames >= 60) { // too slow for this machine: smaller canvas, then no canvas
+        var slow = spent / frames > 40;
+        frames = spent = 0;
+        if (slow && scale < .5) { try { sessionStorage.setItem('nabu.bg', 'off'); } catch (e) {} return stop(); }
+        if (slow) scale = .33;
+      }
+      acc += Math.min(step, 100) / 1000;
+      if (acc < 1 / 31 && time) return;
+      var dt = acc, w = Math.max(2, Math.round(cv.clientWidth * scale)), h = Math.max(2, Math.round(cv.clientHeight * scale));
+      acc = 0;
+      time += dt || .001;
+      speed += (goal[0] - speed) * Math.min(1, dt * 1.6);
+      hue += (goal[1] - hue) * Math.min(1, dt * 3);
+      angle += speed * dt;
+      if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; gl.viewport(0, 0, w, h); }
+      gl.uniform1f(at.t, time);
+      gl.uniform1f(at.a, angle + .1 * Math.sin(time * .21));
+      gl.uniform1f(at.asp, w / h);
+      gl.uniform1f(at.hue, hue);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    function pause() { cancelAnimationFrame(raf); raf = last = frames = spent = 0; }
+    function run() { if (cv && gl && !raf && !d.hidden) raf = requestAnimationFrame(draw); }
+    function stop() { pause(); if (cv) cv.remove(); cv = gl = null; }
+    function start() {
+      if (!watching) {
+        watching = true;
+        d.addEventListener('visibilitychange', function () { if (d.hidden) pause(); else run(); });
+        [calm, plain].forEach(function (m) { if (m.addEventListener) m.addEventListener('change', start); });
+      }
+      if (!allowed()) return stop();
+      if (cv) return run();
+      cv = d.createElement('canvas');
+      cv.className = 'nc-bg';
+      cv.setAttribute('aria-hidden', 'true');
+      var ok = false;
+      try { ok = build(); } catch (e) {}
+      if (!ok) return stop();
+      cv.addEventListener('webglcontextlost', function (e) { e.preventDefault(); pause(); if (cv) cv.hidden = true; });
+      cv.addEventListener('webglcontextrestored', function () {
+        if (!cv || lost++ || !build()) return stop();
+        cv.hidden = false; run();
+      });
+      d.body.insertBefore(cv, d.body.firstChild);
+      run();
+    }
+    ui.bg = { start: start, stop: stop, set: function (m) { goal = MODES[m] || MODES.idle; } };
+    return ui;
+  } catch (e) { return stub; }
+})();
+/*</nabu-ui>*/</script>
+<script data-nabu="page">
+/*<nabu-i18n-fa>*/const NC_FA={
+<!--control-on-->
+"hero.on.title":"هوش مصنوعی با رایانه شما کار می‌کند. اختیار دست شماست.",
+"hero.on.text":"به زبان ساده بنویسید یا بگویید چه می‌خواهید. هوش مصنوعی صفحه رایانه ویندوزی شما را می‌بیند، ماوس را حرکت می‌دهد و تایپ می‌کند. این کار فقط وقتی شدنی است که خودتان کنترل را پای همان رایانه روشن کرده باشید؛ آن هم در جلسه‌ای که روی صفحه پیداست، زمانش محدود است و هر لحظه می‌توانید متوقفش کنید.",
+"demo.on.label":"تصویر نمونه: از هوش مصنوعی می‌خواهید نام فایل‌ها را عوض کند، جلسه را تأیید می‌کنید و تا وقتی کار می‌کند نواری با دکمه توقف روی صفحه رایانه می‌ماند.",
+"demo.on.me":"نام اسکن‌های پوشه فاکتورها را بر اساس تاریخ عوض کن.",
+"demo.on.ai":"برای این کار به رایانه‌تان نیاز دارم. لطفاً جلسه را همان‌جا تأیید کنید.",
+"demo.on.bar":"هوش مصنوعی در حال کنترل این رایانه است - ۱۴:۳۲ مانده",
+"demo.on.stop":"توقف",
+"demo.on.folder":"فاکتورها",
+"how.on.sub":"چهار قدم. قدم سوم را فقط پای رایانه خودتان می‌شود برداشت.",
+"how.on3.title":"کنترل را پای رایانه روشن کنید",
+"how.on3.text":"کنترل در ابتدا خاموش است. خودتان پای همان رایانه با تایپ یک عبارت تأیید روشنش می‌کنید. سایت و هوش مصنوعی نمی‌توانند این کار را به جای شما بکنند.",
+"how.on4.title":"بخواهید، اجازه بدهید، ببینید",
+"how.on4.text":"به هوش مصنوعی بگویید چه کاری می‌خواهید. رایانه اول از شما اجازه می‌گیرد و تا پایان جلسه نواری روی صفحه‌اش می‌ماند.",
+"ctl.title":"اختیار دست شماست",
+"ctl.sub":"پیش از آن‌که هوش مصنوعی به چیزی دست بزند چه شرط‌هایی باید برقرار باشد، و در مدت کار چه چیزهایی تغییر نمی‌کند.",
+"ctl.1.title":"فقط رایانه‌هایی که خودتان ثبت کرده‌اید",
+"ctl.1.text":"هوش مصنوعی فقط به دستگاه‌هایی می‌رسد که خودتان به حسابتان اضافه کرده‌اید.",
+"ctl.2.title":"خاموش، تا وقتی خودتان روشنش کنید",
+"ctl.2.text":"کنترل را روی خود دستگاه روشن می‌کنید. نه از سایت روشن می‌شود و نه هوش مصنوعی می‌تواند روشنش کند.",
+"ctl.3.title":"پیش از هر جلسه اجازه می‌گیرد",
+"ctl.3.text":"در حالت پرسش (ask)، رایانه نشان می‌دهد چه کسی، برای چه کاری و برای چند دقیقه اجازه می‌خواهد. جواب ندادن یعنی نه.",
+"ctl.4.title":"همیشه پیدا، همیشه قابل توقف",
+"ctl.4.text":"نواری با متن «هوش مصنوعی در حال کنترل این رایانه است» و دکمه توقف روی صفحه می‌ماند. کلید توقف",
+"ctl.4.more":"هم همین کار را می‌کند.",
+"ctl.5.title":"خودش تمام می‌شود",
+"ctl.5.text":"هر جلسه به‌طور معمول ۱۵ دقیقه است و هیچ‌وقت از ۶۰ دقیقه بیشتر نمی‌شود.",
+"ctl.6.title":"هر کاری ثبت می‌شود",
+"ctl.6.text":"هر کار هم در گزارشی روی خود رایانه ثبت می‌شود و هم در تاریخچه پنل. از متنی که هوش مصنوعی تایپ کرده فقط تعداد نویسه‌ها می‌ماند.",
+"know.title":"پیش از آن‌که اجازه بدهید",
+"know.reach":"هوش مصنوعی به هر چیزی می‌رسد که یک نفر پشت همان صفحه‌کلید می‌رسد؛ از جمله فایل‌ها، دستورها و تنظیمات شما.",
+"know.gateway":"تصویر صفحه و متن تایپ‌شده از سرور واسط Nabu می‌گذرد و به شرکت سازنده هوش مصنوعی‌ای می‌رسد که کار را انجام می‌دهد.",
+"know.mistakes":"هوش مصنوعی اشتباه هم می‌کند. نزدیک رایانه بمانید و پرداخت، رمز عبور و کارهای برگشت‌ناپذیر را به آن نسپارید.",
+"know.unattended":"حالت بدون پرسش (unattended) هم هست که از هیچ‌کس اجازه نمی‌گیرد. فقط روی رایانه‌ای روشنش کنید که حاضرید بدون قفل در اختیار آن هوش مصنوعی بگذارید.",
+"know.link":"چه چیزی را پردازش و نگهداری می‌کنیم",
+"now.win.on":"جلسه کنترل با صفحه، ماوس و صفحه‌کلید",
+"pr.pro.on":"جلسه‌های کنترل طولانی‌تر و سقف روزانه بالاتر",
+"faq.know.q":"ممکن است هوش مصنوعی بدون خبر من رایانه را کنترل کند؟",
+"faq.know.a":"نه. کنترل خاموش است تا وقتی پای رایانه روشنش کنید. در حالت پرسش، رایانه پیش از هر جلسه اجازه می‌گیرد. تا جلسه برقرار است نوار روی صفحه می‌ماند و با زدن «توقف» تمام می‌شود. حالت بدون پرسش از این سؤال می‌گذرد، ولی نوار، دکمه توقف، محدودیت زمان و گزارش سر جایشان هستند.",
+"faq.see.q":"هوش مصنوعی چه چیزی را می‌بیند؟",
+"faq.see.a":"تصویر صفحه را، آن هم فقط در مدت جلسه. تصویرها از سرور واسط Nabu می‌گذرند، حداکثر پنج دقیقه در حافظه موقت آن می‌مانند و روی دیسک نوشته نمی‌شوند، و به هوش مصنوعی‌ای می‌رسند که کار را انجام می‌دهد: همان که وصل کرده‌اید، یا سرویس خودمان NabuGate وقتی هدفی را یکجا می‌سپارید.",
+"faq.stop.q":"چطور متوقفش کنم؟",
+"faq.stop.a":"روی نوار «توقف» را بزنید، در پنل «توقف» را بزنید، یا روی رایانه کلیدهای",
+"faq.stop.b":"را فشار دهید. اگر برنامه دیگری این کلیدها را گرفته باشد، کلیدی که کار می‌کند روی نوار نوشته شده است.",
+"faq.silent.q":"چیزی را پنهانی نصب می‌کند یا اجازه‌های سیستم را دور می‌زند؟",
+"faq.silent.a":"نه. برنامه را خودتان نصب می‌کنید، با کاربر خودتان اجرا می‌شود و دسترسی مدیر نمی‌خواهد. پنجره‌هایی که با دسترسی مدیر باز شده‌اند از دسترس آن بیرون می‌مانند.",
+"faq.count.on":"شروع هر جلسه کنترل یک درخواست حساب می‌شود و هر هدفی که یکجا سپرده شود یک درخواست دیگر. قدم‌های داخل جلسه حساب نمی‌شوند. کنترل سقف روزانه هم دارد که به طرح شما بستگی دارد.",
+<!--/control-on-->
+<!--control-off-->
+"hero.off.title":"هوش مصنوعی‌تان را به رایانه‌های خودتان وصل کنید.",
+"hero.off.text":"از هوش مصنوعی بخواهید سایتی را باز کند، در وب جستجو کند، یا برنامه و پوشه‌ای را که اجازه داده‌اید باز کند. کار روی رایانه خودتان انجام می‌شود و نتیجه واقعی را در پنل می‌بینید.",
+"demo.off.label":"تصویر نمونه: از هوش مصنوعی می‌خواهید سایتی را روی رایانه‌تان باز کند و پنل وضعیت واقعی هر درخواست را نشان می‌دهد.",
+"demo.off.me":"برنامه حرکت قطارها را روی رایانه محل کارم باز کن.",
+"demo.off.ai":"انجام شد. در مرورگر همان رایانه باز است.",
+"demo.off.r1":"باز کردن سایت",
+"demo.off.r2":"جستجو در وب",
+"demo.off.r3":"باز کردن پوشه پروژه‌ها",
+"demo.off.where":"رایانه محل کار",
+"demo.off.done":"انجام شد",
+"demo.off.run":"در حال اجرا",
+"demo.off.wait":"در انتظار",
+"how.off3.title":"بخواهید و نتیجه را ببینید",
+"how.off3.text":"بخواهید سایتی باز شود، چیزی جستجو شود، یا برنامه و پوشه‌ای که اجازه داده‌اید باز شود. پنل نشان می‌دهد چه فرستاده شد و چه برگشت.",
+"now.win.off":"سایت، جستجو، برنامه‌ها و پوشه‌های مجاز",
+"faq.off.q":"هوش مصنوعی می‌تواند صفحه‌ام را ببیند یا با ماوس کار کند؟",
+"faq.off.a":"نه. این سرور کنترل صفحه، صفحه‌کلید و ماوس ندارد. هوش مصنوعی می‌تواند سایت باز کند، جستجو کند و برنامه‌ها و پوشه‌هایی را که اجازه داده‌اید باز کند.",
+<!--/control-off-->
+"page.title":"Nabu Commander: هوش مصنوعی‌تان را به رایانه خودتان وصل کنید",
+"nav.skip":"رفتن به متن صفحه",
+"nav.label":"بخش‌های این صفحه",
+"nav.how":"روش کار",
+"nav.connect":"اتصال هوش مصنوعی",
+"nav.pricing":"قیمت",
+"nav.questions":"پرسش‌ها",
+"nav.workspace":"پنل من",
+"hero.start":"شروع رایگان",
+"hero.download":"دانلود Commander",
+"hero.fine":"هر ماه ۱۰٬۰۰۰ درخواست رایگان. برای طرح رایگان کارت بانکی لازم نیست.",
+"how.title":"از دانلود تا اولین کار",
+"how.1.title":"Commander را نصب کنید",
+"how.1.text":"دانلودش کنید، روی رایانه خودتان باز کنید و همان رایانه را در پنل تأیید کنید.",
+"how.2.title":"هوش مصنوعی‌تان را وصل کنید",
+"how.2.text":"Commander را به همان برنامه‌ای که استفاده می‌کنید اضافه کنید؛ با ورود به حساب یا با توکن دسترسی.",
+"con.title":"با همان هوش مصنوعی که دارید کار می‌کند",
+"con.sub":"یک نشانی برای همه برنامه‌هایی که از MCP پشتیبانی می‌کنند. MCP استانداردی عمومی برای دادن ابزار به هوش مصنوعی است.",
+"con.copy":"کپی",
+"con.copied":"کپی شد",
+"con.failed":"کپی نشد. نشانی را خودتان انتخاب کنید.",
+"con.in.title":"ورود به حساب، برای ChatGPT و Claude",
+"con.in.text":"با نشانی بالا یک اتصال‌دهنده سفارشی (custom connector) بسازید و با حساب Nabu وارد شوید.",
+"con.in.id":"اگر برنامه شناسه (client ID) خواست، بنویسید",
+"con.in.secret":"و جای secret را خالی بگذارید.",
+"con.tok.title":"توکن دسترسی، برای بقیه برنامه‌ها",
+"con.tok.text":"برای Cursor،\u200f VS Code،\u200f Gemini CLI، کد خودتان و هر برنامه‌ای که می‌تواند توکن (bearer token) بفرستد. توکن را در پنل بسازید.",
+"con.tok.revoke":"توکن فقط یک بار نشان داده می‌شود و هر وقت بخواهید باطلش می‌کنید.",
+"now.title":"امروز چه چیزی کار می‌کند",
+"now.text":"هر سیستم را فقط وقتی «آماده» می‌نویسیم که روی دستگاه واقعی اجرا شده باشد.",
+"now.local":"هر رایانه فهرست خودش را از برنامه‌ها و پوشه‌های مجاز دارد و پنل نمی‌تواند چیزی به آن اضافه کند.",
+"now.result":"کنار هر درخواست نوشته شده که در انتظار است، در حال اجراست یا تمام شده. درخواستی که هنوز اجرا نشده هرگز «انجام‌شده» نشان داده نمی‌شود.",
+"now.works":"آماده",
+"now.prep":"در دست آماده‌سازی",
+"pr.title":"رایگان شروع کنید. وقتی بیشتر خواستید بپردازید.",
+"pr.sub":"سهمیه برای کل حساب شماست، نه برای هر دستگاه.",
+"pr.month":"در ماه",
+"pr.free":"رایگان",
+"pr.free.price":"۰ دلار",
+"pr.free.1":"۱۰٬۰۰۰ درخواست در ماه",
+"pr.free.2":"همه دستگاه‌های ثبت‌شده و تاریخچه آن‌ها",
+"pr.free.3":"اتصال به برنامه هوش مصنوعی شما",
+"pr.free.4":"بدون نیاز به اطلاعات پرداخت",
+"pr.free.go":"شروع رایگان",
+"pr.pro":"حرفه‌ای (Pro)",
+"pr.pro.price":"۲۰ دلار",
+"pr.pro.1":"بدون سقف ماهانه درخواست",
+"pr.pro.2":"هر چه در طرح رایگان هست",
+"pr.pro.3":"پرداخت ماهانه با NabuPay و PayPal",
+"pr.pro.4":"لغو تمدید از داخل پنل",
+"pr.pro.go":"ارتقا به Pro",
+"pr.pro.fine":"خرید وقتی ممکن است که درگاه پرداخت فعال باشد، و فقط با تأیید خودتان انجام می‌شود. محدودیت‌های فنی و ایمنی همچنان برقرار است. طرح هر ماه تمدید می‌شود تا وقتی لغوش کنید.",
+"faq.title":"پرسش‌ها",
+"faq.count.q":"چه چیزی یک درخواست حساب می‌شود؟",
+"faq.count.a":"هر کاری که برای اجرا روی یک دستگاه پذیرفته شود. دیدن وضعیت دستگاه یا درخواست حساب نمی‌شود. سهمیه اول هر ماه میلادی به وقت جهانی (UTC) از نو شروع می‌شود.",
+"faq.pay.q":"پرداخت چطور انجام می‌شود؟",
+"faq.pay.a":"وقتی خرید فعال باشد، پرداخت طرح Pro از راه NabuPay انجام می‌شود. اشتراک را در PayPal تأیید می‌کنید و Pro فقط بعد از قطعی شدن پرداخت باز می‌شود.",
+"faq.cancel.q":"می‌توانم لغو کنم؟",
+"faq.cancel.a":"بله. وقتی بخش پرداخت فعال باشد، تمدیدهای بعدی را از پنل لغو کنید. ماهی که پولش را داده‌اید تا آخر باز می‌ماند.",
+"foot.owner":"© Nabu Commander · محصولی از Nabux",
+"foot.privacy":"حریم خصوصی",
+"foot.terms":"شرایط استفاده",
+"foot.support":"پشتیبانی"
+};/*</nabu-i18n-fa>*/
+(function () {
+  var ui = window.NabuUI, $ = function (id) { return document.getElementById(id); };
+  var toggle = $('langToggle'), copy = $('copyUrl'), state = $('copyState');
+  toggle.hidden = false;
+  toggle.onclick = function () { ui.setLang(ui.lang === 'fa' ? 'en' : 'fa'); };
+  ui.onLang(function (lang) {
+    toggle.textContent = lang === 'fa' ? 'English' : 'فارسی';
+    toggle.lang = lang === 'fa' ? 'en' : 'fa';
+    state.textContent = '';
+  });
+  ui.start({ fa: NC_FA });
+  if (navigator.clipboard) {
+    copy.hidden = false;
+    copy.onclick = function () {
+      navigator.clipboard.writeText($('mcpUrl').textContent).then(function () { return ui.t('con.copied', 'Copied'); },
+        function () { return ui.t('con.failed', 'Not copied. Please select the address yourself.'); }).then(function (text) {
+        state.textContent = text;
+        copy.textContent = text;
+        setTimeout(function () { copy.textContent = ui.t('con.copy', 'Copy'); }, 2500);
+      });
+    };
+  }
+  document.querySelectorAll('main .nc-glass,main .nc-card').forEach(ui.light);
+  ui.bg.start();
+})();
+</script></body></html>

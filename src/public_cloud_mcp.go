@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
  "sort"
 	"strings"
 	"time"
@@ -15,46 +14,7 @@ import (
 
 
 func publicProtectedResource(w http.ResponseWriter, r *http.Request) {
-	write(w, 200, map[string]any{"resource": nabuOrigin + "/mcp", "authorization_servers": []string{nabuIssuer}, "scopes_supported": []string{"openid", "profile"}, "bearer_methods_supported": []string{"header"}})
-}
-
-func publicCloudOwner(r *http.Request) string {
-	access := bearer(r)
-	if !sso.enabled() || len(access) < 32 || len(access) > 16384 {
-		return ""
-	}
-	form := url.Values{"client_id": {nabuClient}, "client_secret": {sso.secret}, "token": {access}}
-	req, err := http.NewRequestWithContext(r.Context(), "POST", nabuIssuer+"/oauth/introspect", strings.NewReader(form.Encode()))
-	if err != nil {
-		return ""
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	response, err := sso.client.Do(req)
-	if err != nil {
-		return ""
-	}
-	var claims struct {
-		Active bool
-		Sub    string
-		Aud    string
-		Client string `json:"client_id"`
-		Use    string `json:"token_use"`
-		Scope  string `json:"scope"`
-		Exp    int64
-	}
-	if nabuDecode(response, &claims) != nil || !claims.Active || claims.Client != cloudClient || claims.Aud != cloudClient || claims.Use != "access" || !publicCloudScope(claims.Scope, "openid") || !publicCloudScope(claims.Scope, "profile") || claims.Exp <= time.Now().Unix() || !sso.permits(claims.Sub) || strings.HasPrefix(claims.Sub, "client:") {
-		return ""
-	}
-	return claims.Sub
-}
-
-func publicCloudScope(scopes, want string) bool {
-	for _, scope := range strings.Fields(scopes) {
-		if scope == want {
-			return true
-		}
-	}
-	return false
+	write(w, 200, map[string]any{"resource": nabuOrigin + "/mcp", "authorization_servers": []string{nabuIssuer}, "scopes_supported": mcpPublicScopes(), "bearer_methods_supported": []string{"header"}})
 }
 
 func publicCloudTools() []any {
@@ -144,20 +104,19 @@ func (g *Gateway) publicCloudCall(r *http.Request, owner string, params json.Raw
 	return reply(recorder.Body.String(), recorder.Code >= 400)
 }
 
-// A tool invocation with no credentials can start ChatGPT's account-linking
-// UI. Never dispatch the tool, including when a rejected token is supplied.
-func publicLoginRequired(w http.ResponseWriter, id json.RawMessage, rejected bool) {
-	const challenge = `Bearer resource_metadata="https://link.nabuxai.com/.well-known/oauth-protected-resource/mcp", scope="openid profile", error="invalid_token", error_description="Sign in to Nabu Commander Cloud to continue"`
+// A tool invocation with no credentials starts the sign-in of the client. Never
+// dispatch the tool, including when a rejected token is supplied.
+func publicLoginRequired(w http.ResponseWriter, r *http.Request, id json.RawMessage, rejected bool) {
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("WWW-Authenticate", challenge)
-	if len(id) == 0 || string(id) == "null" {
+	w.Header().Set("WWW-Authenticate", mcpPublicChallenge)
+	if mcpNoID(id) {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
 	// Preserve transport-level rejection of invalid bearer credentials.
-	status := http.StatusOK
-	if rejected {
-		status = http.StatusUnauthorized
+	status := http.StatusUnauthorized
+	if !rejected {
+		status = mcpAnonymousStatus(r)
 	}
 	write(w, status, map[string]any{
 		"jsonrpc": "2.0",
@@ -165,7 +124,7 @@ func publicLoginRequired(w http.ResponseWriter, id json.RawMessage, rejected boo
 		"result": map[string]any{
 			"isError": true,
 			"content": []map[string]string{{"type": "text", "text": "Sign in to Nabu Commander Cloud to continue."}},
-			"_meta":   map[string]any{"mcp/www_authenticate": []string{challenge}},
+			"_meta":   map[string]any{"mcp/www_authenticate": []string{mcpPublicChallenge}},
 		},
 	})
 }
@@ -183,31 +142,48 @@ func (g *Gateway) publicCloudMCP(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "invalid JSON-RPC")
 		return
 	}
-	// Schema discovery is public. No account data or action is public.
-	owner := ""
-	if req.Method == "tools/call" {
-		w.Header().Set("Cache-Control", "no-store")
-		owner = publicCloudOwner(r)
-		if owner == "" {
-			publicLoginRequired(w, req.ID, r.Header.Get("Authorization") != "")
-			return
-		}
+	if !mcpHeaderVersionOK(r, req.Method) {
+		mcpBadVersion(w)
+		return
 	}
-	if len(req.ID) == 0 || string(req.ID) == "null" {
+	// Schema discovery is public. No account data or action is public.
+	isCall := req.Method == "tools/call"
+	if isCall {
+		w.Header().Set("Cache-Control", "no-store")
+	}
+	p, result := mcpPrincipal{}, mcpAuthAnonymous
+	if isCall || !mcpLegacyLenient() {
+		p, result = g.resolveMCPPrincipal(r, surfacePublic)
+	}
+	owner := p.Subject
+	if result == mcpAuthOK && owner == "" { // an empty owner would match every device
+		result = mcpAuthInvalid
+	}
+	switch {
+	case result == mcpAuthLimited:
+		g.mcpTooMany(w, r, req.ID)
+		return
+	case result == mcpAuthUnavailable:
+		mcpUnavailable(w, req.ID)
+		return
+	case isCall && result != mcpAuthOK:
+		publicLoginRequired(w, r, req.ID, r.Header.Get("Authorization") != "")
+		return
+	case result == mcpAuthInvalid:
+		mcpUnauthorized(w, req.ID)
+		return
+	}
+	if result == mcpAuthOK {
+		r = r.WithContext(withMCPPrincipal(r.Context(), p))
+	}
+	if mcpNoID(req.ID) {
 		w.WriteHeader(202)
 		return
 	}
 	response := map[string]any{"jsonrpc": "2.0", "id": req.ID}
 	switch req.Method {
 	case "initialize":
-		var p struct{ ProtocolVersion string }
-		json.Unmarshal(req.Params, &p)
-		switch p.ProtocolVersion {
-		case "2025-03-26", "2025-06-18", "2025-11-25":
-		default:
-			p.ProtocolVersion = "2025-06-18"
-		}
-		response["result"] = map[string]any{"protocolVersion": p.ProtocolVersion, "serverInfo": map[string]string{"name": "nabu-commander-cloud", "version": version}, "capabilities": map[string]any{"tools": map[string]any{}}}
+		response["result"] = mcpInitializeResult(req.Params, mcpHTTPFallback, "nabu-commander-cloud")
 	case "ping":
 		response["result"] = map[string]any{}
 	case "tools/list":
@@ -217,15 +193,20 @@ func (g *Gateway) publicCloudMCP(w http.ResponseWriter, r *http.Request) {
 			Name      string
 			Arguments json.RawMessage
 		}
-		if json.Unmarshal(req.Params, &call) == nil && call.Name == "get_profile" {
+		valid := json.Unmarshal(req.Params, &call) == nil
+		if need := mcpToolCapability(call.Name); !p.can(need) {
+			mcpScopeDenied(w, req.ID, p, need)
+			return
+		}
+		if valid && call.Name == "get_profile" {
 			var args map[string]json.RawMessage
 			if len(call.Arguments) > 0 && (json.Unmarshal(call.Arguments, &args) != nil || args == nil || len(args) != 0) {
 				response["error"] = map[string]any{"code": -32602, "message": "get_profile takes no arguments"}
 				break
 			}
-			profile, status := commanderProfile(r, owner)
+			profile, status := commanderProfile(r, p)
 			if status == http.StatusUnauthorized {
-				publicLoginRequired(w, req.ID, true)
+				publicLoginRequired(w, r, req.ID, true)
 				return
 			}
 			if status != http.StatusOK {

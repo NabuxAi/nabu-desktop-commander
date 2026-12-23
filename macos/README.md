@@ -1,4 +1,4 @@
-# Native macOS companion (0.4.0 preview)
+# Native macOS companion (preview)
 Requires macOS 13+, Xcode command-line tools, and the existing local Commander gateway on 127.0.0.1:8791. Build with `bash macos/build.sh`, then open the app bundle in macos/dist. For distribution use a stable Developer ID identity and notarize the bundle; default ad-hoc signing is local testing only. The bundle identifier is com.nabuxai.commander.mac.
 
 The SwiftUI app offers Setup, Connection, Settings, and a menu-bar item. Enable desktop or voice setup to see the relevant permission rows. Each row uses Apple's permission status APIs; Continue requires the selected permissions and a user-selected project folder. Screen Recording and Accessibility status can require quitting and reopening after changes. The workspace selection is only a preview selection, not a sandbox or agent-policy update; it is not persisted. Login item registration is optional and may require system approval.

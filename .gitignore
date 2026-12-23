@@ -8,7 +8,15 @@
 agent.json
 .env
 *.log
+*.test
+*.pyc
 accounts-*.png
+surface-*.png
+
+# State and secrets of a gateway
+state.json
+nabuauth-client-secret
+/deploy/.env
 
 # Android and iOS build output
 /android/.gradle/

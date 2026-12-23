@@ -9,14 +9,12 @@ import (
 
 // Stateless, JSON-only MCP preview. Separate read-only credential, never the device/admin token.
 func (g *Gateway) mcpHTTP(w http.ResponseWriter, r *http.Request) {
-	secret := os.Getenv("NABU_MCP_READ_TOKEN")
-	pilotSecret := os.Getenv("NABU_MCP_PILOT_TOKEN")
-	pilotOK := len(pilotSecret)>=32 && !equal(pilotSecret,g.admin) && !equal(pilotSecret,secret) && equal(pilotSecret,bearer(r))
-	readOK := len(secret)>=32 && !equal(secret,g.admin) && equal(secret,bearer(r))
-	if !readOK && !pilotOK {
-		g.cloudMCP(w, r) // not a static token: OAuth cloud MCP (public discovery, OAuth for every call)
+	static, ok := g.staticMCPPrincipal(bearer(r))
+	if !ok {
+		g.cloudMCP(w, r) // not a static token: cloud MCP (public discovery, a signed-in subject for every call)
 		return
 	}
+	pilotOK := static.Via == viaStaticPilot
 	if r.Header.Get("Origin") != "" {
 		fail(w, 403, "browser origins not supported")
 		return
@@ -29,6 +27,10 @@ func (g *Gateway) mcpHTTP(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "invalid JSON-RPC")
 		return
 	}
+	if !mcpHeaderVersionOK(r, req.Method) {
+		mcpBadVersion(w)
+		return
+	}
 	if len(req.ID) == 0 || string(req.ID) == "null" {
 		w.WriteHeader(202)
 		return
@@ -37,7 +39,7 @@ func (g *Gateway) mcpHTTP(w http.ResponseWriter, r *http.Request) {
 	var result any
 	switch req.Method {
 	case "initialize":
-		result = map[string]any{"protocolVersion": "2025-03-26", "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": map[string]string{"name": "nabu-desktop-commander", "version": version}}
+		result = mcpInitializeResult(req.Params, mcpStaticFallback, "nabu-desktop-commander")
 	case "ping":
 		result = map[string]any{}
 	case "tools/list":

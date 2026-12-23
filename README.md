@@ -1,4 +1,4 @@
-# Nabu Desktop Commander v0.3.0 — preview
+# Nabu Desktop Commander
 
 MIT-licensed self-hosted development connector for explicitly enrolled machines. Go 1.25+. Use a dedicated non-admin account and only authorized devices. No hidden installation, elevation or OS permission bypass.
 
