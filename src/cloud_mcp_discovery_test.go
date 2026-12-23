@@ -16,7 +16,7 @@ func TestCloudMCPDiscoveryContract(t *testing.T) {
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Accept", "application/json, text/event-stream")
 		w := httptest.NewRecorder()
-		g.cloudMCP(w, r)
+		g.publicCloudMCP(w, r)
 		return w
 	}
 	for _, version := range []string{"2025-03-26", "2025-06-18", "2025-11-25"} {
@@ -60,14 +60,14 @@ func TestCloudMCPDiscoveryContract(t *testing.T) {
 		}
 	}
 	w = call(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"device_status","arguments":{}}}`)
-	if w.Code != http.StatusUnauthorized || !strings.Contains(w.Header().Get("WWW-Authenticate"), "resource_metadata=") {
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"isError":true`) || !strings.Contains(w.Body.String(), "mcp/www_authenticate") || !strings.Contains(w.Body.String(), "resource_metadata=") {
 		t.Fatalf("unauthenticated tool call: %d %s", w.Code, w.Body.String())
 	}
 }
 
 func TestCloudMCPResourceMetadata(t *testing.T) {
 	w := httptest.NewRecorder()
-	cloudProtectedResource(w, httptest.NewRequest(http.MethodGet, "/.well-known/oauth-protected-resource/mcp", nil))
+	publicProtectedResource(w, httptest.NewRequest(http.MethodGet, "/.well-known/oauth-protected-resource/mcp", nil))
 	var res struct {
 		Resource             string   `json:"resource"`
 		AuthorizationServers []string `json:"authorization_servers"`

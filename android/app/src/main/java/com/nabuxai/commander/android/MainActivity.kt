@@ -1,272 +1,499 @@
 package com.nabuxai.commander.android
 
-import android.Manifest
-import android.app.*
-import android.content.*
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioManager
-import android.media.projection.MediaProjectionManager
-import android.graphics.BitmapFactory
 import android.net.Uri
-import android.os.*
+import android.os.Bundle
+import android.os.Build
+import android.os.BatteryManager
+import android.media.AudioManager
+import android.content.Context
+import android.app.KeyguardManager
+import android.app.NotificationManager
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.provider.OpenableColumns
-import android.speech.tts.TextToSpeech
+import android.content.ClipData
 import android.widget.*
 import org.json.JSONObject
 import org.json.JSONArray
-import java.net.HttpURLConnection
 import java.net.URL
+import javax.net.ssl.HttpsURLConnection
 import java.security.SecureRandom
-import java.security.MessageDigest
-import java.io.ByteArrayOutputStream
-import java.util.concurrent.Executors
 
-// Foreground, explicitly enrolled client. Each remote action is reviewed on the
-// device before execution. No boot receiver, background capture or shell.
+private const val ORIGIN = "https://link.nabuxai.com"
+private const val TASKER = "net.dinglisch.android.taskerm"
+private const val TASKER_PERMISSION = "net.dinglisch.android.tasker.PERMISSION_SEND_COMMAND"
+private val NATIVE_ACTIONS = setOf("battery_status","media_volume_up","media_volume_down","media_mute","media_unmute")
+private val ALIAS = Regex("^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$")
+
 class MainActivity : Activity() {
-    private val root = "https://link.nabuxai.com"
-    private val worker = Executors.newSingleThreadExecutor()
-    private val prefs by lazy { getSharedPreferences("commander", MODE_PRIVATE) }
-    private lateinit var status: TextView
-    private lateinit var allowedApps: EditText
-    private lateinit var allowedTasks: EditText
-    private var visible = false
-    private var busy = false
-    private var reviewing = false
-    private var accepting = false
-    private var fileJob: JSONObject? = null
-    private var fileDeadline = 0L
-    private var screenJob:JSONObject?=null
-    private var screenDeadline=0L
-    private var pendingSnapshot:ByteArray?=null
-    private var voice: TextToSpeech? = null
-    @Volatile private var voiceReady = false
-    private val timer = Handler(Looper.getMainLooper())
-    private val tick = object: Runnable { override fun run() { if(visible && accepting && !reviewing) checkRequest(); if(visible) timer.postDelayed(this,2000) } }
-    private val rng = SecureRandom()
-    private fun randomHex(n: Int) = ByteArray(n).also(rng::nextBytes).joinToString("") { "%02x".format(it.toInt() and 255) }
-    private fun id() = prefs.getString("id", "")!!
-    private fun token() = prefs.getString("token", "")!!
-    private fun list(s: String) = s.lines().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-    private fun call(path: String, body: JSONObject? = null): JSONObject? {
-        val connection = URL(root + path).openConnection() as HttpURLConnection
-        connection.instanceFollowRedirects = false
-        connection.requestMethod = "POST"
-        connection.connectTimeout = 8000
-        connection.readTimeout = 28000
-        connection.setRequestProperty("X-Device-ID", id())
-        connection.setRequestProperty("Authorization", "Bearer " + token())
-        connection.setRequestProperty("Content-Type", "application/json")
-        if (body != null) { connection.doOutput = true; connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) } }
-        try {
-            check(connection.responseCode in 200..299) { "Gateway HTTP " + connection.responseCode }
-            val text = connection.inputStream.bufferedReader().use { it.readText() }
-            return if (text.trim() == "null" || text.isBlank()) null else JSONObject(text)
-        } finally { connection.disconnect() }
-    }
-    private fun work(task: () -> Unit) {
-        if (busy) return
-        busy = true
-        worker.execute {
-            try { task() } catch (e: Exception) { runOnUiThread { status.text = "Not connected: " + (e.message ?: "request failed") } }
-            finally { runOnUiThread { busy = false } }
+    private val accountStore by lazy { getSharedPreferences("local_profiles", MODE_PRIVATE) }
+    private var profileId = "default"
+    private val prefs get() = getSharedPreferences(if(profileId=="default") "device" else "device_"+profileId, MODE_PRIVATE)
+    private val profileList = mutableListOf<Pair<String,String>>()
+    private lateinit var profilePicker: Spinner
+    private lateinit var addAccount: Button
+    private var loadingProfiles = false
+    private fun loadProfiles() {
+        profileList.clear()
+        profileList.add("default" to "Default account")
+        val saved=JSONArray(accountStore.getString("profiles","[]"))
+        for(i in 0 until saved.length()){
+            val item=saved.getJSONObject(i)
+            val id=item.getString("id")
+            if(id.matches(Regex("^[a-f0-9]{32}$")))profileList.add(id to item.getString("label"))
         }
+        profileId=accountStore.getString("active","default")?.takeIf{ id->profileList.any{it.first==id} }?:"default"
     }
-    override fun onCreate(state: Bundle?) {
-        super.onCreate(state)
-        voice = TextToSpeech(this) { code -> voiceReady = code == TextToSpeech.SUCCESS }
-        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32,32,32,32) }
-        status = TextView(this).apply { text = "Not connected" }
-        allowedApps = EditText(this).apply { hint = "Allowed app package names, one per line"; setText(prefs.getString("apps","")) }
-        allowedTasks = EditText(this).apply { hint = "Allowed Tasker task names, one per line"; setText(prefs.getString("tasks","")) }
-        fun button(label: String, f: () -> Unit) { layout.addView(Button(this).apply { text = label; setOnClickListener { f() } }) }
-        layout.addView(TextView(this).apply { text = "Nabu Android Commander — foreground approval mode"; textSize = 22f })
-        layout.addView(status); layout.addView(allowedApps); layout.addView(allowedTasks)
-        button("Save local permissions") { prefs.edit().putString("apps",allowedApps.text.toString()).putString("tasks",allowedTasks.text.toString()).apply(); status.text = "Local allowlists saved" }
-        button("Link device in NabuAuth") {
-            if(id().isEmpty()) prefs.edit().putString("id",randomHex(12)).putString("token",randomHex(32)).apply()
-            work {
-                val reply=call("/v1/agent/register",JSONObject().put("name",Build.MODEL))!!
-                val verify=reply.optString("verify")
-                runOnUiThread {
-                    if(!visible)return@runOnUiThread
-                    if(reply.optBoolean("linked")) status.text="Linked — check requests to connect"
-                    else if(verify.matches(Regex("[a-f0-9]{64}"))) startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(root+"/#verify="+verify)))
+    private fun persistProfiles(){
+        val list=JSONArray()
+        profileList.filter{it.first!="default"}.forEach{list.put(JSONObject().put("id",it.first).put("label",it.second))}
+        check(accountStore.edit().putString("profiles",list.toString()).putString("active",profileId).commit())
+    }
+    private fun renderProfiles(){
+        loadingProfiles=true
+        profilePicker.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,profileList.map{it.second})
+        profilePicker.setSelection(profileList.indexOfFirst{it.first==profileId}.coerceAtLeast(0),false)
+        loadingProfiles=false
+    }
+    private fun showNewAccount(){
+        if(ConnectionService.active() || active || worker?.isAlive==true || profileList.size>=10)return
+        val name=EditText(this).apply{hint="Personal or work"}
+        AlertDialog.Builder(this).setTitle("Add local account profile").setView(name)
+            .setPositiveButton("Add"){_,_->
+                val label=name.text.toString().trim()
+                if(label.isNotEmpty()&&label.length<=60&&profileList.none{it.second.equals(label,true)}){
+                    profileList.add(randomHex(16) to label)
+                    persistProfiles()
+                    renderProfiles()
+                    status.text="Profile created. Select it, then verify the intended NabuAuth account."
                 }
-            }
-        }
-        button("Start foreground connection") { accepting=true; prefs.edit().putBoolean("disabled",false).apply(); checkRequest() }
-        button("Check requests now") { checkRequest() }
-        button("Enable touch control in Android settings") { startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-        button("Enable notifications") { if(Build.VERSION.SDK_INT>=33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),7) }
-        button("Disconnect locally") { accepting=false; prefs.edit().putBoolean("disabled",true).apply(); voice?.stop(); stopService(Intent(this,ScreenSnapshotService::class.java)); screenJob?.let{report(it,false,"Capture cancelled locally")};screenJob=null;pendingSnapshot=null; status.text="Disconnected"; notifyOffline() }
-        button("Reconnect") { accepting=true; prefs.edit().putBoolean("disabled",false).apply(); checkRequest() }
-        setContentView(ScrollView(this).apply { addView(layout) })
+            }.setNegativeButton("Cancel",null).show()
     }
-    override fun onResume() { super.onResume(); visible=true; timer.removeCallbacks(tick);timer.post(tick);showSnapshotPreview() }
-    override fun onPause() { visible=false;timer.removeCallbacks(tick);notifyOffline();super.onPause() }
-    override fun onDestroy() { timer.removeCallbacks(tick);voice?.shutdown();super.onDestroy() }
-    private fun notifyOffline() { if(id().isNotEmpty())worker.execute{try{call("/v1/agent/disconnect")}catch(_:Exception){}} }
-    private fun capabilities(): List<String> {
-        val result=mutableListOf("status","open_url","volume","apps","file_info","file_share","screen_snapshot")
-        if(voiceReady)result.add("speak")
-        if(list(prefs.getString("apps","")!!).isNotEmpty())result.add("open_app")
-        if(list(prefs.getString("tasks","")!!).isNotEmpty() && checkSelfPermission("net.dinglisch.android.tasker.PERMISSION_RUN_TASKS")==PackageManager.PERMISSION_GRANTED)result.add("tasker_run")
-        if(CommanderAccessibility.active!=null&&list(prefs.getString("apps","")!!).isNotEmpty())result.addAll(listOf("tap","swipe","type"))
-        if(Build.VERSION.SDK_INT<33||checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED)result.add("notification")
-        return result
-    }
-    private fun checkRequest() {
-        if(!visible||!accepting||reviewing||id().isEmpty()||prefs.getBoolean("disabled",false))return
-        work {
-            val linked=call("/v1/agent/link-status")?.optBoolean("linked")==true
-            check(linked){"Verify this device in the browser first"}
-            val hb=JSONObject().put("host",Build.MODEL).put("os","android").put("arch",Build.SUPPORTED_ABIS.firstOrNull()?:"unknown").put("desktop_actions",JSONArray(capabilities().map{"mobile:"+it}))
-            call("/v1/agent/heartbeat",hb)
-            val job=call("/v1/agent/poll")
-            runOnUiThread {
-                if(!visible||!accepting||prefs.getBoolean("disabled",false)) { if(job!=null)report(job,false,"Device no longer accepting requests");return@runOnUiThread }
-                status.text="Gateway reachable — "+if(job==null)"no queued requests" else "request awaiting local approval"
-                if(job!=null)review(job)
-            }
+    private lateinit var status: TextView
+    private lateinit var aliases: EditText
+    private lateinit var connect: Button
+    private lateinit var pair: Button
+    private lateinit var stop: Button
+    private lateinit var nativeEnabled: CheckBox
+    private lateinit var fileEnabled:CheckBox
+    private var selectedDocument:Uri?=null
+    private lateinit var documentStatus:TextView
+    private lateinit var shareDocument:Button
+    private var updateReady:AndroidUpdater.Ready?=null
+    private var checkingUpdate=false
+    private lateinit var updateStatus:TextView
+    private lateinit var installUpdate:Button
+    private var captureProfile:String?=null
+    private var liveProfile:String?=null
+    private var liveConnection:ConnectionService?=null
+    private var savingPreview:ScreenSnapshotService.Preview?=null
+    private data class Incoming(val profile:String,val service:ConnectionService,val client:AndroidInbox,val item:AndroidInbox.Item)
+    private var incoming:Incoming?=null
+    private var inboxBusy=false
+    @Volatile private var epoch = 0
+    @Volatile private var active = false
+    @Volatile private var resumed = false
+    @Volatile private var connection: HttpsURLConnection? = null
+    private var approval: AlertDialog? = null
+    private var shown: ConnectionService.Request?=null
+    private val ui=Handler(Looper.getMainLooper())
+    private val tick=object:Runnable{
+        override fun run(){
+            refreshConnection()
+            if(resumed)ui.postDelayed(this,300)
         }
     }
-    private fun report(job: JSONObject,ok:Boolean,detail:String, bytes:ByteArray?=null) {
-        runOnUiThread { reviewing=false }
-        worker.execute { try {
-            val result=JSONObject().put("exit_code",if(ok)0 else 1).put("stdout",if(ok)detail else "").put("error",if(ok)"" else detail)
-            if(bytes!=null&&ok){
-                result.put("data_base64",android.util.Base64.encodeToString(bytes,android.util.Base64.NO_WRAP))
-                result.put("sha256",MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it.toInt() and 255)})
+    private var worker: Thread? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        loadProfiles()
+        val view = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(32,48,32,32) }
+        fun label(t:String) = TextView(this).apply { text=t; textSize=18f; view.addView(this) }
+        fun button(t:String, action:()->Unit) = Button(this).apply { text=t; setOnClickListener { action() }; view.addView(this) }
+        label("Nabu Android Commander")
+        status = label("Disconnected")
+        label("Local account profile")
+        profilePicker=Spinner(this).apply { view.addView(this) }
+        renderProfiles()
+        button("Open device controls") { startActivity(Intent(this, DeviceControlsActivity::class.java)) }
+        addAccount=button("Add account profile"){showNewAccount()}
+        label("Approved Tasker aliases, one per line. Every request requires your confirmation.")
+        aliases = EditText(this).apply { setText(prefs.getString("aliases","")); minLines=3; view.addView(this) }
+        nativeEnabled = CheckBox(this).apply { text="Allow battery and media volume requests (confirm each action)"; isChecked=prefs.getBoolean("native",false); view.addView(this) }
+        fileEnabled=CheckBox(this).apply{text="Allow selected-file requests (128 KiB; confirm each transfer)";isChecked=prefs.getBoolean("selected_file",false);view.addView(this)}
+        button("Grant Tasker permission") { requestPermissions(arrayOf(TASKER_PERMISSION), 10) }
+        pair=button("Link account in browser") { startPairing() }
+        connect=button("Connect this phone") { startSession() }
+        stop=button("Disconnect") { stopSession() }
+        label("Connection stays visible in notifications. Open this app to approve each action. Disconnect from the app or notification at any time.")
+        label("Local files · select only the file you want to share")
+        documentStatus=label("No file selected")
+        button("Choose file"){chooseDocument()}
+        shareDocument=button("Review and share selected file"){shareSelectedDocument()}
+        shareDocument.isEnabled=false
+        button("Clear selected file"){clearDocument()}
+        button("Check incoming files"){checkInbox()}
+        label("Screen snapshot · local review before sharing")
+        button("Capture with Android consent"){requestSnapshot()}
+        button("Preview or save snapshot"){previewSnapshot()}
+        button("Discard snapshot"){ScreenSnapshotService.clear();savingPreview=null}
+        label("Live preview · your paired account only · 60 seconds")
+        button("Start live preview with consent"){requestLivePreview()}
+        button("Stop live preview"){stopService(Intent(this,LivePreviewService::class.java))}
+        label("Software updates")
+        updateStatus=label(if(BuildConfig.ANDROID_OTA_PUBLIC_KEY.isEmpty())"OTA signing key not configured" else "Check for a signed APK update")
+        button("Check and download signed update"){checkUpdate()}
+        installUpdate=button("Install verified update"){installVerifiedUpdate()}
+        installUpdate.isEnabled=false
+        setContentView(ScrollView(this).apply { addView(view) })
+        profilePicker.onItemSelectedListener=object:AdapterView.OnItemSelectedListener{
+            override fun onNothingSelected(parent:AdapterView<*>?){}
+            override fun onItemSelected(parent:AdapterView<*>?,view:android.view.View?,position:Int,id:Long){
+                if(loadingProfiles)return
+                val selected=profileList.getOrNull(position)?.first?:return
+                if(selected==profileId)return
+                if(ConnectionService.active()||active||worker?.isAlive==true){renderProfiles();return}
+                profileId=selected
+                ScreenSnapshotService.clear();savingPreview=null
+                clearDocument()
+                persistProfiles()
+                aliases.setText(prefs.getString("aliases",""))
+                nativeEnabled.isChecked=prefs.getBoolean("native",false);fileEnabled.isChecked=prefs.getBoolean("selected_file",false)
+                status.text="Disconnected · select Link account or Connect"
             }
-            call("/v1/agent/result/"+job.getString("id"),result)
         }
-        catch(_:Exception){runOnUiThread{status.text="Result delivery unavailable; do not repeat the action automatically"}} }
+        controls(ConnectionService.active())
     }
-    private fun review(job: JSONObject) {
-        if(job.optString("operation")!="mobile_action"||job.optString("device_id")!=id()){report(job,false,"Unsupported job");return}
-        val cmd=try{JSONObject(job.getString("path"))}catch(_:Exception){report(job,false,"Invalid action");return}
-        val action=cmd.optString("action");val target=cmd.optString("target")
-        if(action !in capabilities()){report(job,false,"Action not locally enabled");return}
-        reviewing=true
-        val deadline=SystemClock.elapsedRealtime()+30_000
-        val dialog=AlertDialog.Builder(this).setTitle("Approve Nabu request?").setMessage("$action\n$target").setNegativeButton("Deny"){_,_->report(job,false,"Denied locally")}
-            .setPositiveButton("Approve"){_,_->
-                if(!visible||!accepting||prefs.getBoolean("disabled",false)||SystemClock.elapsedRealtime()>deadline){report(job,false,"Approval expired");return@setPositiveButton}
-                try {
-                    if(action=="screen_snapshot") {
-                        screenJob=job;screenDeadline=deadline
-                        val manager=getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-                        startActivityForResult(manager.createScreenCaptureIntent(),52)
-                    } else if(action=="file_info"||action=="file_share") {
-                        fileJob=job;fileDeadline=deadline
-                        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 51)
-                    } else if(action in listOf("tap","swipe","type")) {
-                        val app=target.substringBefore("|")
-                        val data=target.substringAfter("|","")
-                        require(app in list(prefs.getString("apps","")!!)&&data.isNotBlank())
-                        val i=packageManager.getLaunchIntentForPackage(app)?:error("Target app unavailable")
-                        startActivity(i)
-                        Handler(Looper.getMainLooper()).postDelayed({
-                            if(prefs.getBoolean("disabled",false)||SystemClock.elapsedRealtime()>deadline)report(job,false,"Approval expired")
-                            else {
-                                val service=CommanderAccessibility.active
-                                if(service==null)report(job,false,"Accessibility disabled")
-                                else service.performApproved(action,app,data){ok,detail->report(job,ok,detail)}
-                            }
-                        },1800)
-                    } else report(job,true,execute(action,target))
-                }catch(e:Exception){report(job,false,e.message?:"Action failed")}
-            }.setOnCancelListener{report(job,false,"Denied locally")}.show()
-        timer.postDelayed({ if(dialog.isShowing)dialog.cancel() },30_000)
+    override fun onResume(){super.onResume();resumed=true;ui.removeCallbacks(tick);ui.post(tick)}
+    override fun onPause(){
+        resumed=false;ui.removeCallbacks(tick)
+        approval?.dismiss();approval=null;shown=null
+        // Leaving the Activity does not stop the explicitly started foreground service.
+        if(active){++epoch;active=false;connection?.disconnect()}
+        super.onPause()
     }
-    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
-        super.onActivityResult(requestCode,resultCode,data)
-        if(requestCode==52){
-            val job=screenJob?:return
-            if(resultCode!=RESULT_OK||data==null||!accepting||SystemClock.elapsedRealtime()>screenDeadline){screenJob=null;report(job,false,"Screen capture denied or expired");return}
+    private fun refreshConnection(){
+        val service=ConnectionService.current
+        if(service!=null&&service.profile!=profileId){
+            profileId=service.profile;ScreenSnapshotService.clear();savingPreview=null;clearDocument();persistProfiles();renderProfiles()
+            aliases.setText(prefs.getString("aliases",""));nativeEnabled.isChecked=prefs.getBoolean("native",false);fileEnabled.isChecked=prefs.getBoolean("selected_file",false)
+        }
+        if(ConnectionService.active()){
+            controls(true)
+            status.text=ConnectionService.lastStatus
+        }else if(!active&&worker?.isAlive!=true){
+            controls(false)
+            if(status.text.toString().startsWith("Connected")||status.text.toString().startsWith("Connecting")||status.text.toString().startsWith("Request pending")||status.text.toString().startsWith("Disconnecting"))status.text=ConnectionService.lastStatus
+        }
+        val pending=service?.pending
+        if(pending!==shown|| (pending!=null&&SystemClock.elapsedRealtime()>=pending.expires)){
+            approval?.dismiss();approval=null;shown=null
+            if(pending!=null&&SystemClock.elapsedRealtime()<pending.expires&&resumed&&!(getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked)showApproval(service,pending)
+        }
+    }
+    private fun controls(running:Boolean){ connect.isEnabled=!running; pair.isEnabled=!running; aliases.isEnabled=!running; nativeEnabled.isEnabled=!running;fileEnabled.isEnabled=!running; profilePicker.isEnabled=!running; addAccount.isEnabled=!running&&profileList.size<10; stop.isEnabled=running }
+    private fun randomHex(n:Int):String = ByteArray(n).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it.toInt() and 255) }
+    private fun credentials():Pair<String,String>{
+        val id=prefs.getString("id",null)
+        val key=prefs.getString("token",null)
+        if(id!=null && key!=null)return Pair(id,key)
+        val newId=randomHex(12);val newKey=randomHex(32)
+        check(prefs.edit().putString("id",newId).putString("token",newKey).commit())
+        return Pair(newId,newKey)
+    }
+    private fun post(path:String, data:JSONObject?=null):String {
+        val (id,key)=credentials()
+        val conn=URL(ORIGIN+path).openConnection() as HttpsURLConnection
+        connection=conn
+        try {
+            conn.instanceFollowRedirects=false
+            conn.requestMethod="POST";conn.connectTimeout=8000;conn.readTimeout=26000
+            conn.setRequestProperty("X-Device-ID",id)
+            conn.setRequestProperty("Authorization","Bearer "+key)
+            conn.setRequestProperty("Content-Type","application/json")
+            if(data!=null){conn.doOutput=true;conn.outputStream.use { it.write(data.toString().toByteArray(Charsets.UTF_8)) }}
+            val code=conn.responseCode
+            if(code !in 200..299)throw IllegalStateException("Gateway HTTP "+code)
+            return conn.inputStream.bufferedReader().use { it.readText() }
+        } finally { conn.disconnect();if(connection===conn)connection=null }
+    }
+    private fun startPairing(){
+        if(ConnectionService.active() || active || worker?.isAlive==true)return
+        credentials()
+        active=true;controls(true);status.text="Requesting verification…"
+        val current=++epoch
+        worker=Thread {
             try {
-                val receiver=object:ResultReceiver(timer){override fun onReceiveResult(code:Int, resultData:Bundle?){
-                    if(screenJob==null)return
-                    val bytes=resultData?.getByteArray("snapshot")
-                    if(code!=RESULT_OK||bytes==null||!accepting||SystemClock.elapsedRealtime()>screenDeadline){screenJob=null;report(job,false,"Screen capture cancelled or unavailable");return}
-                    pendingSnapshot=bytes;showSnapshotPreview()
-                }}
-                startForegroundService(Intent(this,ScreenSnapshotService::class.java).putExtra("receiver",receiver).putExtra("consent",data))
-            }catch(_:Exception){screenJob=null;report(job,false,"Unable to start approved capture")}
-            timer.postDelayed({if(screenJob===job){screenJob=null;pendingSnapshot=null;stopService(Intent(this,ScreenSnapshotService::class.java));report(job,false,"Screen request expired")}},maxOf(0L,screenDeadline-SystemClock.elapsedRealtime()))
+                val r=JSONObject(post("/v1/agent/register",JSONObject().put("name",(Build.MODEL+" / "+(profileList.firstOrNull{it.first==profileId}?.second?:"Default account")).take(90))))
+                val code=r.optString("verify")
+                val uri=if(r.optBoolean("linked")) ORIGIN+"/" else {
+                    check(code.matches(Regex("^[a-f0-9]{64}$")));ORIGIN+"/#verify="+code
+                }
+                runOnUiThread { if(resumed && epoch==current){active=false;controls(false);status.text="Verify in browser, then return and connect";startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(uri)))} }
+            }catch(e:Exception){runOnUiThread { if(epoch==current){active=false;controls(false);status.text="Pairing failed. Try again."} }}
+        }.also{it.start()}
+    }
+    private fun stopSession(){
+        incoming=null
+        liveProfile=null;liveConnection=null;stopService(Intent(this,LivePreviewService::class.java))
+        ++epoch;active=false
+        approval?.dismiss();approval=null;shown=null
+        connection?.disconnect()
+        ConnectionService.current?.requestStop()
+        if(ConnectionService.starting)startService(Intent(this,ConnectionService::class.java).setAction(ConnectionService.STOP))
+        status.text=if(ConnectionService.active())"Disconnecting" else "Disconnected"
+        controls(ConnectionService.active())
+    }
+    private fun allowedTasks():Set<String> = aliases.text.toString().lineSequence().map{it.trim()}.filter{it.isNotEmpty()}.toSet()
+    private fun hasTaskerPermission()=checkSelfPermission(TASKER_PERMISSION)==PackageManager.PERMISSION_GRANTED
+    private fun startSession(){
+        if(ConnectionService.active()||active||worker?.isAlive==true)return
+        val tasks=allowedTasks()
+        if(tasks.size>50||tasks.any{!ALIAS.matches(it)||it in NATIVE_ACTIONS||it=="selected_document"}){status.text="Use up to 50 valid aliases: letters, numbers, hyphen or underscore";return}
+        if(tasks.isNotEmpty()&&!hasTaskerPermission()){status.text="Grant Tasker permission first";return}
+        if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),11);status.text="Allow notifications, then tap Connect again";return
+        }
+        if(!getSystemService(NotificationManager::class.java).areNotificationsEnabled()){status.text="Enable connection notifications first";return}
+        if(!prefs.edit().putString("aliases",aliases.text.toString()).putBoolean("native",nativeEnabled.isChecked).putBoolean("selected_file",fileEnabled.isChecked).commit()){status.text="Cannot save profile";return}
+        credentials()
+        ConnectionService.starting=true
+        ConnectionService.lastStatus="Connecting"
+        controls(true);status.text="Connecting…"
+        try{startForegroundService(Intent(this,ConnectionService::class.java).setAction(ConnectionService.START).putExtra("profile",profileId))}
+        catch(_:Exception){ConnectionService.starting=false;controls(false);status.text="Cannot start foreground connection"}
+    }
+    private fun inboxAllowed():Boolean=resumed&&!(getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
+    private fun checkInbox(){
+        if(inboxBusy||incoming!=null)return
+        val service=ConnectionService.current?:run{status.text="Connect this phone first";return}
+        if(!inboxAllowed()||service.profile!=profileId||!fileEnabled.isChecked){status.text="Enable selected-file requests and connect";return}
+        val (id,key)=credentials()
+        val client=AndroidInbox(id,key);val selected=profileId
+        inboxBusy=true
+        Thread{
+            try{
+                val item=client.peek()
+                runOnUiThread{
+                    inboxBusy=false
+                    if(isFinishing||isDestroyed||!inboxAllowed()||profileId!=selected||ConnectionService.current!==service)return@runOnUiThread
+                    if(item==null){status.text="No incoming file";return@runOnUiThread}
+                    AlertDialog.Builder(this).setTitle("Receive selected file?")
+                        .setMessage(item.name+" · "+item.size+" bytes. Choose a destination yourself. File contents will not be opened or executed.")
+                        .setPositiveButton("Choose save location"){_,_->
+                            if(!inboxAllowed()||profileId!=selected||ConnectionService.current!==service)return@setPositiveButton
+                            incoming=Incoming(selected,service,client,item)
+                            try{startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE,item.name),47)}
+                            catch(_:Exception){incoming=null;status.text="Unable to open save picker"}
+                        }.setNegativeButton("Cancel",null).show()
+                }
+            }catch(_:Exception){runOnUiThread{inboxBusy=false;status.text="Unable to check inbox"}}
+        }.start()
+    }
+    private fun saveInbox(data:Intent?,resultCode:Int){
+        val transfer=incoming;incoming=null
+        val uri=data?.data
+        if(transfer==null||resultCode!=RESULT_OK||uri==null||uri.scheme!="content"||transfer.profile!=profileId||ConnectionService.current!==transfer.service||(getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked)return
+        inboxBusy=true
+        Thread{
+            var saved=false
+            try{
+                val bytes=transfer.client.fetch(transfer.item)
+                check(ConnectionService.current===transfer.service&&!(getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked)
+                contentResolver.openOutputStream(uri,"w")?.use{it.write(bytes)}?:error("Unable to open destination")
+                saved=true
+                val removed=transfer.client.acknowledge(transfer.item)
+                runOnUiThread{status.text=if(removed)"File saved; inbox cleared" else "File saved; inbox acknowledgement unavailable"}
+            }catch(_:Exception){runOnUiThread{status.text=if(saved)"File saved; inbox acknowledgement unavailable" else "File not saved"}}
+            finally{runOnUiThread{inboxBusy=false}}
+        }.start()
+    }
+    private fun requestLivePreview(){
+        val service=ConnectionService.current?:run{status.text="Connect this phone first";return}
+        if(service.profile!=profileId||!inboxAllowed()||LivePreviewService.running||ScreenSnapshotService.running||!ConnectionService.lastStatus.startsWith("Connected"))return
+        AlertDialog.Builder(this).setTitle("Share your screen for 60 seconds?")
+            .setMessage("Anyone signed into this paired account can view the preview. Choose the app to share in the Android system dialog. Avoid private information. A visible notification lets you stop. No audio or recording.")
+            .setPositiveButton("Continue to Android consent"){_,_->
+                if(!inboxAllowed()||ConnectionService.current!==service||service.profile!=profileId)return@setPositiveButton
+                liveProfile=profileId;liveConnection=service
+                try{startActivityForResult(getSystemService(android.media.projection.MediaProjectionManager::class.java).createScreenCaptureIntent(),48)}
+                catch(_:Exception){liveProfile=null;liveConnection=null;status.text="Live preview unavailable"}
+            }.setNegativeButton("Cancel",null).show()
+    }
+    private fun requestSnapshot(){
+        if(ScreenSnapshotService.running||LivePreviewService.running){status.text="Screen capture already running";return}
+        if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),11);return
+        }
+        if(!getSystemService(NotificationManager::class.java).areNotificationsEnabled())return
+        captureProfile=profileId;ScreenSnapshotService.clear()
+        try{startActivityForResult(getSystemService(android.media.projection.MediaProjectionManager::class.java).createScreenCaptureIntent(),45)}
+        catch(_:Exception){status.text="Screen capture unavailable"}
+    }
+    private fun previewSnapshot(){
+        val p=ScreenSnapshotService.current(profileId)?:run{status.text="No current screen preview";return}
+        val bitmap=android.graphics.BitmapFactory.decodeByteArray(p.jpeg,0,p.jpeg.size)?:return
+        val image=ImageView(this).apply{setImageBitmap(bitmap);adjustViewBounds=true}
+        AlertDialog.Builder(this).setTitle("Review screen image").setView(image)
+            .setMessage("This image has not been uploaded. Save it only if you want to share it.")
+            .setPositiveButton("Save with file picker"){_,_->
+                if(ScreenSnapshotService.current(profileId)!==p)return@setPositiveButton
+                savingPreview=p
+                startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/jpeg").putExtra(Intent.EXTRA_TITLE,"nabu-screen.jpg"),46)
+            }.setNegativeButton("Close",null).show()
+    }
+    private fun checkUpdate(){
+        if(checkingUpdate||ConnectionService.active()||active){updateStatus.text="Disconnect before checking updates";return}
+        if(BuildConfig.ANDROID_OTA_PUBLIC_KEY.isEmpty()){updateStatus.text="OTA signing key not configured in this build";return}
+        checkingUpdate=true;updateReady=null;installUpdate.isEnabled=false;updateStatus.text="Checking signed release…"
+        Thread{
+            val ready=try{AndroidUpdater.fetch(this)}catch(_:Exception){null}
+            runOnUiThread{
+                checkingUpdate=false
+                if(isFinishing||isDestroyed)return@runOnUiThread
+                updateReady=ready;installUpdate.isEnabled=ready!=null
+                updateStatus.text=if(ready!=null)"Verified update "+ready.version+" ready" else "No verified update available or verification failed"
+            }
+        }.start()
+    }
+    private fun installVerifiedUpdate(){
+        val ready=updateReady?:return
+        if(ConnectionService.active()||active||!ready.file.isFile||System.currentTimeMillis()/1000>=ready.expires){updateStatus.text="Disconnect and check for updates again";return}
+        if(!packageManager.canRequestPackageInstalls()){
+            AlertDialog.Builder(this).setTitle("Allow APK installation?")
+                .setMessage("Android must permit this app to request an installation. Only enable it if you trust this distribution channel.")
+                .setPositiveButton("Open Android settings"){_,_->startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+packageName)))}
+                .setNegativeButton("Cancel",null).show();return
+        }
+        AlertDialog.Builder(this).setTitle("Install verified version "+ready.version+"?")
+            .setMessage("Android will ask for final installation confirmation.")
+            .setPositiveButton("Open installer"){_,_->
+                if(ConnectionService.active()||System.currentTimeMillis()/1000>=ready.expires)return@setPositiveButton
+                try{
+                    val uri=Uri.parse("content://"+packageName+".updates/verified-update.apk")
+                    startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                }catch(_:Exception){updateStatus.text="Android installer unavailable"}
+            }.setNegativeButton("Cancel",null).show()
+    }
+    private fun chooseDocument(){
+        // ACTION_OPEN_DOCUMENT grants only the selected document, not a directory.
+        val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try{startActivityForResult(intent,44)}catch(_:Exception){documentStatus.text="No system file picker available"}
+    }
+    @Deprecated("Legacy activity result API retained for minimal native preview")
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
+        super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode==48){
+            val selected=liveProfile;val service=liveConnection;liveProfile=null;liveConnection=null
+            if(resultCode==RESULT_OK&&data!=null&&selected==profileId&&service!=null&&ConnectionService.current===service&&!(getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked&&!LivePreviewService.running&&!ScreenSnapshotService.running){
+                try{startForegroundService(Intent(this,LivePreviewService::class.java).setAction("START").putExtra("profile",profileId).putExtra("consent",data))}
+                catch(_:Exception){status.text="Unable to start live preview"}
+            }
             return
         }
-        if(requestCode!=51)return
-        val job=fileJob?:return
-        fileJob=null
-        val uri=data?.data
-        if(resultCode!=RESULT_OK||uri==null||!accepting||prefs.getBoolean("disabled",false)||SystemClock.elapsedRealtime()>fileDeadline){report(job,false,"File selection cancelled or expired");return}
-        try {
-            var name="Selected document";var size=-1L
-            contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE),null,null,null)?.use { c ->
-                if(c.moveToFirst()){if(!c.isNull(0))name=c.getString(0);if(!c.isNull(1))size=c.getLong(1)}
+        if(requestCode==47){saveInbox(data,resultCode);return}
+        if(requestCode==45){
+            val chosen=captureProfile;captureProfile=null
+            if(resultCode==RESULT_OK&&data!=null&&chosen==profileId&&!ScreenSnapshotService.running){
+                try{startForegroundService(Intent(this,ScreenSnapshotService::class.java).setAction("CAPTURE").putExtra("profile",profileId).putExtra("consent",data))}
+                catch(_:Exception){status.text="Unable to start screen capture"}
             }
-            val cmd=JSONObject(job.getString("path"))
-            val safeName=name.replace(Regex("[/\\\\\\r\\n\\u0000]"),"_").take(80).ifBlank{"Document"}
-            val mime=contentResolver.getType(uri)?:"unknown"
-            if(cmd.optString("action")!="file_share"){
-                report(job,true,JSONObject().put("name",safeName).put("size_bytes",size).put("mime",mime).toString());return
-            }
-            if(size>524288){report(job,false,"File exceeds 512 KiB");return}
-            val confirmation=AlertDialog.Builder(this).setTitle("Share selected file with your linked account?")
-                .setMessage("$safeName\n$size bytes (if known). Up to 512 KiB; temporary server memory for 10 minutes. Only your linked account can download it.")
-                .setNegativeButton("Cancel"){_,_->report(job,false,"File sharing denied")}
-                .setPositiveButton("Share"){_,_->
-                    if(!visible||!accepting||prefs.getBoolean("disabled",false)||SystemClock.elapsedRealtime()>fileDeadline){report(job,false,"Sharing expired");return@setPositiveButton}
-                    worker.execute {
-                        try{
-                            val bytes=contentResolver.openInputStream(uri)?.use{ input->
-                                val output=ByteArrayOutputStream();val buffer=ByteArray(8192)
-                                while(true){val n=input.read(buffer);if(n<0)break;if(output.size()+n>524288)error("File exceeds 512 KiB");output.write(buffer,0,n)}
-                                output.toByteArray()
-                            }?:error("File unavailable")
-                            report(job,true,JSONObject().put("name",safeName).put("size_bytes",bytes.size).put("mime",mime).toString(),bytes)
-                        }catch(e:Exception){report(job,false,"Unable to share selected file")}
-                    }
-                }.setOnCancelListener{report(job,false,"File sharing denied")}.show()
-            timer.postDelayed({if(confirmation.isShowing)confirmation.cancel()},maxOf(0L,fileDeadline-SystemClock.elapsedRealtime()))
-        }catch(e:Exception){report(job,false,"File metadata unavailable")}
-    }
-    private fun showSnapshotPreview(){
-        val job=screenJob?:return
-        val bytes=pendingSnapshot?:return
-        if(!visible)return
-        pendingSnapshot=null
-        if(!accepting||SystemClock.elapsedRealtime()>screenDeadline){screenJob=null;report(job,false,"Screen approval expired");return}
-        val bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.size)
-        if(bitmap==null){screenJob=null;report(job,false,"Snapshot unavailable");return}
-        val image=ImageView(this).apply{setImageBitmap(bitmap);adjustViewBounds=true;maxHeight=720}
-        val dialog=AlertDialog.Builder(this).setTitle("Share this exact snapshot?")
-            .setMessage("Review the image. Your linked account can download it for 10 minutes. No audio or live stream.")
-            .setView(image)
-            .setNegativeButton("Discard"){_,_->if(screenJob===job){screenJob=null;report(job,false,"Snapshot discarded")}}
-            .setPositiveButton("Share"){_,_->
-                if(screenJob!==job)return@setPositiveButton
-                screenJob=null
-                if(!visible||!accepting||SystemClock.elapsedRealtime()>screenDeadline){report(job,false,"Snapshot sharing expired");return@setPositiveButton}
-                report(job,true,JSONObject().put("name","screen-snapshot.jpg").put("size_bytes",bytes.size).put("mime","image/jpeg").toString(),bytes)
-            }.setOnCancelListener{if(screenJob===job){screenJob=null;report(job,false,"Snapshot discarded")}}.show()
-        timer.postDelayed({if(dialog.isShowing)dialog.cancel()},maxOf(0L,screenDeadline-SystemClock.elapsedRealtime()))
-    }
-    private fun execute(action:String,target:String):String {
-        check(action in capabilities()){"Action disabled"}
-        check(!(getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isDeviceLocked){"Unlock the device locally"}
-        return when(action) {
-            "speak" -> { require(target.isNotBlank()&&target.length<=1024);check(voiceReady);check(voice?.speak(target,TextToSpeech.QUEUE_FLUSH,null,"nabu-"+SystemClock.elapsedRealtime())==TextToSpeech.SUCCESS); "Speech queued on device; playback completion not verified" }
-            "status" -> "Android "+Build.VERSION.RELEASE+"; battery "+(getSystemService(BATTERY_SERVICE) as BatteryManager).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)+"%"
-            "apps" -> list(prefs.getString("apps","")!!).joinToString("\n").ifBlank{"No apps allowlisted"}
-            "open_url" -> { val u=Uri.parse(target);require(u.scheme in listOf("https","http")&&!u.host.isNullOrEmpty()&&u.userInfo==null);startActivity(Intent(Intent.ACTION_VIEW,u));"URL handed to Android; page outcome not verified" }
-            "open_app" -> { require(target in list(prefs.getString("apps","")!!));val i=packageManager.getLaunchIntentForPackage(target)?:error("App unavailable");startActivity(i);"App launch requested" }
-            "volume" -> { val percent=target.toInt();require(percent in 0..100);val a=getSystemService(AUDIO_SERVICE) as AudioManager;val max=a.getStreamMaxVolume(AudioManager.STREAM_MUSIC);a.setStreamVolume(AudioManager.STREAM_MUSIC,(max*percent+50)/100,0);"Media volume readback: "+a.getStreamVolume(AudioManager.STREAM_MUSIC)+"/"+max }
-            "notification" -> { require(target.length in 1..1024);val nm=getSystemService(NOTIFICATION_SERVICE) as NotificationManager;nm.createNotificationChannel(NotificationChannel("requests","Nabu requests",NotificationManager.IMPORTANCE_DEFAULT));nm.notify(9,Notification.Builder(this,"requests").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Nabu Commander").setContentText(target).build());"Notification posted" }
-            "tasker_run" -> { require(target in list(prefs.getString("tasks","")!!));sendBroadcast(Intent("net.dinglisch.android.tasker.ACTION_TASK").setPackage("net.dinglisch.android.taskerm").putExtra("task_name",target));"Tasker broadcast submitted; task completion NOT verified" }
-            else -> error("Unsupported action")
+            return
         }
+        if(requestCode==46){
+            val p=savingPreview;savingPreview=null
+            val dest=data?.data
+            if(resultCode==RESULT_OK&&p!=null&&p.profile==profileId&&dest!=null&&dest.scheme=="content"&&ScreenSnapshotService.current(profileId)===p){
+                Thread{try{contentResolver.openOutputStream(dest)?.use{it.write(p.jpeg)}?:error("No destination");runOnUiThread{status.text="Snapshot saved locally"}}catch(_:Exception){runOnUiThread{status.text="Unable to save snapshot"}}}.start()
+            }
+            return
+        }
+        if(requestCode!=44||resultCode!=RESULT_OK)return
+        val uri=data?.data?:return
+        if(uri.scheme!="content")return
+        clearDocument()
+        try{
+            var name="Selected file";var size:Long?=null
+            contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE),null,null,null)?.use{c->
+                if(c.moveToFirst()){
+                    val n=c.getColumnIndex(OpenableColumns.DISPLAY_NAME);val z=c.getColumnIndex(OpenableColumns.SIZE)
+                    if(n>=0&&!c.isNull(n))name=c.getString(n).take(160)
+                    if(z>=0&&!c.isNull(z))size=c.getLong(z)
+                }
+            }
+            selectedDocument=uri
+            documentStatus.text=name+" · "+(size?.let{"$it bytes"}?:"size unavailable")
+            shareDocument.isEnabled=true
+        }catch(_:Exception){documentStatus.text="Cannot access selected file"}
+    }
+    private fun clearDocument(){
+        selectedDocument=null
+        if(::documentStatus.isInitialized)documentStatus.text="No file selected"
+        if(::shareDocument.isInitialized)shareDocument.isEnabled=false
+    }
+    private fun shareSelectedDocument(){
+        val uri=selectedDocument?:return
+        AlertDialog.Builder(this).setTitle("Share selected file?")
+            .setMessage("Only the file shown here will be shared. Choose the receiving app yourself. Nothing is uploaded to Commander.")
+            .setPositiveButton("Choose app"){_,_->
+                if(selectedDocument!=uri)return@setPositiveButton
+                try{
+                    val intent=Intent(Intent.ACTION_SEND).setType(contentResolver.getType(uri)?:"application/octet-stream")
+                        .putExtra(Intent.EXTRA_STREAM,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    intent.clipData=ClipData.newUri(contentResolver,"Selected file",uri)
+                    startActivity(Intent.createChooser(intent,"Share selected file"))
+                }catch(_:Exception){documentStatus.text="Cannot share selected file"}
+            }.setNegativeButton("Cancel",null).show()
+    }
+    private fun runNative(action:String):String {
+        if(action=="battery_status"){
+            val b=getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+            val level=b.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            check(level in 0..100)
+            return JSONObject().put("battery_percent",level).put("charging",b.isCharging).toString()
+        }
+        val audio=getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val stream=AudioManager.STREAM_MUSIC
+        val direction=when(action){
+            "media_volume_up"->AudioManager.ADJUST_RAISE
+            "media_volume_down"->AudioManager.ADJUST_LOWER
+            "media_mute"->AudioManager.ADJUST_MUTE
+            "media_unmute"->AudioManager.ADJUST_UNMUTE
+            else->error("Not approved")
+        }
+        check(!audio.isVolumeFixed)
+        audio.adjustStreamVolume(stream,direction,0)
+        val muted=audio.isStreamMute(stream)
+        if(action=="media_mute")check(muted)
+        if(action=="media_unmute")check(!muted)
+        return JSONObject().put("media_volume",audio.getStreamVolume(stream)).put("maximum",audio.getStreamMaxVolume(stream)).put("muted",muted).toString()
+    }
+    private fun showApproval(service:ConnectionService,request:ConnectionService.Request){
+        shown=request
+        val approvedUri=if(request.op=="android_file")selectedDocument else null
+        if(request.op=="android_file"&&approvedUri==null){request.deny();status.text="Choose a file before requesting transfer";return}
+        approval=AlertDialog.Builder(this)
+            .setTitle("Approve device request?")
+            .setMessage((if(request.op=="android_file") "Send "+documentStatus.text+" to your paired Commander workspace? Temporary server memory: 10 minutes." else if(request.op=="android_tasker") "Run Tasker command nabu_"+request.task else "Execute "+request.task)+"\nOnly approve actions you recognize.")
+            .setPositiveButton("Run"){_,_->
+                if(resumed&&ConnectionService.current===service&&service.profile==profileId&&service.pending===request&&!(getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked&&getSystemService(NotificationManager::class.java).areNotificationsEnabled()){
+                    request.decide{
+                        if(request.op=="android_tasker"){
+                            check(hasTaskerPermission())
+                            val intent=Intent().setClassName(TASKER,"com.joaomgcd.taskerm.command.ServiceSendCommand").putExtra("command",if(request.task.startsWith("ack_")) "nabu_"+request.task+"=:="+request.id+"=:="+request.prepareAck() else "nabu_"+request.task)
+                            check(startForegroundService(intent)!=null)
+                            "Handed off to Tasker; task completion not verified"
+                        }else if(request.op=="android_action")runNative(request.task) else if(request.op=="android_file"&&approvedUri!=null&&selectedDocument==approvedUri){request.fileUri=approvedUri; "Selected file approved"}else null
+                    }
+                }else request.deny()
+            }.setNegativeButton("Deny"){_,_->request.deny()}
+            .setOnCancelListener{request.deny()}.show()
     }
 }

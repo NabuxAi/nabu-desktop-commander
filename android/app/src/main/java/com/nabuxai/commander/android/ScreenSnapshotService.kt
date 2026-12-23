@@ -1,7 +1,8 @@
 package com.nabuxai.commander.android
 
 import android.app.*
-import android.content.*
+import android.content.Context
+import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
@@ -12,86 +13,91 @@ import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.*
 import java.io.ByteArrayOutputStream
-import kotlin.math.max
 
-// Single-frame, user-consented capture. No network access or audio recording
-// here. The activity must show a preview and receive another explicit approval.
+// One consent token, one local preview. No remote trigger or automatic upload.
 class ScreenSnapshotService:Service(){
+    data class Preview(val profile:String,val jpeg:ByteArray,val expires:Long)
+    companion object{
+        @Volatile private var preview:Preview?=null
+        @Volatile var running=false
+            private set
+        private const val CHANNEL="screen_preview"
+        private const val ID=322
+        fun clear(){preview=null}
+        fun current(profile:String):Preview?{
+            val p=preview?:return null
+            if(SystemClock.elapsedRealtime()>=p.expires){preview=null;return null}
+            return p.takeIf{it.profile==profile}
+        }
+    }
     private val handler=Handler(Looper.getMainLooper())
     private var projection:MediaProjection?=null
-    private var display:VirtualDisplay?=null
     private var reader:ImageReader?=null
-    private var receiver:ResultReceiver?=null
-    private var finished=false
+    private var display:VirtualDisplay?=null
+    private var finishing=false
     override fun onBind(intent:Intent?)=null
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int{
-        if(intent?.action=="STOP"){finish(null,"Stopped locally");return START_NOT_STICKY}
-        if(receiver!=null||finished)return START_NOT_STICKY
+        if(intent?.action=="STOP"){finish();return START_NOT_STICKY}
+        if(running||intent?.action!="CAPTURE"){stopSelf();return START_NOT_STICKY}
+        clear()
+        val profile=intent.getStringExtra("profile")?:return START_NOT_STICKY.also{stopSelf()}
         @Suppress("DEPRECATION")
-        val target=intent?.getParcelableExtra<ResultReceiver>("receiver")
-        receiver=target
-        if(target==null){stopSelf();return START_NOT_STICKY}
+        val consent=if(Build.VERSION.SDK_INT>=33)intent.getParcelableExtra("consent",Intent::class.java)else intent.getParcelableExtra<Intent>("consent")
+        if(consent==null){stopSelf();return START_NOT_STICKY}
+        val nm=getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL,"Screen snapshot",NotificationManager.IMPORTANCE_LOW))
+        if(!nm.areNotificationsEnabled()||nm.getNotificationChannel(CHANNEL)?.importance==NotificationManager.IMPORTANCE_NONE){stopSelf();return START_NOT_STICKY}
+        val stop=PendingIntent.getService(this,2,Intent(this,ScreenSnapshotService::class.java).setAction("STOP"),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val notification=Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_menu_camera).setContentTitle("Nabu screen snapshot")
+            .setContentText("Capturing one local preview · no upload").setOngoing(true).addAction(Notification.Action.Builder(null,"Stop",stop).build()).build()
         try{
-            val nm=getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-            nm.createNotificationChannel(NotificationChannel("screen_snapshot","Nabu screen snapshot",NotificationManager.IMPORTANCE_LOW))
-            val stop=PendingIntent.getService(this,0,Intent(this,ScreenSnapshotService::class.java).setAction("STOP"),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            val n=Notification.Builder(this,"screen_snapshot").setSmallIcon(android.R.drawable.ic_menu_camera)
-                .setContentTitle("Nabu: taking one screen snapshot")
-                .setContentText("No audio. Review the image before sharing.")
-                .setOngoing(true).addAction(Notification.Action.Builder(null,"Stop",stop).build()).build()
-            if(Build.VERSION.SDK_INT>=29)startForeground(18,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
-            else startForeground(18,n)
-            @Suppress("DEPRECATION")
-            val consent=intent?.getParcelableExtra<Intent>("consent")?:error("Missing system consent")
-            val manager=getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-            val p=manager.getMediaProjection(Activity.RESULT_OK,consent)?:error("Screen capture unavailable")
+            if(Build.VERSION.SDK_INT>=29)startForeground(ID,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)else startForeground(ID,notification)
+            running=true
+            val p=getSystemService(MediaProjectionManager::class.java).getMediaProjection(Activity.RESULT_OK,consent)?:error("No projection")
             projection=p
-            p.registerCallback(object:MediaProjection.Callback(){override fun onStop(){finish(null,"System stopped capture")}},handler)
+            p.registerCallback(object:MediaProjection.Callback(){override fun onStop(){finish()}},handler)
             val metrics=resources.displayMetrics
-            val scale=minOf(1f,720f/max(metrics.widthPixels,metrics.heightPixels))
-            val width=max(1,(metrics.widthPixels*scale).toInt())
-            val height=max(1,(metrics.heightPixels*scale).toInt())
-            val r=ImageReader.newInstance(width,height,PixelFormat.RGBA_8888,2);reader=r
-            r.setOnImageAvailableListener({ source ->
-                if(!finished){
-                    try{
-                        val image=source.acquireLatestImage()?:return@setOnImageAvailableListener
-                        val bytes=image.use{
-                            val plane=it.planes[0]
-                            val padded=plane.rowStride/plane.pixelStride
-                            val backing=Bitmap.createBitmap(padded,it.height,Bitmap.Config.ARGB_8888)
-                            try{
-                                plane.buffer.rewind()
-                                backing.copyPixelsFromBuffer(plane.buffer)
-                                val cropped=Bitmap.createBitmap(backing,0,0,it.width,it.height)
-                                try{
-                                    ByteArrayOutputStream().use{out->
-                                        check(cropped.compress(Bitmap.CompressFormat.JPEG,75,out))
-                                        out.toByteArray().also{data->require(data.size in 1..524288)}
-                                    }
-                                }finally{if(cropped!==backing)cropped.recycle()}
-                            }finally{backing.recycle()}
-                        }
-                        finish(bytes,"Snapshot ready")
-                    }catch(_:Exception){finish(null,"Could not capture a supported frame")}
-                }
+            val scale=minOf(1f,720f/maxOf(metrics.widthPixels,metrics.heightPixels))
+            val w=(metrics.widthPixels*scale).toInt().coerceAtLeast(1)
+            val h=(metrics.heightPixels*scale).toInt().coerceAtLeast(1)
+            val r=ImageReader.newInstance(w,h,PixelFormat.RGBA_8888,2);reader=r
+            val eligible=SystemClock.elapsedRealtime()+1500
+            r.setOnImageAvailableListener({source->
+                val image=try{source.acquireLatestImage()}catch(_:Exception){null}?:return@setOnImageAvailableListener
+                try{
+                    if(finishing||SystemClock.elapsedRealtime()<eligible)return@setOnImageAvailableListener
+                    if(getSystemService(KeyguardManager::class.java).isKeyguardLocked){finish();return@setOnImageAvailableListener}
+                    val plane=image.planes[0]
+                    val stride=plane.rowStride/plane.pixelStride
+                    val padded=Bitmap.createBitmap(stride,image.height,Bitmap.Config.ARGB_8888)
+                    padded.copyPixelsFromBuffer(plane.buffer)
+                    val bitmap=Bitmap.createBitmap(padded,0,0,image.width,image.height)
+                    val out=ByteArrayOutputStream()
+                    bitmap.compress(Bitmap.CompressFormat.JPEG,70,out)
+                    if(bitmap!==padded)bitmap.recycle()
+                    padded.recycle()
+                    if(out.size()<=128*1024){
+                        val saved=Preview(profile,out.toByteArray(),SystemClock.elapsedRealtime()+120_000)
+                        preview=saved
+                        handler.postDelayed({if(preview===saved)preview=null},120_000)
+                    }
+                    finish()
+                }catch(_:Exception){finish()}finally{image.close()}
             },handler)
-            display=p.createVirtualDisplay("Nabu approved snapshot",width,height,metrics.densityDpi,DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,r.surface,null,handler)
-            handler.postDelayed({finish(null,"Capture timed out")},8000)
-        }catch(_:Exception){finish(null,"System screen capture could not start")}
+            display=p.createVirtualDisplay("Nabu snapshot",w,h,metrics.densityDpi,DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,r.surface,null,handler)
+            handler.postDelayed({finish()},8000)
+        }catch(_:Exception){finish()}
         return START_NOT_STICKY
     }
-    private fun finish(bytes:ByteArray?,message:String){
-        if(finished)return
-        finished=true
-        handler.removeCallbacksAndMessages(null)
-        display?.release();display=null
-        reader?.close();reader=null
-        projection?.stop();projection=null
-        val result=Bundle().apply{putString("message",message);if(bytes!=null)putByteArray("snapshot",bytes)}
-        receiver?.send(if(bytes!=null)Activity.RESULT_OK else Activity.RESULT_CANCELED,result)
-        receiver=null
+    private fun finish(){
+        if(finishing)return
+        finishing=true
+        try{display?.release()}catch(_:Exception){}
+        try{reader?.close()}catch(_:Exception){}
+        try{projection?.stop()}catch(_:Exception){}
+        display=null;reader=null;projection=null
+        running=false
         stopForeground(STOP_FOREGROUND_REMOVE);stopSelf()
     }
-    override fun onDestroy(){finish(null,"Capture ended");super.onDestroy()}
+    override fun onDestroy(){finish();super.onDestroy()}
 }
