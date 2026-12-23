@@ -20,7 +20,7 @@ This folder stays under Apache-2.0. The rest of the repository is MIT.
 |---|---|---|---|
 | [cell-use](https://github.com/Raynan00/cell-use) | `61871a1df2ffe9850c13b599318b6c4e4292daee`, as credited in the upstream README | Apache-2.0, Copyright 2026 Raynan Wuyep and cell-use contributors | the Swift packages, patches and scripts, by way of skydive-ios |
 | [DeviceHub iOS](https://github.com/JaviSoto/device-hub-ios) | `1fcdfb0a6799b62f05625d0cbb359bec57256b94` | MIT, [Licenses/DeviceHub-MIT.txt](Licenses/DeviceHub-MIT.txt) | not copied. `Scripts/bootstrap.py` fetches it at build time and checks the hashes in `dependencies.json`. `Patches/` holds changes to its source. |
-| [idevice](https://github.com/jkcoxson/idevice) | chosen by DeviceHub, not recorded in this copy | MIT, Copyright Jackson Coxson and contributors | not copied. It arrives with DeviceHub, and `Scripts/build-native-pairing.sh` patches it in the build folder. |
+| [idevice](https://github.com/jkcoxson/idevice) | `a64b8867815b3da17b5c927531bdba877e8456ef`, set by `BuildSupport/bootstrap_idevice.py` in DeviceHub at the commit above | MIT, Copyright 2026 Jackson Coxson | not copied. That DeviceHub script fetches it at build time, applies DeviceHub's own patch and checks the hash of the result. `Scripts/build-native-pairing.sh` then patches it again in the build folder. |
 
 ## Removed
 
@@ -48,7 +48,7 @@ The removed documents and build files, at the copied commit:
 Two removed files held knowledge that a build here still needs:
 
 - `Scripts/build-macos.sh` ran the native steps in this order: check for Xcode 27, `Scripts/test-bootstrap.py`, `Scripts/bootstrap.py`, then the script that is now `Scripts/build-native-pairing.sh`, with `RUSTUP_TOOLCHAIN=1.95.0` and the Rust targets `aarch64-apple-ios` and `aarch64-apple-ios-sim`.
-- `project.yml` was the only place that defined the `DeviceHubLive` static library (sources in `.build/devicehub/Sources/DeviceHubLive`, linked with `DeviceHubFFI.xcframework`). An app that uses `CellUseRuntime` has to define that target itself.
+- `project.yml` was the only place that defined the `DeviceHubLive` static library (sources in `.build/devicehub/Sources/DeviceHubLive`). That target used `DeviceHubFFI.xcframework` and the DeviceHubKit products without linking them; the app target linked them. An app that uses `CellUseRuntime` has to define both itself.
 
 ## Modified
 
@@ -62,6 +62,8 @@ Each modified file says so near its top.
 | M4 | `Docs/README.md`, `Docs/faq.md`, `Docs/setup.md`, `Docs/runtime-integration.md` | links and instructions that need removed files | text that points to this file. `runtime-integration.md` names the two native build steps that exist here. |
 
 `THIRD_PARTY_NOTICES.md` is unchanged. Its section "Skydive iOS client", about WebRTC and the artwork, describes parts that were removed. `Docs/setup.md` and `Docs/faq.md` still describe upstream's demo app, which is not here.
+
+`Docs/runtime-integration.md` still promises a 120-second session budget. That is not true for the framework built here: `Scripts/build-native-pairing.sh` removes this deadline from the native code, as it did upstream. An app must end the session itself.
 
 ## Not included
 

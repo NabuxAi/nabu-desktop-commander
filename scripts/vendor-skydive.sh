@@ -4,9 +4,9 @@
 #   scripts/vendor-skydive.sh PATH_TO_CLONE
 #
 # PATH_TO_CLONE is a git clone of UPSTREAM_URL with the pinned commit checked out.
-# Nothing from the clone is executed and its git configuration is not used: the
-# commit is first fetched into an empty scratch repository, where git computes the
-# hash of every object again.
+# Nothing from the clone is executed, and its git configuration cannot change the
+# result: the commit is first fetched into an empty scratch repository, where git
+# computes the hash of every object again.
 #
 # The result depends only on the pinned commit and on this file. Change vendored
 # files here, in KEEP or in modifications(), never by hand in ios/skydive.

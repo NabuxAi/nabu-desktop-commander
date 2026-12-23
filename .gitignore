@@ -34,3 +34,6 @@ node_modules/
 /ios/**/*.mobiledevicepairing
 /ios/**/*.p12
 /ios/**/*.p8
+/ios/**/*.pem
+/ios/**/*.key
+/ios/**/*.pfx
