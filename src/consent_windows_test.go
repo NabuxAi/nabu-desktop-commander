@@ -9,8 +9,10 @@ import (
 
 var testConsent = confirmSpec{Title: "Nabu test prompt", Body: "body", Yes: "Allow", No: "Deny", Timeout: time.Minute}
 
+// TestWinConfirmAnswers has no window, so Allow is never unlocked: a Yes is a
+// No, however late it comes. TestWinConfirmBox has the Yes that counts.
 func TestWinConfirmAnswers(t *testing.T) {
-	for id, want := range map[int]string{idYes: "yes", idNo: "no", idTimeout: "timeout", 0: "error", 1: "error", 2: "error", -1: "error"} {
+	for id, want := range map[int]string{idYes: "no", idNo: "no", idTimeout: "timeout", 0: "error", 1: "error", 2: "error", -1: "error"} {
 		got := winConfirm(context.Background(), testConsent, func(title, body *uint16, flags uint32, limit time.Duration) int {
 			if flags&(mbYesNo|mbSecondDefault|mbTopmost) != mbYesNo|mbSecondDefault|mbTopmost || limit != time.Minute {
 				t.Errorf("flags %#x, limit %v", flags, limit)
@@ -18,7 +20,9 @@ func TestWinConfirmAnswers(t *testing.T) {
 			if !errors.Is(inputGate(), errInputPaused) {
 				t.Error("input is possible while the prompt is open")
 			}
-			time.Sleep(promptYesDelay)
+			if id == idYes {
+				time.Sleep(promptYesDelay + 100*time.Millisecond)
+			}
 			return id
 		})
 		if got != want {
@@ -29,9 +33,6 @@ func TestWinConfirmAnswers(t *testing.T) {
 		t.Error(e)
 	}
 
-	if got := winConfirm(context.Background(), testConsent, func(*uint16, *uint16, uint32, time.Duration) int { return idYes }); got != "no" {
-		t.Errorf("a Yes before anybody can have read the text: %q", got)
-	}
 	ctx, cancel := context.WithCancel(context.Background())
 	if got := winConfirm(ctx, testConsent, func(*uint16, *uint16, uint32, time.Duration) int { cancel(); return idYes }); got != "timeout" {
 		t.Errorf("a Yes to a request that had ended: %q", got)

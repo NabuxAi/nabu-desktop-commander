@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
@@ -98,12 +99,12 @@ func winConfirm(ctx context.Context, c confirmSpec, box winBox) string {
 		flags |= mbRight | mbRTLReading
 	}
 	button, closed := make(chan int, 1), make(chan struct{})
-	opened := time.Now()
+	var unlocked atomic.Bool
 	go func() {
 		winUIThread()
 		defer close(closed)
 		thread, _, _ := procGetCurrentThreadId().Call()
-		go winTendPrompt(ctx, c, thread, closed)
+		go winTendPrompt(ctx, c, thread, closed, &unlocked)
 		button <- box(title, body, flags, c.Timeout)
 	}()
 	id := idTimeout
@@ -118,8 +119,8 @@ func winConfirm(ctx context.Context, c confirmSpec, box winBox) string {
 	switch {
 	case id == idTimeout || ctx.Err() != nil:
 		return "timeout"
-	case id == idYes && time.Since(opened) < promptYesDelay:
-		return "no" // nobody can have read it
+	case id == idYes && !unlocked.Load():
+		return "no" // nobody can have read it; on a busy computer Allow is locked late
 	case id == idYes:
 		return "yes"
 	case id == idNo:
@@ -131,8 +132,9 @@ func winConfirm(ctx context.Context, c confirmSpec, box winBox) string {
 // winTendPrompt looks after the box of another thread. It puts our words on
 // the buttons, which also removes their one-letter shortcuts: with the
 // standard ones, somebody typing a "y" when the prompt appears would approve.
-// When ctx ends first it presses Deny.
-func winTendPrompt(ctx context.Context, c confirmSpec, thread uintptr, closed <-chan struct{}) {
+// Only a Yes after it has set unlocked counts. When ctx ends first it presses
+// Deny.
+func winTendPrompt(ctx context.Context, c confirmSpec, thread uintptr, closed <-chan struct{}, unlocked *atomic.Bool) {
 	const wmCommand = 0x0111
 	winUIThread()
 	wait := func(d time.Duration, also <-chan struct{}) bool { // false when the box is gone
@@ -157,6 +159,7 @@ func winTendPrompt(ctx context.Context, c confirmSpec, thread uintptr, closed <-
 		return
 	}
 	if ctx.Err() == nil {
+		unlocked.Store(true)
 		procEnableWindow().Call(yes, 1)
 	}
 	select {
