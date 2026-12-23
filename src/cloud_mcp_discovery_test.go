@@ -15,6 +15,7 @@ func TestCloudMCPDiscoveryContract(t *testing.T) {
 		r := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(body))
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Accept", "application/json, text/event-stream")
+		r.Header.Set("User-Agent", "openai-mcp/1.0.0")
 		w := httptest.NewRecorder()
 		g.publicCloudMCP(w, r)
 		return w

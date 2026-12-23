@@ -31,10 +31,17 @@ func commanderProfileTool() map[string]any {
 	}
 }
 
-// owner is the immutable NabuAuth subject from validated token introspection.
-// Resolve display data from that same token, never from a dashboard session.
-func commanderProfile(r *http.Request, owner string) (map[string]any, int) {
-	if strings.TrimSpace(owner) == "" || bearer(r) == "" {
+// p.Subject is the immutable NabuAuth subject of the verified caller. Resolve display data from
+// that same OAuth token, never from a dashboard session. A personal access token means nothing to
+// NabuAuth, so its profile is the subject alone and no request goes out.
+func commanderProfile(r *http.Request, p mcpPrincipal) (map[string]any, int) {
+	if strings.TrimSpace(p.Subject) == "" {
+		return nil, http.StatusUnauthorized
+	}
+	if p.Via == viaPAT {
+		return mcpProfileResult(map[string]string{"id": p.Subject}), http.StatusOK
+	}
+	if bearer(r) == "" {
 		return nil, http.StatusUnauthorized
 	}
 	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, nabuIssuer+"/oauth/userinfo", nil)
@@ -58,20 +65,24 @@ func commanderProfile(r *http.Request, owner string) (map[string]any, int) {
 		}
 		return nil, http.StatusBadGateway
 	}
-	if user.Subject != owner || (user.Client != "" && user.Client != cloudClient) {
+	if user.Subject != p.Subject || (user.Client != "" && user.Client != p.ClientID) {
 		return nil, http.StatusUnauthorized
 	}
-	profile := map[string]string{"id": owner}
+	profile := map[string]string{"id": p.Subject}
 	if name := strings.TrimSpace(user.Name); name != "" {
 		profile["name"] = name
 	}
 	if handle := strings.TrimSpace(user.Handle); handle != "" {
 		profile["nickname"] = handle
 	}
+	return mcpProfileResult(profile), http.StatusOK
+}
+
+func mcpProfileResult(profile map[string]string) map[string]any {
 	payload, _ := json.Marshal(profile)
 	return map[string]any{
 		"structuredContent": profile,
 		"content":           []map[string]string{{"type": "text", "text": string(payload)}},
 		"isError":           false,
-	}, http.StatusOK
+	}
 }
