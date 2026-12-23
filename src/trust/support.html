@@ -1,1 +1,305 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Commander Support | Nabu Commander Cloud</title><style>:root{color-scheme:dark}*{box-sizing:border-box}body{font:16px/1.7 system-ui,sans-serif;color:#f5f4ff;background:radial-gradient(ellipse at top left,#463361,transparent 60%),#151529;margin:0}main{max-width:820px;margin:36px auto;padding:32px;border:1px solid #ffffff29;border-radius:24px;background:#ffffff0c}header,footer{max-width:820px;margin:24px auto;padding:0 20px;display:flex;gap:18px;flex-wrap:wrap}a{color:#c8baff}h1{font-size:clamp(30px,6vw,48px);line-height:1.15;letter-spacing:-.035em}h2{font-size:21px;margin-top:30px}p,li{color:#ddd8ed}@media(max-width:860px){main{margin:18px 12px;padding:22px}}</style></head><body><header><a href="/">Nabu Commander Cloud</a><a href="/pricing">Pricing</a><a href="/connect">Workspace</a></header><main><h1>Commander Support</h1><p>Get help with Nabu Commander Cloud, device enrollment, OAuth sign-in and subscriptions.</p><h2>Getting started</h2><ol><li>Download the matching Commander agent from the <a href="https://github.com/NabuxAi/nabu-desktop-commander/releases">official release page</a>.</li><li>Open Commander and follow its device verification flow. Sign in to the <a href="/connect">workspace</a> using NabuAuth.</li><li>Enable only the local actions you want to allow. Connect the ChatGPT plugin with the same account when the host offers the connection.</li><li>Ask to list your linked computers; choose an online device before requesting an action.</li></ol><h2>Troubleshooting</h2><p>If a device is offline, check the agent and network. If an action is unavailable, check the device capabilities. If ChatGPT cannot connect to the plugin, reconnect using the intended NabuAuth account. Never share a device token, password or recovery code with support.</p><h2>Billing and data requests</h2><p>View your usage or subscription in the <a href="/connect">workspace</a>. See <a href="/privacy">Privacy Policy</a> and <a href="/terms">Terms of Service</a>. For data deletion, device revocation, or billing issues, email <a href="mailto:info@nabuxai.com">info@nabuxai.com</a>. Include the product name, a non-sensitive request ID if relevant, and a description of the issue. Do not include credentials or payment card numbers.</p><p><a href="https://nabuxai.com/contact">Contact NabuxAI</a> · <a href="https://github.com/NabuxAi/nabu-desktop-commander/issues">Report a public software bug (no private data)</a></p></main><footer><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/support">Support</a></footer></body></html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Support | Nabu Commander</title>
+<meta name="theme-color" content="#22064a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='13' fill='%23b0088f'/%3E%3Cpath d='M24 8q4 12 16 16q-12 4-16 16q-4-12-16-16q12-4 16-16z' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+/*<nabu-theme v1>*//* Visual theme adapted from NabuxAi/NabuClean (ui/src/style.css, glass.jsx, bg.js, spring.js) @ f556d5c. Technique and tokens only. */
+@layer nc.tokens, nc.base, nc.comp, nc.util;
+
+@layer nc.tokens {
+:root {
+  color-scheme: dark;
+  --nc-base: #22064a; --nc-solid: #181034; --nc-hue: #ff4fe0;
+  --nc-text: #fff; --nc-text-2: rgba(255,255,255,.82); --nc-text-3: rgba(255,255,255,.72); --nc-text-4: rgba(255,255,255,.45);
+  --nc-fill-1: rgba(255,255,255,.065); --nc-fill-2: rgba(255,255,255,.09); --nc-fill-3: rgba(255,255,255,.13); --nc-fill-4: rgba(255,255,255,.19);
+  --nc-well: rgba(0,0,0,.17); --nc-hair: rgba(255,255,255,.13); --nc-code: rgba(0,0,0,.28); --nc-bar: rgba(34,6,74,.62);
+  --nc-ok: #8dffa8; --nc-ok-bg: rgba(110,240,140,.2); --nc-warn: #ffd36b; --nc-warn-bg: rgba(255,200,70,.2);
+  --nc-bad: #ffb0b0; --nc-bad-bg: rgba(255,90,90,.22); --nc-danger: #ff5a6e;
+  --nc-r-ctl: 8px; --nc-r-row: 10px; --nc-r-btn: 11px; --nc-r-card: 15px; --nc-r-pop: 22px; --nc-r-dialog: 26px;
+  --nc-rim: linear-gradient(160deg,rgba(255,255,255,.5),rgba(255,255,255,.13) 30%,rgba(255,255,255,.07) 62%,rgba(255,255,255,.27));
+  --nc-blur: 18px; --nc-opaque-1: #361c5a; --nc-opaque-2: #432b65; --nc-opaque-3: #574275;
+  --nc-ease: cubic-bezier(.22,.8,.24,1); --nc-pop: cubic-bezier(.2,1.25,.35,1); --nc-fast: .14s; --nc-slow: .36s;
+  --nc-ring: #fff;
+  --nc-font: "Inter Variable","Inter","Vazirmatn Variable","Vazirmatn","Segoe UI",system-ui,-apple-system,"Noto Sans Arabic",Tahoma,sans-serif;
+  --nc-mono: ui-monospace,"Cascadia Mono","SF Mono",Consolas,monospace;
+}
+[dir="rtl"] { --nc-font: "Vazirmatn Variable","Vazirmatn","Inter Variable","Inter","Segoe UI",system-ui,-apple-system,"Noto Sans Arabic",Tahoma,sans-serif; }
+:root[data-theme="light"] {
+  color-scheme: light;
+  --nc-base: #f3effa; --nc-solid: #fff;
+  --nc-text: #1c1033; --nc-text-2: rgba(28,16,51,.8); --nc-text-3: rgba(28,16,51,.7); --nc-text-4: rgba(28,16,51,.45);
+  --nc-fill-1: rgba(28,16,51,.04); --nc-fill-2: rgba(28,16,51,.07); --nc-fill-3: rgba(28,16,51,.11); --nc-fill-4: rgba(28,16,51,.16);
+  --nc-well: rgba(28,16,51,.05); --nc-hair: rgba(28,16,51,.16); --nc-code: rgba(28,16,51,.07); --nc-bar: rgba(243,239,250,.78);
+  --nc-ok: #0a6b2f; --nc-ok-bg: rgba(10,122,53,.12); --nc-warn: #7a4f00; --nc-warn-bg: rgba(190,130,0,.15); --nc-bad: #a51f18; --nc-bad-bg: rgba(179,38,30,.12);
+  --nc-ring: #3a12a8; --nc-rim: none; --nc-opaque-1: #fff; --nc-opaque-2: #fff; --nc-opaque-3: #ece6f6;
+}
+@media (prefers-contrast: more) {
+  :root { --nc-hair: rgba(255,255,255,.34); --nc-text-2: var(--nc-text); --nc-text-3: var(--nc-text); }
+  :root[data-theme="light"] { --nc-hair: rgba(28,16,51,.45); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root:root { --nc-fill-1: var(--nc-opaque-1); --nc-fill-2: var(--nc-opaque-2); --nc-fill-3: var(--nc-opaque-2); --nc-fill-4: var(--nc-opaque-3); --nc-bar: var(--nc-opaque-1); }
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  :root:root { --nc-bar: var(--nc-opaque-1); }
+}
+}
+
+@layer nc.base {
+*, *::before, *::after { box-sizing: border-box; }
+html { background: var(--nc-base); scroll-behavior: smooth; scroll-padding-block-start: 96px; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; min-block-size: 100vh; color: var(--nc-text); font: 400 16px/1.6 var(--nc-font); overflow-wrap: break-word; -webkit-font-smoothing: antialiased; }
+body::before { content: ""; position: fixed; inset: 0; z-index: -2; pointer-events: none; background:
+  radial-gradient(60% 50% at 18% 12%,#5a1392 0,transparent 70%), radial-gradient(55% 45% at 85% 20%,#6b0b98 0,transparent 70%),
+  radial-gradient(70% 60% at 60% 95%,#37025f 0,transparent 72%), linear-gradient(160deg,#22064a,#100043); }
+:root[data-theme="light"] body::before { background: radial-gradient(60% 50% at 18% 8%,#e6d4ff 0,transparent 70%), radial-gradient(55% 45% at 88% 18%,#ffdcf6 0,transparent 70%), linear-gradient(160deg,#f7f3fd,#ece6f8); }
+[dir="rtl"] { font-family: var(--nc-font); }
+:lang(fa) { letter-spacing: 0 !important; }
+body:lang(fa), [lang="fa"] { line-height: 1.85; }
+h1, h2, h3 { margin: 0; line-height: 1.2; letter-spacing: -.02em; font-weight: 700; text-wrap: balance; }
+h1:lang(fa), h2:lang(fa), h3:lang(fa) { line-height: 1.5; }
+h1 { font-size: clamp(1.9rem,1.2rem + 3.2vw,3.4rem); }
+h2 { font-size: clamp(1.45rem,1.15rem + 1.5vw,2.2rem); }
+h3 { font-size: 1.1rem; letter-spacing: -.01em; }
+p { margin: 0; text-wrap: pretty; }
+a { color: inherit; text-underline-offset: .22em; text-decoration-thickness: 1px; }
+b, strong { font-weight: 650; }
+small { font-size: .85em; }
+button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
+input:not([type="checkbox"],[type="radio"]), select, textarea { min-block-size: 44px; max-inline-size: 100%; padding: 9px 12px; border: 1px solid var(--nc-hair); border-radius: var(--nc-r-ctl); background: var(--nc-well); }
+option { color: var(--nc-text); background: var(--nc-solid); }
+::placeholder { color: var(--nc-text-3); opacity: 1; }
+:disabled { opacity: .5; cursor: not-allowed; }
+pre, code, kbd, samp { font-family: var(--nc-mono); font-size: .9em; direction: ltr; unicode-bidi: isolate; }
+code, kbd { padding: .12em .42em; border-radius: 6px; background: var(--nc-code); overflow-wrap: anywhere; }
+kbd { border: 1px solid var(--nc-hair); }
+pre { margin: 0; max-inline-size: 100%; overflow: auto; text-align: left; }
+pre code { padding: 0; background: none; }
+summary { min-block-size: 44px; cursor: pointer; }
+dialog { inline-size: min(560px,calc(100vw - 24px)); max-block-size: calc(100vh - 24px); padding: 24px; border: 1px solid var(--nc-hair); border-radius: var(--nc-r-dialog); color: var(--nc-text); background: var(--nc-solid); }
+::backdrop { background: rgba(10,0,30,.6); }
+:focus-visible { outline: 2px solid var(--nc-ring); outline-offset: 2px; box-shadow: 0 0 0 4px rgba(0,0,0,.45); }
+}
+
+@layer nc.comp {
+.nc-glass, .nc-card, .nc-bar, .nc-banner { position: relative; min-inline-size: 0; border-radius: var(--nc-r-card); background: linear-gradient(160deg,var(--nc-fill-3),var(--nc-fill-1) 55%); }
+.nc-glass::before, .nc-card::before, .nc-bar::before, .nc-banner::before { content: ""; position: absolute; inset: 0; padding: 1px; border-radius: inherit; pointer-events: none; background: var(--nc-rim);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.nc-card { padding: clamp(18px,2.6vw,28px); }
+.nc-bar { background: var(--nc-bar); -webkit-backdrop-filter: blur(var(--nc-blur)) saturate(1.4); backdrop-filter: blur(var(--nc-blur)) saturate(1.4); }
+:root[data-theme="light"] :is(.nc-glass,.nc-card,.nc-bar,.nc-banner) { background-color: rgba(255,255,255,.55); box-shadow: inset 0 0 0 1px var(--nc-hair); }
+
+.nc-btn, button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-block-size: 44px; max-inline-size: 100%; padding: 8px 20px; border: 0; border-radius: var(--nc-r-btn); font-weight: 600; line-height: 1.3; text-align: center; text-decoration: none; cursor: pointer; transition: transform var(--nc-slow) var(--nc-pop), filter var(--nc-fast), background var(--nc-fast); }
+.nc-btn, .nc-btn--soft, button { color: var(--nc-text); background: var(--nc-fill-2); box-shadow: inset 0 0 0 1px var(--nc-hair); }
+.nc-btn--white, button.primary { color: #17131f; background: linear-gradient(180deg,#fff,#ecebf2); box-shadow: 0 2px 8px rgba(0,0,0,.2), inset 0 0 0 1px rgba(0,0,0,.06); }
+.nc-btn--hot { color: #fff; background: linear-gradient(180deg,#cf14a8,#b0088f 60%,#9c0380); box-shadow: inset 0 1px 0 rgba(255,255,255,.4), inset 0 0 0 1px rgba(255,255,255,.12), 0 6px 22px rgba(255,20,200,.3); }
+.nc-btn--danger { color: #fff; background: linear-gradient(180deg,#d42a41,#b01830); box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 4px 16px rgba(255,40,70,.25); }
+:is(.nc-btn,button):hover:not(:disabled) { filter: brightness(1.12); }
+:is(.nc-btn,button):active:not(:disabled) { transform: scale(.965); }
+:is(.nc-btn,button,.nc-seg label):is(:focus-visible,:focus-within:has(:focus-visible)) { outline: 2px solid var(--nc-ring); outline-offset: 2px; box-shadow: 0 0 0 4px rgba(0,0,0,.45); }
+
+.nc-pill { display: inline-flex; align-items: center; gap: 7px; padding: 3px 11px; border-radius: 99px; font-size: .84rem; font-weight: 600; line-height: 1.6; color: var(--nc-text-2); background: var(--nc-fill-2); }
+.nc-pill::before { content: ""; flex: none; inline-size: 7px; block-size: 7px; border-radius: 50%; background: currentColor; }
+.nc-pill[data-state="ok"] { color: var(--nc-ok); background: var(--nc-ok-bg); }
+.nc-pill[data-state="warn"] { color: var(--nc-warn); background: var(--nc-warn-bg); }
+.nc-pill[data-state="bad"] { color: var(--nc-bad); background: var(--nc-bad-bg); }
+
+.nc-seg { display: flex; flex-wrap: wrap; gap: 4px; min-inline-size: 0; margin: 0; padding: 4px; border: 0; border-radius: var(--nc-r-btn); background: var(--nc-well); }
+.nc-seg label { position: relative; flex: 1 1 auto; display: grid; place-items: center; min-block-size: 44px; padding: 6px 14px; border-radius: var(--nc-r-ctl); color: var(--nc-text-2); font-weight: 600; text-align: center; cursor: pointer; }
+.nc-seg input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.nc-seg label:has(:checked) { color: var(--nc-text); background: var(--nc-fill-4); }
+
+.nc-code { display: flex; align-items: center; gap: 10px; min-inline-size: 0; padding: 6px 6px 6px 14px; border-radius: var(--nc-r-row); background: var(--nc-code); box-shadow: inset 0 0 0 1px var(--nc-hair); direction: ltr; unicode-bidi: isolate; }
+.nc-code > :is(code,pre) { flex: 1 1 auto; min-inline-size: 0; padding: 0; background: none; overflow: auto; overflow-wrap: anywhere; text-align: left; }
+.nc-code > button { flex: none; }
+
+.nc-steps { display: grid; gap: 18px; margin: 0; padding: 0; list-style: none; counter-reset: nc; }
+.nc-steps > li { position: relative; counter-increment: nc; min-block-size: 34px; min-inline-size: 0; padding-inline-start: 50px; }
+.nc-steps > li::before { content: counter(nc); position: absolute; inset-block-start: 0; inset-inline-start: 0; display: grid; place-items: center; inline-size: 34px; block-size: 34px; border-radius: 50%; font-weight: 700; line-height: 1; background: var(--nc-fill-4); box-shadow: inset 0 0 0 1px var(--nc-hair); }
+.nc-steps > li:lang(fa)::before { content: counter(nc,persian); }
+
+.nc-banner { position: sticky; inset-block-start: 8px; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; background: linear-gradient(var(--nc-bad-bg),var(--nc-bad-bg)), var(--nc-solid); }
+
+.nc-prose { max-inline-size: 72ch; }
+.nc-prose :is(p,li,dd) { color: var(--nc-text-2); }
+.nc-prose :is(b,strong) { color: var(--nc-text); }
+.nc-prose > * + * { margin-block-start: 1em; }
+.nc-prose h2 { margin-block-start: 1.9em; font-size: 1.35rem; }
+.nc-prose h3 { margin-block-start: 1.4em; color: var(--nc-text); }
+.nc-prose :is(ul,ol):not(.nc-steps) { padding-inline-start: 1.4em; }
+.nc-prose li + li { margin-block-start: .45em; }
+.nc-prose ol:lang(fa):not(.nc-steps) { list-style-type: persian; }
+.nc-prose .nc-steps h3 { margin-block: .28em .35em; }
+.nc-prose .nc-steps p + p, .nc-prose .nc-steps .nc-code + p { margin-block-start: .7em; }
+.nc-prose a { color: var(--nc-text); overflow-wrap: anywhere; }
+
+.nc-lit::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity var(--nc-slow); background: radial-gradient(circle 220px at var(--mx,50%) var(--my,50%),rgba(255,255,255,.1),transparent); }
+.nc-lit.nc-hot::after { opacity: 1; }
+.nc-bg { position: fixed; inset: 0; z-index: -1; inline-size: 100%; block-size: 100%; pointer-events: none; }
+}
+
+@layer nc.util {
+.nc-sr { position: absolute !important; inline-size: 1px; block-size: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.nc-skip:not(:focus) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+.nc-skip:focus { position: fixed; inset-block-start: 12px; inset-inline-start: 12px; z-index: 50; }
+.nc-ltr { direction: ltr; unicode-bidi: isolate; }
+.nc-stack { display: grid; grid-template-columns: minmax(0,1fr); gap: 14px; }
+.nc-cluster { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.nc-cluster > * { min-inline-size: 0; }
+[dir="rtl"] .nc-flip { transform: scaleX(-1); }
+[hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  .nc-lit::after, .nc-bg { display: none; }
+}
+@media (forced-colors: active) {
+  .nc-glass, .nc-card, .nc-bar, .nc-banner, .nc-btn, button, .nc-code, .nc-seg { border: 1px solid CanvasText; }
+  .nc-seg label:has(:checked) { outline: 2px solid Highlight; }
+  .nc-lit::after, .nc-bg, body::before { display: none; }
+}
+}
+/*</nabu-theme>*/
+/*<trust-css>*/
+.wrap{inline-size:min(860px,100% - 40px);margin-inline:auto}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-block-start:10px;padding:8px 14px}
+.brand{display:flex;align-items:center;gap:10px;margin-inline-end:auto;min-block-size:44px;font-weight:700;text-decoration:none}
+.mark{flex:none;display:grid;place-items:center;inline-size:34px;block-size:34px;border-radius:10px;background:linear-gradient(180deg,#cf14a8,#9c0380);box-shadow:inset 0 1px 0 rgba(255,255,255,.4)}
+nav{display:flex;flex-wrap:wrap;gap:2px}
+nav a{display:flex;align-items:center;min-block-size:44px;padding-inline:12px;border-radius:var(--nc-r-ctl);color:var(--nc-text-2);font-size:.94rem;text-decoration:none}
+nav a:hover{color:var(--nc-text);background:var(--nc-fill-2)}
+main{margin-block:18px 0;padding:clamp(20px,5vw,48px)}
+article{margin-inline:auto;scroll-margin-block-start:200px}
+.lead{font-size:1.08rem}
+.short{padding:18px 20px;border-radius:12px;background:var(--nc-well);box-shadow:inset 0 0 0 1px var(--nc-hair)}
+.short :is(ul,p){margin-block:0}
+.short h2{margin:0 0 .6em!important;font-size:1.1rem}
+.warn{background:linear-gradient(160deg,rgba(255,196,70,.2),rgba(255,255,255,.04) 60%)}
+.nc-prose details{border-block-end:1px solid var(--nc-hair)}
+.nc-prose details+details{margin:0}
+summary{padding-block:10px;font-weight:600}
+details p{padding-block-end:14px}
+details p+p{margin:0}
+.nc-prose .nc-code{margin-block:.7em}
+footer{padding-block:12px 34px}
+.l-fa{display:none}
+.nc-langs a[href="#en"]{color:var(--nc-text);background:var(--nc-fill-3)}
+/* No script here: the address decides the language. Without :has() both languages stay visible. */
+#fa:not(:target){display:none}
+main:has(#fa:target) #en{display:none}
+body:has(#fa:target) .l-en{display:none}
+body:has(#fa:target) .l-fa{display:flex}
+body:has(#fa:target) .top{direction:rtl}
+body:has(#fa:target) .nc-langs a[href="#en"]{color:var(--nc-text-2);background:none}
+body:has(#fa:target) .nc-langs a[href="#fa"]{color:var(--nc-text);background:var(--nc-fill-3)}
+@media (max-width:560px){.wrap{inline-size:calc(100% - 24px)}.top{padding:6px 10px}nav a{padding-inline:9px}}
+/*</trust-css>*/
+</style></head>
+<body>
+<header class="wrap nc-bar top"><a class="brand" href="/"><i class="mark" aria-hidden="true"><svg viewBox="0 0 48 48" width="22" height="22"><path d="M24 2Q29 19 46 24Q29 29 24 46Q19 29 2 24Q19 19 24 2Z" fill="#fff"/></svg></i><span class="nc-ltr">Nabu Commander</span></a>
+<nav class="l-en" aria-label="Site"><a href="/#pricing">Pricing</a><a href="/connect">Workspace</a></nav>
+<nav class="l-fa" lang="fa" dir="rtl" aria-label="سایت"><a href="/#pricing">قیمت</a><a href="/connect">پنل من</a></nav>
+<nav class="nc-langs" aria-label="Language / زبان"><a href="#en" lang="en">English</a><a href="#fa" lang="fa">فارسی</a></nav></header>
+<main class="wrap nc-card">
+<article id="en" lang="en" class="nc-prose">
+<h1>Support</h1>
+<p class="lead">Help with Nabu Commander: setting up a device, connecting an AI, and billing.</p>
+
+<h2>Getting started</h2>
+<ol class="nc-steps">
+<li><h3>Install Commander</h3><p>Download it from the <a href="https://github.com/NabuxAi/nabu-desktop-commander/releases">release page</a> and open it on your computer.</p></li>
+<li><h3>Approve the computer</h3><p>Follow the verification that Commander opens in your browser, and sign in to your <a href="/connect">workspace</a> with your Nabu account.</p></li>
+<li><h3>Connect your AI</h3><p>In ChatGPT or Claude, add a custom connector with this address and sign in with the same Nabu account:</p>
+<div class="nc-code"><code>https://link.nabuxai.com/mcp</code></div>
+<p>If the app asks for a client ID, enter <code>nabu-commander-chatgpt</code> and leave the secret empty. In apps without sign-in, create an access token in your workspace and send it as a bearer token.</p></li>
+<!--control-on--><li><h3>Switch control on, at the computer</h3><p>On that computer, open PowerShell in the folder that holds the Commander program and run this. Read what it says, then type <code>ENABLE</code>.</p>
+<div class="nc-code"><code>.\nabu-commander.exe control ask</code></div>
+<p>Control cannot be switched on from the website or by an AI.</p></li>
+<li><h3>Start a session and approve it</h3><p>Ask your AI to do something on that computer. A question appears on its screen: who is asking, why, and for how long. Choose Allow only if you expected it.</p></li>
+<li><h3>Stop whenever you want</h3><p>Press Stop on the bar, press <kbd>Ctrl+Alt+Shift+Esc</kbd>, or press Stop in your workspace. If another program uses that key, the bar shows the one that works. To switch control off for good:</p>
+<div class="nc-code"><code>.\nabu-commander.exe control off</code></div></li><!--/control-on-->
+<!--control-off--><li><h3>Ask, then check the result</h3><p>Ask your AI to list your computers, choose one that is online, and ask for a site, a search, or an app or folder you approved on it. The result appears in your workspace.</p></li><!--/control-off-->
+</ol>
+<!--control-on-->
+<h2>Before you approve a session</h2>
+<div class="short warn"><ul>
+<li><strong>An approved session gives the AI the reach of a person at that keyboard</strong>, files, commands and settings included.</li>
+<li>Screenshots and typed text pass through the Nabu gateway, whose operator has to be trusted with them, and go to the provider of the AI that does the work.</li>
+<li>Unattended mode asks nobody. Switch it on only on a computer you would leave unlocked for that AI.</li>
+<li>If you dictate with the speech recognition of your browser, the audio goes to the maker of the browser, not to Nabu.</li>
+</ul></div>
+<!--/control-on-->
+<h2>When something does not work</h2>
+<details><summary>The device is offline</summary><p>Check that the computer is on, has a network connection, and that Commander is running on it.</p></details>
+<details><summary>An action is not available</summary><p>The device decides what it allows. Look at its abilities in your workspace and at the Commander settings on the device.</p></details>
+<details><summary>The AI app cannot connect</summary><p>Remove the connection in the AI app, add it again, and sign in with the Nabu account that owns the device.</p></details>
+<details><summary>The access token is rejected (error 401)</summary><p>The token was revoked, has expired, or was not copied completely. Create a new one in your workspace; a token is never shown a second time.</p><p>A revoked token stops working at once. When you withdraw the sign-in of an app instead, it can take about 30 seconds.</p></details>
+<!--control-on--><details><summary>Control shows Off</summary><p>Somebody has to switch it on at the computer, as in step 4. Commander also treats control as off while it is allowed to run commands by itself (<code>allow_exec</code>) or while its settings file lies in a folder that remote requests may change. To see the state, run this at the computer:</p><div class="nc-code"><code>.\nabu-commander.exe control status</code></div></details>
+<details><summary>The session was refused, or no question appeared</summary><p>A question that nobody answers for 60 seconds counts as no. After three refused or unanswered questions within ten minutes, the computer asks no more for ten minutes. A session also does not start when the bar or the stop key cannot work, for example because other programs hold both stop keys.</p></details>
+<details><summary>The session ended</summary><p>A session lasts 15 minutes by default and never more than 60. It also ends when you press Stop, when control is switched off, when its access token is revoked, or when the computer loses the gateway for about 40 seconds. Ask your AI to request a new one.</p></details>
+<details><summary>The AI cannot use one particular window</summary><p>App windows opened with administrator rights, the lock screen and the permission questions of Windows cannot be controlled. Handle those yourself.</p></details>
+<details><summary>I use macOS, Linux, Android or an iPhone</summary><p>Control sessions work on Windows today. On Linux they are not offered yet, and macOS, Android and iPhone are in preparation.</p></details>
+<details><summary>The microphone does not work in the workspace</summary><p>Allow the microphone for this site in your browser. Some browsers have no speech recognition; you can always type instead.</p></details>
+<details><summary>What did the AI do on my computer?</summary><p>Your workspace history lists every session and step. The computer has its own log:</p><div class="nc-code"><code>.\nabu-commander.exe control log --tail 50</code></div></details><!--/control-on-->
+
+<h2>Billing and data</h2>
+<p>Your usage and subscription are in your <a href="/connect">workspace</a>. See also the <a href="/privacy">privacy policy</a> and the <a href="/terms">terms of service</a>.</p>
+
+<h2>Contact</h2>
+<p>For billing, removing a device, deleting data or reporting a security problem, write to <a href="mailto:info@nabuxai.com">info@nabuxai.com</a>. Say that it is about Nabu Commander, describe what happened, and add the request ID if you have one. Never send a token, a password, a recovery code or a card number.</p>
+<p><a href="https://nabuxai.com/contact">Contact NabuxAI</a> or <a href="https://github.com/NabuxAi/nabu-desktop-commander/issues">report a software bug in public</a> (no private data there).</p>
+</article>
+<article id="fa" lang="fa" dir="rtl" class="nc-prose">
+<h1>پشتیبانی</h1>
+<p class="lead">راهنمای <bdi>Nabu Commander</bdi>: راه‌اندازی دستگاه، وصل کردن هوش مصنوعی و پرداخت.</p>
+
+<h2>شروع کار</h2>
+<ol class="nc-steps">
+<li><h3>Commander را نصب کنید</h3><p>از <a href="https://github.com/NabuxAi/nabu-desktop-commander/releases">صفحه انتشار</a> دانلودش کنید و روی رایانه خودتان باز کنید.</p></li>
+<li><h3>رایانه را تأیید کنید</h3><p>مراحل تأیید را که Commander در مرورگر باز می‌کند دنبال کنید و با حساب Nabu وارد <a href="/connect">پنل</a> شوید.</p></li>
+<li><h3>هوش مصنوعی‌تان را وصل کنید</h3><p>در ChatGPT یا Claude با این نشانی یک اتصال‌دهنده سفارشی (<bdi>custom connector</bdi>) بسازید و با همان حساب Nabu وارد شوید:</p>
+<div class="nc-code"><code>https://link.nabuxai.com/mcp</code></div>
+<p>اگر برنامه شناسه (<bdi>client ID</bdi>) خواست، <code>nabu-commander-chatgpt</code> را بنویسید و جای <bdi>secret</bdi> را خالی بگذارید. در برنامه‌هایی که ورود به حساب ندارند، در پنل یک توکن دسترسی بسازید و آن را به‌صورت <bdi>bearer token</bdi> بفرستید.</p></li>
+<!--control-on--><li><h3>کنترل را پای رایانه روشن کنید</h3><p>روی همان رایانه، <bdi>PowerShell</bdi> را در پوشه‌ای که برنامه Commander در آن است باز کنید و این را اجرا کنید. متنی را که نشان می‌دهد بخوانید و بعد <code>ENABLE</code> را تایپ کنید.</p>
+<div class="nc-code"><code>.\nabu-commander.exe control ask</code></div>
+<p>کنترل نه از سایت روشن می‌شود و نه هوش مصنوعی می‌تواند روشنش کند.</p></li>
+<li><h3>جلسه را شروع و تأیید کنید</h3><p>از هوش مصنوعی بخواهید کاری روی آن رایانه بکند. روی صفحه پرسشی می‌آید: چه کسی، برای چه کاری و برای چند دقیقه اجازه می‌خواهد. فقط اگر منتظرش بودید اجازه بدهید.</p></li>
+<li><h3>هر وقت خواستید متوقفش کنید</h3><p>روی نوار «توقف» را بزنید، کلیدهای <kbd>Ctrl+Alt+Shift+Esc</kbd> را فشار دهید، یا در پنل «توقف» را بزنید. اگر برنامه دیگری این کلیدها را گرفته باشد، کلیدی که کار می‌کند روی نوار نوشته شده است. برای خاموش کردن همیشگی کنترل:</p>
+<div class="nc-code"><code>.\nabu-commander.exe control off</code></div></li><!--/control-on-->
+<!--control-off--><li><h3>بخواهید و نتیجه را ببینید</h3><p>از هوش مصنوعی بخواهید رایانه‌هایتان را فهرست کند، یکی را که آنلاین است انتخاب کنید و بخواهید سایت، جستجو، یا برنامه و پوشه‌ای که اجازه داده‌اید باز شود. نتیجه در پنل دیده می‌شود.</p></li><!--/control-off-->
+</ol>
+<!--control-on-->
+<h2>پیش از آن‌که جلسه را تأیید کنید</h2>
+<div class="short warn"><ul>
+<li><strong>جلسه‌ای که تأیید می‌کنید، هوش مصنوعی را به هر چیزی می‌رساند که یک نفر پشت همان صفحه‌کلید می‌رسد</strong>؛ از جمله فایل‌ها، دستورها و تنظیمات.</li>
+<li>تصویر صفحه و متن تایپ‌شده از سرور واسط Nabu می‌گذرد که باید به اداره‌کننده آن اعتماد داشته باشید، و به شرکت سازنده هوش مصنوعی‌ای می‌رسد که کار را انجام می‌دهد.</li>
+<li>حالت بدون پرسش (<bdi>unattended</bdi>) از هیچ‌کس اجازه نمی‌گیرد. فقط روی رایانه‌ای روشنش کنید که حاضرید بدون قفل در اختیار آن هوش مصنوعی بگذارید.</li>
+<li>اگر با تشخیص گفتار مرورگر حرف بزنید، صدا به سازنده مرورگر می‌رود، نه به Nabu.</li>
+</ul></div>
+<!--/control-on-->
+<h2>وقتی چیزی کار نمی‌کند</h2>
+<details><summary>دستگاه آفلاین است</summary><p>ببینید رایانه روشن است، به اینترنت وصل است و Commander روی آن اجرا می‌شود.</p></details>
+<details><summary>یک کار در دسترس نیست</summary><p>خود دستگاه تعیین می‌کند چه چیزی مجاز است. توانایی‌های آن را در پنل و تنظیمات Commander را روی دستگاه ببینید.</p></details>
+<details><summary>برنامه هوش مصنوعی وصل نمی‌شود</summary><p>اتصال را در آن برنامه حذف کنید، دوباره بسازید و با همان حساب Nabu وارد شوید که دستگاه در آن ثبت شده است.</p></details>
+<details><summary>توکن دسترسی پذیرفته نمی‌شود (خطای ۴۰۱)</summary><p>توکن باطل شده، تاریخش گذشته یا کامل کپی نشده است. در پنل یک توکن تازه بسازید؛ توکن هیچ‌وقت دوباره نشان داده نمی‌شود.</p><p>توکن باطل‌شده همان لحظه از کار می‌افتد. اگر به‌جای آن اجازه ورود یک برنامه را پس بگیرید، ممکن است حدود ۳۰ ثانیه طول بکشد.</p></details>
+<!--control-on--><details><summary>کنترل خاموش نشان داده می‌شود</summary><p>یک نفر باید پای رایانه روشنش کند؛ مثل قدم ۴. Commander وقتی اجازه اجرای مستقیم دستور دارد (<code>allow_exec</code>) یا وقتی فایل تنظیماتش در پوشه‌ای است که درخواست‌های راه دور می‌توانند تغییرش دهند، هم کنترل را خاموش حساب می‌کند. برای دیدن وضعیت، این را پای رایانه اجرا کنید:</p><div class="nc-code"><code>.\nabu-commander.exe control status</code></div></details>
+<details><summary>جلسه رد شد یا اصلاً پرسشی نیامد</summary><p>پرسشی که ۶۰ ثانیه بی‌جواب بماند «نه» حساب می‌شود. اگر در ده دقیقه سه بار رد شود یا بی‌جواب بماند، رایانه تا ده دقیقه دیگر نمی‌پرسد. اگر نوار یا کلید توقف نتواند کار کند هم جلسه شروع نمی‌شود؛ مثلاً وقتی برنامه‌های دیگر هر دو کلید توقف را گرفته باشند.</p></details>
+<details><summary>جلسه تمام شد</summary><p>هر جلسه به‌طور معمول ۱۵ دقیقه است و هیچ‌وقت از ۶۰ دقیقه بیشتر نمی‌شود. با زدن «توقف»، خاموش شدن کنترل، باطل شدن توکن دسترسی آن، یا وقتی رایانه حدود ۴۰ ثانیه به سرور واسط نرسد هم تمام می‌شود. از هوش مصنوعی بخواهید جلسه تازه‌ای درخواست کند.</p></details>
+<details><summary>هوش مصنوعی با یک پنجره خاص کار نمی‌کند</summary><p>پنجره‌هایی که با دسترسی مدیر باز شده‌اند، صفحه قفل و پرسش‌های مجوز ویندوز قابل کنترل نیستند. آن‌ها را خودتان انجام دهید.</p></details>
+<details><summary>مک، لینوکس، اندروید یا آیفون دارم</summary><p>جلسه کنترل امروز روی ویندوز کار می‌کند. روی لینوکس هنوز ارائه نمی‌شود و مک، اندروید و آیفون در دست آماده‌سازی‌اند.</p></details>
+<details><summary>میکروفون در پنل کار نمی‌کند</summary><p>در مرورگر به این سایت اجازه میکروفون بدهید. بعضی مرورگرها تشخیص گفتار ندارند؛ همیشه می‌توانید به‌جایش تایپ کنید.</p></details>
+<details><summary>هوش مصنوعی روی رایانه‌ام چه کار کرد؟</summary><p>تاریخچه پنل همه جلسه‌ها و قدم‌ها را نشان می‌دهد. خود رایانه هم گزارش جداگانه‌ای دارد:</p><div class="nc-code"><code>.\nabu-commander.exe control log --tail 50</code></div></details><!--/control-on-->
+
+<h2>پرداخت و داده‌ها</h2>
+<p>مصرف و اشتراک شما در <a href="/connect">پنل</a> است. صفحه‌های <a href="/privacy#fa">حریم خصوصی</a> و <a href="/terms#fa">شرایط استفاده</a> را هم ببینید.</p>
+
+<h2>تماس</h2>
+<p>برای پرداخت، برداشتن دستگاه، حذف داده‌ها یا گزارش مشکل امنیتی به <a href="mailto:info@nabuxai.com"><bdi>info@nabuxai.com</bdi></a> بنویسید. بگویید موضوع <bdi>Nabu Commander</bdi> است، شرح دهید چه شد و اگر شناسه درخواست را دارید بنویسید. هرگز توکن، رمز عبور، کد بازیابی یا شماره کارت نفرستید.</p>
+<p><a href="https://nabuxai.com/contact">تماس با NabuxAI</a> یا <a href="https://github.com/NabuxAi/nabu-desktop-commander/issues">گزارش عمومی خطای نرم‌افزار</a> (بدون داده خصوصی).</p>
+</article>
+</main>
+<footer class="wrap"><nav class="l-en" aria-label="Policies"><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/support">Support</a></nav>
+<nav class="l-fa" lang="fa" dir="rtl" aria-label="سیاست‌ها"><a href="/privacy#fa">حریم خصوصی</a><a href="/terms#fa">شرایط استفاده</a><a href="/support#fa">پشتیبانی</a></nav></footer>
+</body></html>

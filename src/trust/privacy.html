@@ -1,1 +1,321 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Privacy Policy | Nabu Commander Cloud</title><style>:root{color-scheme:dark}*{box-sizing:border-box}body{font:16px/1.7 system-ui,sans-serif;color:#f5f4ff;background:radial-gradient(ellipse at top left,#463361,transparent 60%),#151529;margin:0}main{max-width:820px;margin:36px auto;padding:32px;border:1px solid #ffffff29;border-radius:24px;background:#ffffff0c}header,footer{max-width:820px;margin:24px auto;padding:0 20px;display:flex;gap:18px;flex-wrap:wrap}a{color:#c8baff}h1{font-size:clamp(30px,6vw,48px);line-height:1.15;letter-spacing:-.035em}h2{font-size:21px;margin-top:30px}p,li{color:#ddd8ed}@media(max-width:860px){main{margin:18px 12px;padding:22px}}</style></head><body><header><a href="/">Nabu Commander Cloud</a><a href="/pricing">Pricing</a><a href="/connect">Workspace</a></header><main><h1>Privacy Policy</h1><p>Nabu Commander Cloud is operated by Advanced Artificial Intelligence for Trading LLC (NabuxAI). This product notice supplements the <a href="https://nabuxai.com/privacy">NabuxAI privacy notice</a>.</p><h2>Information used by Commander</h2><p>When you connect NabuAuth, Commander receives your account identifier and uses it to associate enrolled devices and requests with your account. Device records include a device identifier, name, host, operating system, architecture, last contact, advertised capabilities and approved app names, when supplied by your agent. The gateway stores device credential hashes and pairing verification data. Sign-in uses session cookies.</p><h2>Requests and results</h2><p>To deliver an action, Commander receives the chosen device, operation and requested URL, search terms, approved app or folder path. Request records include timestamps, status and returned results or error details. These may contain information you enter. Avoid submitting passwords, payment card details or other unnecessary sensitive information. The public ChatGPT integration does not provide arbitrary shell commands, file reading, screen capture or keyboard/mouse control.</p><h2>Service providers and data flow</h2><p>ChatGPT sends tool arguments to the Commander gateway and receives the tool results. NabuAuth provides sign-in and token validation. The enrolled agent receives authorized actions and returns results. Opening a site or running a search may transmit your request to the relevant browser or search provider. Paid subscriptions are handled through NabuPay and PayPal. Commander uses account-linked entitlement and monthly usage data; checkout takes place outside the ChatGPT tool.</p><h2>Storage, access and deletion</h2><p>Device records and request history are stored to operate the workspace. The gateway bounds its job history by capacity, removing older finalized records as needed; this is not a guaranteed time-based deletion schedule. Service logs and backups may also contain operational records. Disconnect the ChatGPT connection and stop the local agent to prevent new requests. To request account data access, correction, device removal or deletion of stored data, contact <a href="mailto:info@nabuxai.com">info@nabuxai.com</a>. Removing access is separate from cancelling a paid subscription. Payment records are handled by NabuPay and PayPal.</p><h2>Contact</h2><p>For privacy and data requests, use <a href="/support">Commander support</a>.</p></main><footer><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/support">Support</a></footer></body></html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Privacy Policy | Nabu Commander</title>
+<meta name="theme-color" content="#22064a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='13' fill='%23b0088f'/%3E%3Cpath d='M24 8q4 12 16 16q-12 4-16 16q-4-12-16-16q12-4 16-16z' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+/*<nabu-theme v1>*//* Visual theme adapted from NabuxAi/NabuClean (ui/src/style.css, glass.jsx, bg.js, spring.js) @ f556d5c. Technique and tokens only. */
+@layer nc.tokens, nc.base, nc.comp, nc.util;
+
+@layer nc.tokens {
+:root {
+  color-scheme: dark;
+  --nc-base: #22064a; --nc-solid: #181034; --nc-hue: #ff4fe0;
+  --nc-text: #fff; --nc-text-2: rgba(255,255,255,.82); --nc-text-3: rgba(255,255,255,.72); --nc-text-4: rgba(255,255,255,.45);
+  --nc-fill-1: rgba(255,255,255,.065); --nc-fill-2: rgba(255,255,255,.09); --nc-fill-3: rgba(255,255,255,.13); --nc-fill-4: rgba(255,255,255,.19);
+  --nc-well: rgba(0,0,0,.17); --nc-hair: rgba(255,255,255,.13); --nc-code: rgba(0,0,0,.28); --nc-bar: rgba(34,6,74,.62);
+  --nc-ok: #8dffa8; --nc-ok-bg: rgba(110,240,140,.2); --nc-warn: #ffd36b; --nc-warn-bg: rgba(255,200,70,.2);
+  --nc-bad: #ffb0b0; --nc-bad-bg: rgba(255,90,90,.22); --nc-danger: #ff5a6e;
+  --nc-r-ctl: 8px; --nc-r-row: 10px; --nc-r-btn: 11px; --nc-r-card: 15px; --nc-r-pop: 22px; --nc-r-dialog: 26px;
+  --nc-rim: linear-gradient(160deg,rgba(255,255,255,.5),rgba(255,255,255,.13) 30%,rgba(255,255,255,.07) 62%,rgba(255,255,255,.27));
+  --nc-blur: 18px; --nc-opaque-1: #361c5a; --nc-opaque-2: #432b65; --nc-opaque-3: #574275;
+  --nc-ease: cubic-bezier(.22,.8,.24,1); --nc-pop: cubic-bezier(.2,1.25,.35,1); --nc-fast: .14s; --nc-slow: .36s;
+  --nc-ring: #fff;
+  --nc-font: "Inter Variable","Inter","Vazirmatn Variable","Vazirmatn","Segoe UI",system-ui,-apple-system,"Noto Sans Arabic",Tahoma,sans-serif;
+  --nc-mono: ui-monospace,"Cascadia Mono","SF Mono",Consolas,monospace;
+}
+[dir="rtl"] { --nc-font: "Vazirmatn Variable","Vazirmatn","Inter Variable","Inter","Segoe UI",system-ui,-apple-system,"Noto Sans Arabic",Tahoma,sans-serif; }
+:root[data-theme="light"] {
+  color-scheme: light;
+  --nc-base: #f3effa; --nc-solid: #fff;
+  --nc-text: #1c1033; --nc-text-2: rgba(28,16,51,.8); --nc-text-3: rgba(28,16,51,.7); --nc-text-4: rgba(28,16,51,.45);
+  --nc-fill-1: rgba(28,16,51,.04); --nc-fill-2: rgba(28,16,51,.07); --nc-fill-3: rgba(28,16,51,.11); --nc-fill-4: rgba(28,16,51,.16);
+  --nc-well: rgba(28,16,51,.05); --nc-hair: rgba(28,16,51,.16); --nc-code: rgba(28,16,51,.07); --nc-bar: rgba(243,239,250,.78);
+  --nc-ok: #0a6b2f; --nc-ok-bg: rgba(10,122,53,.12); --nc-warn: #7a4f00; --nc-warn-bg: rgba(190,130,0,.15); --nc-bad: #a51f18; --nc-bad-bg: rgba(179,38,30,.12);
+  --nc-ring: #3a12a8; --nc-rim: none; --nc-opaque-1: #fff; --nc-opaque-2: #fff; --nc-opaque-3: #ece6f6;
+}
+@media (prefers-contrast: more) {
+  :root { --nc-hair: rgba(255,255,255,.34); --nc-text-2: var(--nc-text); --nc-text-3: var(--nc-text); }
+  :root[data-theme="light"] { --nc-hair: rgba(28,16,51,.45); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root:root { --nc-fill-1: var(--nc-opaque-1); --nc-fill-2: var(--nc-opaque-2); --nc-fill-3: var(--nc-opaque-2); --nc-fill-4: var(--nc-opaque-3); --nc-bar: var(--nc-opaque-1); }
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  :root:root { --nc-bar: var(--nc-opaque-1); }
+}
+}
+
+@layer nc.base {
+*, *::before, *::after { box-sizing: border-box; }
+html { background: var(--nc-base); scroll-behavior: smooth; scroll-padding-block-start: 96px; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; min-block-size: 100vh; color: var(--nc-text); font: 400 16px/1.6 var(--nc-font); overflow-wrap: break-word; -webkit-font-smoothing: antialiased; }
+body::before { content: ""; position: fixed; inset: 0; z-index: -2; pointer-events: none; background:
+  radial-gradient(60% 50% at 18% 12%,#5a1392 0,transparent 70%), radial-gradient(55% 45% at 85% 20%,#6b0b98 0,transparent 70%),
+  radial-gradient(70% 60% at 60% 95%,#37025f 0,transparent 72%), linear-gradient(160deg,#22064a,#100043); }
+:root[data-theme="light"] body::before { background: radial-gradient(60% 50% at 18% 8%,#e6d4ff 0,transparent 70%), radial-gradient(55% 45% at 88% 18%,#ffdcf6 0,transparent 70%), linear-gradient(160deg,#f7f3fd,#ece6f8); }
+[dir="rtl"] { font-family: var(--nc-font); }
+:lang(fa) { letter-spacing: 0 !important; }
+body:lang(fa), [lang="fa"] { line-height: 1.85; }
+h1, h2, h3 { margin: 0; line-height: 1.2; letter-spacing: -.02em; font-weight: 700; text-wrap: balance; }
+h1:lang(fa), h2:lang(fa), h3:lang(fa) { line-height: 1.5; }
+h1 { font-size: clamp(1.9rem,1.2rem + 3.2vw,3.4rem); }
+h2 { font-size: clamp(1.45rem,1.15rem + 1.5vw,2.2rem); }
+h3 { font-size: 1.1rem; letter-spacing: -.01em; }
+p { margin: 0; text-wrap: pretty; }
+a { color: inherit; text-underline-offset: .22em; text-decoration-thickness: 1px; }
+b, strong { font-weight: 650; }
+small { font-size: .85em; }
+button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
+input:not([type="checkbox"],[type="radio"]), select, textarea { min-block-size: 44px; max-inline-size: 100%; padding: 9px 12px; border: 1px solid var(--nc-hair); border-radius: var(--nc-r-ctl); background: var(--nc-well); }
+option { color: var(--nc-text); background: var(--nc-solid); }
+::placeholder { color: var(--nc-text-3); opacity: 1; }
+:disabled { opacity: .5; cursor: not-allowed; }
+pre, code, kbd, samp { font-family: var(--nc-mono); font-size: .9em; direction: ltr; unicode-bidi: isolate; }
+code, kbd { padding: .12em .42em; border-radius: 6px; background: var(--nc-code); overflow-wrap: anywhere; }
+kbd { border: 1px solid var(--nc-hair); }
+pre { margin: 0; max-inline-size: 100%; overflow: auto; text-align: left; }
+pre code { padding: 0; background: none; }
+summary { min-block-size: 44px; cursor: pointer; }
+dialog { inline-size: min(560px,calc(100vw - 24px)); max-block-size: calc(100vh - 24px); padding: 24px; border: 1px solid var(--nc-hair); border-radius: var(--nc-r-dialog); color: var(--nc-text); background: var(--nc-solid); }
+::backdrop { background: rgba(10,0,30,.6); }
+:focus-visible { outline: 2px solid var(--nc-ring); outline-offset: 2px; box-shadow: 0 0 0 4px rgba(0,0,0,.45); }
+}
+
+@layer nc.comp {
+.nc-glass, .nc-card, .nc-bar, .nc-banner { position: relative; min-inline-size: 0; border-radius: var(--nc-r-card); background: linear-gradient(160deg,var(--nc-fill-3),var(--nc-fill-1) 55%); }
+.nc-glass::before, .nc-card::before, .nc-bar::before, .nc-banner::before { content: ""; position: absolute; inset: 0; padding: 1px; border-radius: inherit; pointer-events: none; background: var(--nc-rim);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.nc-card { padding: clamp(18px,2.6vw,28px); }
+.nc-bar { background: var(--nc-bar); -webkit-backdrop-filter: blur(var(--nc-blur)) saturate(1.4); backdrop-filter: blur(var(--nc-blur)) saturate(1.4); }
+:root[data-theme="light"] :is(.nc-glass,.nc-card,.nc-bar,.nc-banner) { background-color: rgba(255,255,255,.55); box-shadow: inset 0 0 0 1px var(--nc-hair); }
+
+.nc-btn, button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-block-size: 44px; max-inline-size: 100%; padding: 8px 20px; border: 0; border-radius: var(--nc-r-btn); font-weight: 600; line-height: 1.3; text-align: center; text-decoration: none; cursor: pointer; transition: transform var(--nc-slow) var(--nc-pop), filter var(--nc-fast), background var(--nc-fast); }
+.nc-btn, .nc-btn--soft, button { color: var(--nc-text); background: var(--nc-fill-2); box-shadow: inset 0 0 0 1px var(--nc-hair); }
+.nc-btn--white, button.primary { color: #17131f; background: linear-gradient(180deg,#fff,#ecebf2); box-shadow: 0 2px 8px rgba(0,0,0,.2), inset 0 0 0 1px rgba(0,0,0,.06); }
+.nc-btn--hot { color: #fff; background: linear-gradient(180deg,#cf14a8,#b0088f 60%,#9c0380); box-shadow: inset 0 1px 0 rgba(255,255,255,.4), inset 0 0 0 1px rgba(255,255,255,.12), 0 6px 22px rgba(255,20,200,.3); }
+.nc-btn--danger { color: #fff; background: linear-gradient(180deg,#d42a41,#b01830); box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 4px 16px rgba(255,40,70,.25); }
+:is(.nc-btn,button):hover:not(:disabled) { filter: brightness(1.12); }
+:is(.nc-btn,button):active:not(:disabled) { transform: scale(.965); }
+:is(.nc-btn,button,.nc-seg label):is(:focus-visible,:focus-within:has(:focus-visible)) { outline: 2px solid var(--nc-ring); outline-offset: 2px; box-shadow: 0 0 0 4px rgba(0,0,0,.45); }
+
+.nc-pill { display: inline-flex; align-items: center; gap: 7px; padding: 3px 11px; border-radius: 99px; font-size: .84rem; font-weight: 600; line-height: 1.6; color: var(--nc-text-2); background: var(--nc-fill-2); }
+.nc-pill::before { content: ""; flex: none; inline-size: 7px; block-size: 7px; border-radius: 50%; background: currentColor; }
+.nc-pill[data-state="ok"] { color: var(--nc-ok); background: var(--nc-ok-bg); }
+.nc-pill[data-state="warn"] { color: var(--nc-warn); background: var(--nc-warn-bg); }
+.nc-pill[data-state="bad"] { color: var(--nc-bad); background: var(--nc-bad-bg); }
+
+.nc-seg { display: flex; flex-wrap: wrap; gap: 4px; min-inline-size: 0; margin: 0; padding: 4px; border: 0; border-radius: var(--nc-r-btn); background: var(--nc-well); }
+.nc-seg label { position: relative; flex: 1 1 auto; display: grid; place-items: center; min-block-size: 44px; padding: 6px 14px; border-radius: var(--nc-r-ctl); color: var(--nc-text-2); font-weight: 600; text-align: center; cursor: pointer; }
+.nc-seg input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.nc-seg label:has(:checked) { color: var(--nc-text); background: var(--nc-fill-4); }
+
+.nc-code { display: flex; align-items: center; gap: 10px; min-inline-size: 0; padding: 6px 6px 6px 14px; border-radius: var(--nc-r-row); background: var(--nc-code); box-shadow: inset 0 0 0 1px var(--nc-hair); direction: ltr; unicode-bidi: isolate; }
+.nc-code > :is(code,pre) { flex: 1 1 auto; min-inline-size: 0; padding: 0; background: none; overflow: auto; overflow-wrap: anywhere; text-align: left; }
+.nc-code > button { flex: none; }
+
+.nc-steps { display: grid; gap: 18px; margin: 0; padding: 0; list-style: none; counter-reset: nc; }
+.nc-steps > li { position: relative; counter-increment: nc; min-block-size: 34px; min-inline-size: 0; padding-inline-start: 50px; }
+.nc-steps > li::before { content: counter(nc); position: absolute; inset-block-start: 0; inset-inline-start: 0; display: grid; place-items: center; inline-size: 34px; block-size: 34px; border-radius: 50%; font-weight: 700; line-height: 1; background: var(--nc-fill-4); box-shadow: inset 0 0 0 1px var(--nc-hair); }
+.nc-steps > li:lang(fa)::before { content: counter(nc,persian); }
+
+.nc-banner { position: sticky; inset-block-start: 8px; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; background: linear-gradient(var(--nc-bad-bg),var(--nc-bad-bg)), var(--nc-solid); }
+
+.nc-prose { max-inline-size: 72ch; }
+.nc-prose :is(p,li,dd) { color: var(--nc-text-2); }
+.nc-prose :is(b,strong) { color: var(--nc-text); }
+.nc-prose > * + * { margin-block-start: 1em; }
+.nc-prose h2 { margin-block-start: 1.9em; font-size: 1.35rem; }
+.nc-prose h3 { margin-block-start: 1.4em; color: var(--nc-text); }
+.nc-prose :is(ul,ol):not(.nc-steps) { padding-inline-start: 1.4em; }
+.nc-prose li + li { margin-block-start: .45em; }
+.nc-prose ol:lang(fa):not(.nc-steps) { list-style-type: persian; }
+.nc-prose .nc-steps h3 { margin-block: .28em .35em; }
+.nc-prose .nc-steps p + p, .nc-prose .nc-steps .nc-code + p { margin-block-start: .7em; }
+.nc-prose a { color: var(--nc-text); overflow-wrap: anywhere; }
+
+.nc-lit::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity var(--nc-slow); background: radial-gradient(circle 220px at var(--mx,50%) var(--my,50%),rgba(255,255,255,.1),transparent); }
+.nc-lit.nc-hot::after { opacity: 1; }
+.nc-bg { position: fixed; inset: 0; z-index: -1; inline-size: 100%; block-size: 100%; pointer-events: none; }
+}
+
+@layer nc.util {
+.nc-sr { position: absolute !important; inline-size: 1px; block-size: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.nc-skip:not(:focus) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+.nc-skip:focus { position: fixed; inset-block-start: 12px; inset-inline-start: 12px; z-index: 50; }
+.nc-ltr { direction: ltr; unicode-bidi: isolate; }
+.nc-stack { display: grid; grid-template-columns: minmax(0,1fr); gap: 14px; }
+.nc-cluster { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.nc-cluster > * { min-inline-size: 0; }
+[dir="rtl"] .nc-flip { transform: scaleX(-1); }
+[hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  .nc-lit::after, .nc-bg { display: none; }
+}
+@media (forced-colors: active) {
+  .nc-glass, .nc-card, .nc-bar, .nc-banner, .nc-btn, button, .nc-code, .nc-seg { border: 1px solid CanvasText; }
+  .nc-seg label:has(:checked) { outline: 2px solid Highlight; }
+  .nc-lit::after, .nc-bg, body::before { display: none; }
+}
+}
+/*</nabu-theme>*/
+/*<trust-css>*/
+.wrap{inline-size:min(860px,100% - 40px);margin-inline:auto}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-block-start:10px;padding:8px 14px}
+.brand{display:flex;align-items:center;gap:10px;margin-inline-end:auto;min-block-size:44px;font-weight:700;text-decoration:none}
+.mark{flex:none;display:grid;place-items:center;inline-size:34px;block-size:34px;border-radius:10px;background:linear-gradient(180deg,#cf14a8,#9c0380);box-shadow:inset 0 1px 0 rgba(255,255,255,.4)}
+nav{display:flex;flex-wrap:wrap;gap:2px}
+nav a{display:flex;align-items:center;min-block-size:44px;padding-inline:12px;border-radius:var(--nc-r-ctl);color:var(--nc-text-2);font-size:.94rem;text-decoration:none}
+nav a:hover{color:var(--nc-text);background:var(--nc-fill-2)}
+main{margin-block:18px 0;padding:clamp(20px,5vw,48px)}
+article{margin-inline:auto;scroll-margin-block-start:200px}
+.lead{font-size:1.08rem}
+.short{padding:18px 20px;border-radius:12px;background:var(--nc-well);box-shadow:inset 0 0 0 1px var(--nc-hair)}
+.short :is(ul,p){margin-block:0}
+.short h2{margin:0 0 .6em!important;font-size:1.1rem}
+.warn{background:linear-gradient(160deg,rgba(255,196,70,.2),rgba(255,255,255,.04) 60%)}
+.nc-prose details{border-block-end:1px solid var(--nc-hair)}
+.nc-prose details+details{margin:0}
+summary{padding-block:10px;font-weight:600}
+details p{padding-block-end:14px}
+details p+p{margin:0}
+.nc-prose .nc-code{margin-block:.7em}
+footer{padding-block:12px 34px}
+.l-fa{display:none}
+.nc-langs a[href="#en"]{color:var(--nc-text);background:var(--nc-fill-3)}
+/* No script here: the address decides the language. Without :has() both languages stay visible. */
+#fa:not(:target){display:none}
+main:has(#fa:target) #en{display:none}
+body:has(#fa:target) .l-en{display:none}
+body:has(#fa:target) .l-fa{display:flex}
+body:has(#fa:target) .top{direction:rtl}
+body:has(#fa:target) .nc-langs a[href="#en"]{color:var(--nc-text-2);background:none}
+body:has(#fa:target) .nc-langs a[href="#fa"]{color:var(--nc-text);background:var(--nc-fill-3)}
+@media (max-width:560px){.wrap{inline-size:calc(100% - 24px)}.top{padding:6px 10px}nav a{padding-inline:9px}}
+/*</trust-css>*/
+</style></head>
+<body>
+<header class="wrap nc-bar top"><a class="brand" href="/"><i class="mark" aria-hidden="true"><svg viewBox="0 0 48 48" width="22" height="22"><path d="M24 2Q29 19 46 24Q29 29 24 46Q19 29 2 24Q19 19 24 2Z" fill="#fff"/></svg></i><span class="nc-ltr">Nabu Commander</span></a>
+<nav class="l-en" aria-label="Site"><a href="/#pricing">Pricing</a><a href="/connect">Workspace</a></nav>
+<nav class="l-fa" lang="fa" dir="rtl" aria-label="سایت"><a href="/#pricing">قیمت</a><a href="/connect">پنل من</a></nav>
+<nav class="nc-langs" aria-label="Language / زبان"><a href="#en" lang="en">English</a><a href="#fa" lang="fa">فارسی</a></nav></header>
+<main class="wrap nc-card">
+<article id="en" lang="en" class="nc-prose">
+<h1>Privacy Policy</h1>
+<p class="lead">Nabu Commander Cloud is operated by Advanced Artificial Intelligence for Trading LLC (NabuxAI). This notice covers this product and supplements the <a href="https://nabuxai.com/privacy">NabuxAI privacy notice</a>.</p>
+<div class="short"><h2>In short</h2><ul>
+<li>We store what links your devices to your account and what your requests need.</li>
+<!--control-on--><li>During a control session, screenshots and the text the AI types pass through our gateway to the AI that does the work. The gateway does not write screenshots to disk.</li>
+<li>An approved session lets the AI reach what a person at that keyboard can reach.</li><!--/control-on-->
+<!--control-off--><li>On this server, connected AI clients cannot capture the screen or control keyboard and mouse, and cannot run shell commands or read files.</li><!--/control-off-->
+<li>To see, correct or delete your data, write to <a href="mailto:info@nabuxai.com">info@nabuxai.com</a>.</li>
+</ul></div>
+
+<h2>Information Commander uses</h2>
+<p>When you sign in with NabuAuth, Commander receives your account identifier and uses it to link your devices and requests to your account. Sign-in uses session cookies.</p>
+<p>A device record holds an identifier, a name, the host name, the operating system and processor type, the time of last contact, what the device allows, and the names of approved apps when your device sends them.<!--control-on--> With control switched on, the size of its screens is added.<!--/control-on--> The gateway stores a hash of each device's credential and the data needed to pair it.</p>
+
+<h2>Requests and results</h2>
+<p>To deliver an action, Commander receives the device you chose, the kind of action and its details, such as a web address, search words, or the name of an approved app or folder. Request records hold times, the state, and the result or error that came back. They can contain what you entered, so do not put passwords, card details or other sensitive data in a request.</p>
+<!--control-on-->
+<h2>Screen, keyboard and mouse control</h2>
+<p>A control session can start only when control is switched on at the device. In ask mode a person at the device also approves each session. In unattended mode nobody is asked, so that mode is only for a computer you would leave unlocked for that AI.</p>
+<div class="short warn"><p><strong>An approved session gives the AI the reach of a person at that keyboard.</strong> That includes the files, commands and settings of the device and everything visible on its screen. Do not have passwords or card numbers typed during a session, and close what the AI should not see before you approve one.</p></div>
+<h3>What is processed</h3>
+<p>Screenshots of the device, pointer positions, the text the AI types, key names, the reason or goal given for the session, the name of the AI app, and times.</p>
+<h3>Where it goes</h3>
+<p>Screenshots and typed text pass through the Nabu gateway. Whoever operates a gateway relays every one of them and has to be trusted with them; for this service that is NabuxAI. From the gateway, screenshots and results go to the provider of the AI you connected.</p>
+<p>A goal can also be handed over as a whole, by you in the workspace or by the AI app. Then the goal, the screenshots and the steps so far go from the device through the gateway to NabuGate, our AI service, and to the model provider behind it. If the owner of the device has set up a model there, that model can do this work or part of it.</p>
+<h3>What is kept</h3>
+<ul>
+<li><strong>Screenshots:</strong> in the gateway's memory only, for up to five minutes. The gateway does not write them to disk.</li>
+<li><strong>Text the AI types:</strong> on the gateway from the moment a step is sent until the device answers or the step is cancelled or expires, normally a few seconds. During that time it is part of the stored request. Then it is removed, and only its length stays.</li>
+<li><strong>History:</strong> each session with the app that asked, its reason or goal, its times and its end, and for each step the kind of action, positions and key names. For a goal handed over as a whole, the closing report of the AI is kept too, and it can mention what was on the screen. All of this is part of your request history.</li>
+<li><strong>On the device:</strong> a log of sessions, goals and actions without the typed text. It stays on the device. When a new month begins, older logs are deleted so that the twelve latest remain. The owner of the device can also switch on a recording of goals in its settings file; it then keeps screenshots and typed text on that device.</li>
+</ul>
+<h2>Voice</h2>
+<p>If you dictate a goal in the workspace with the speech recognition of your browser, the audio goes to the maker of the browser, not to Nabu. If you use our transcription instead, a recording of up to 60 seconds goes to the gateway and to NabuGate to be turned into text, and the gateway stores neither the recording nor the text of the transcription. Once you start the goal, it is kept as described above.</p>
+<p>Voice features inside an AI app are covered by the terms of that app.</p>
+<!--/control-on-->
+
+<h2>Access tokens</h2>
+<p>For AI apps that do not offer sign-in you can create an access token. We store a SHA-256 hash of the token with its label, permissions, creation time, expiry, last use and the name of the app that used it last. The token itself is shown once and cannot be recovered. Whoever holds a token can use the permissions you gave it, so keep it secret and revoke it in the workspace if it may have leaked.</p>
+
+<h2>Service providers and data flow</h2>
+<ul>
+<li><strong>The AI app you connect</strong>, for example ChatGPT, Claude, Gemini or Cursor, sends requests to the gateway and receives the results<!--control-on-->, including screenshots,<!--/control-on--> under the terms of its provider.</li>
+<li><strong>NabuAuth</strong> provides sign-in and checks sign-in tokens.</li>
+<li><strong>The Commander app on your device</strong> receives the actions you allowed and returns results. Opening a site or running a search sends that request to the browser and the site or search provider.</li>
+<li><strong>NabuPay and PayPal</strong> handle paid subscriptions. Checkout takes place outside the AI app. Commander keeps your plan and your usage.</li>
+</ul>
+
+<h2>Storage, access and deletion</h2>
+<p>Device records and request history are stored to run the workspace. The gateway limits the size of the history and removes older finished records as needed; this is not a deletion schedule with fixed dates. Service logs and backups can also contain operational records.</p>
+<p>To prevent new requests, disconnect the AI app, revoke its tokens and stop the Commander app on the device. To ask for access to your data, a correction, the removal of a device or the deletion of stored data, write to <a href="mailto:info@nabuxai.com">info@nabuxai.com</a>. Removing access does not cancel a paid subscription. Payment records are held by NabuPay and PayPal.</p>
+
+<h2>Contact</h2>
+<p>For privacy and data requests, use <a href="/support">Commander support</a>.</p>
+</article>
+<article id="fa" lang="fa" dir="rtl" class="nc-prose">
+<h1>حریم خصوصی</h1>
+<p class="lead">سرویس <bdi>Nabu Commander Cloud</bdi> را شرکت <bdi>Advanced Artificial Intelligence for Trading LLC (NabuxAI)</bdi> اداره می‌کند. این متن مخصوص همین محصول است و <a href="https://nabuxai.com/privacy">سیاست حریم خصوصی NabuxAI</a> را کامل می‌کند.</p>
+<div class="short"><h2>خلاصه</h2><ul>
+<li>چیزی را نگه می‌داریم که دستگاه‌ها را به حساب شما وصل می‌کند و برای انجام درخواست‌ها لازم است.</li>
+<!--control-on--><li>در مدت جلسه کنترل، تصویر صفحه و متنی که هوش مصنوعی تایپ می‌کند از سرور واسط ما می‌گذرد و به هوش مصنوعی‌ای می‌رسد که کار را انجام می‌دهد. سرور واسط تصویرها را روی دیسک نمی‌نویسد.</li>
+<li>جلسه‌ای که تأیید می‌کنید، هوش مصنوعی را به هر چیزی می‌رساند که یک نفر پشت همان صفحه‌کلید می‌رسد.</li><!--/control-on-->
+<!--control-off--><li>روی این سرور، هوش مصنوعی‌های وصل‌شده نمی‌توانند از صفحه تصویر بگیرند، با صفحه‌کلید و ماوس کار کنند، دستور اجرا کنند یا فایل بخوانند.</li><!--/control-off-->
+<li>برای دیدن، اصلاح یا حذف داده‌هایتان به <a href="mailto:info@nabuxai.com"><bdi>info@nabuxai.com</bdi></a> بنویسید.</li>
+</ul></div>
+
+<h2>اطلاعاتی که Commander استفاده می‌کند</h2>
+<p>وقتی با NabuAuth وارد می‌شوید، Commander شناسه حساب شما را می‌گیرد و با آن دستگاه‌ها و درخواست‌ها را به حسابتان وصل می‌کند. برای ورود از کوکی نشست استفاده می‌شود.</p>
+<p>پرونده هر دستگاه این‌ها را دارد: شناسه، نام، نام میزبان، سیستم‌عامل و نوع پردازنده، زمان آخرین تماس، کارهایی که دستگاه اجازه می‌دهد، و نام برنامه‌های مجاز اگر دستگاه آن‌ها را بفرستد.<!--control-on--> وقتی کنترل روشن باشد، اندازه صفحه‌های نمایش هم اضافه می‌شود.<!--/control-on--> سرور واسط از کلید شناسایی هر دستگاه فقط هش آن را نگه می‌دارد، به‌همراه داده‌های لازم برای جفت شدن.</p>
+
+<h2>درخواست‌ها و نتیجه‌ها</h2>
+<p>برای انجام هر کار، Commander دستگاهی را که انتخاب کرده‌اید، نوع کار و جزئیات آن را می‌گیرد؛ مثل نشانی سایت، عبارت جستجو یا نام برنامه و پوشه مجاز. در سابقه درخواست‌ها زمان‌ها، وضعیت و نتیجه یا خطا ثبت می‌شود. این سابقه ممکن است چیزی را که خودتان نوشته‌اید هم داشته باشد؛ پس رمز عبور، اطلاعات کارت یا داده حساس دیگری در درخواست ننویسید.</p>
+<!--control-on-->
+<h2>کنترل صفحه، صفحه‌کلید و ماوس</h2>
+<p>جلسه کنترل فقط وقتی شروع می‌شود که کنترل روی خود دستگاه روشن شده باشد. در حالت پرسش (<bdi>ask</bdi>) یک نفر پای دستگاه باید هر جلسه را تأیید کند. در حالت بدون پرسش (<bdi>unattended</bdi>) از هیچ‌کس اجازه گرفته نمی‌شود؛ پس این حالت فقط برای رایانه‌ای است که حاضرید بدون قفل در اختیار آن هوش مصنوعی بگذارید.</p>
+<div class="short warn"><p><strong>جلسه‌ای که تأیید می‌کنید، هوش مصنوعی را به هر چیزی می‌رساند که یک نفر پشت همان صفحه‌کلید می‌رسد.</strong> یعنی فایل‌ها، دستورها و تنظیمات دستگاه و هر چه روی صفحه دیده می‌شود. نگذارید در مدت جلسه رمز عبور یا شماره کارت تایپ شود، و پیش از تأیید، چیزی را که هوش مصنوعی نباید ببیند ببندید.</p></div>
+<h3>چه چیزی پردازش می‌شود</h3>
+<p>تصویر صفحه دستگاه، جای نشانگر ماوس، متنی که هوش مصنوعی تایپ می‌کند، نام کلیدها، دلیل یا هدفی که برای جلسه نوشته شده، نام برنامه هوش مصنوعی و زمان‌ها.</p>
+<h3>کجا می‌رود</h3>
+<p>تصویر صفحه و متن تایپ‌شده از سرور واسط Nabu می‌گذرد. هر کس سرور واسط را اداره کند همه آن‌ها را جابه‌جا می‌کند و باید به او اعتماد داشته باشید؛ در این سرویس، آن شرکت NabuxAI است. تصویرها و نتیجه‌ها از سرور واسط به شرکت سازنده هوش مصنوعی‌ای می‌رسد که وصل کرده‌اید.</p>
+<p>می‌شود یک هدف را یکجا هم سپرد؛ خودتان در پنل، یا برنامه هوش مصنوعی از طرف شما. در این حالت هدف، تصویرهای صفحه و قدم‌هایی که تا آن لحظه انجام شده از دستگاه و سرور واسط به NabuGate، سرویس هوش مصنوعی خودمان، و به شرکت سازنده مدلی که پشت آن است می‌رسد. اگر صاحب دستگاه روی آن مدلی راه انداخته باشد، همان مدل می‌تواند همه یا بخشی از این کار را انجام دهد.</p>
+<h3>چه چیزی می‌ماند</h3>
+<ul>
+<li><strong>تصویر صفحه:</strong> فقط در حافظه موقت سرور واسط، حداکثر پنج دقیقه. سرور واسط آن را روی دیسک نمی‌نویسد.</li>
+<li><strong>متنی که هوش مصنوعی تایپ می‌کند:</strong> از لحظه فرستادن هر قدم تا وقتی دستگاه جواب بدهد یا آن قدم لغو یا منقضی شود، که معمولاً چند ثانیه است. در این مدت بخشی از درخواست ذخیره‌شده است. بعد پاک می‌شود و فقط تعداد نویسه‌هایش می‌ماند.</li>
+<li><strong>تاریخچه:</strong> هر جلسه با نام برنامه‌ای که اجازه خواسته، دلیل یا هدف، زمان‌ها و پایان آن؛ و برای هر قدم نوع کار، مختصات و نام کلیدها. اگر هدفی یکجا سپرده شده باشد، گزارش پایانی هوش مصنوعی هم می‌ماند و ممکن است در آن از چیزی که روی صفحه بوده نام برده باشد. همه این‌ها بخشی از سابقه درخواست‌های شماست.</li>
+<li><strong>روی دستگاه:</strong> گزارشی از جلسه‌ها، هدف‌ها و کارها، بدون متن تایپ‌شده. این گزارش روی خود دستگاه می‌ماند. با شروع هر ماه تازه، گزارش‌های قدیمی پاک می‌شوند و دوازده ماه آخر باقی می‌ماند. صاحب دستگاه می‌تواند در فایل تنظیمات آن، ضبط هدف‌ها را هم روشن کند؛ آن وقت تصویرها و متن تایپ‌شده هم روی همان دستگاه نگهداری می‌شود.</li>
+</ul>
+<h2>صدا</h2>
+<p>اگر در پنل هدف را با تشخیص گفتار مرورگر بگویید، صدا به سازنده مرورگر می‌رود، نه به Nabu. اگر از تبدیل گفتار ما استفاده کنید، صدای ضبط‌شده تا ۶۰ ثانیه به سرور واسط و NabuGate می‌رود تا به متن تبدیل شود، و سرور واسط نه صدا را نگه می‌دارد و نه متن آن را. وقتی هدف را شروع کنید، خود هدف همان‌طور که بالا گفتیم نگهداری می‌شود.</p>
+<p>امکانات صوتی داخل هر برنامه هوش مصنوعی تابع شرایط همان برنامه است.</p>
+<!--/control-on-->
+
+<h2>توکن دسترسی</h2>
+<p>برای برنامه‌هایی که ورود به حساب ندارند می‌توانید توکن دسترسی بسازید. ما هش <bdi>SHA-256</bdi> توکن را نگه می‌داریم، همراه برچسب، اجازه‌ها، زمان ساخت، تاریخ انقضا، زمان آخرین استفاده و نام برنامه‌ای که آخرین بار از آن استفاده کرده است. خود توکن فقط یک بار نشان داده می‌شود و قابل بازیابی نیست. هر کس توکن را داشته باشد می‌تواند از اجازه‌هایی که به آن داده‌اید استفاده کند؛ پس محرمانه نگهش دارید و اگر احتمال می‌دهید لو رفته، در پنل باطلش کنید.</p>
+
+<h2>سرویس‌دهنده‌ها و مسیر داده</h2>
+<ul>
+<li><strong>برنامه هوش مصنوعی که وصل می‌کنید</strong>، مثل <bdi>ChatGPT</bdi>، <bdi>Claude</bdi>، <bdi>Gemini</bdi> یا <bdi>Cursor</bdi>، درخواست‌ها را به سرور واسط می‌فرستد و نتیجه‌ها را<!--control-on-->، از جمله تصویر صفحه،<!--/control-on--> طبق شرایط شرکت سازنده‌اش می‌گیرد.</li>
+<li><strong><bdi>NabuAuth</bdi></strong> ورود به حساب را انجام می‌دهد و توکن‌های ورود را بررسی می‌کند.</li>
+<li><strong>برنامه Commander روی دستگاه شما</strong> کارهایی را که اجازه داده‌اید می‌گیرد و نتیجه را برمی‌گرداند. باز کردن سایت یا جستجو، درخواست را به مرورگر و همان سایت یا موتور جستجو می‌فرستد.</li>
+<li><strong><bdi>NabuPay</bdi> و <bdi>PayPal</bdi></strong> اشتراک‌های پولی را انجام می‌دهند. پرداخت بیرون از برنامه هوش مصنوعی است. Commander فقط طرح شما و میزان مصرفتان را نگه می‌دارد.</li>
+</ul>
+
+<h2>نگهداری، دسترسی و حذف</h2>
+<p>پرونده دستگاه‌ها و سابقه درخواست‌ها برای کار کردن پنل نگهداری می‌شود. سرور واسط اندازه سابقه را محدود می‌کند و رکوردهای قدیمی تمام‌شده را در صورت نیاز پاک می‌کند؛ این یک برنامه حذف با تاریخ مشخص نیست. گزارش‌های فنی سرویس و نسخه‌های پشتیبان هم ممکن است چنین رکوردهایی داشته باشند.</p>
+<p>برای جلوگیری از درخواست تازه، برنامه هوش مصنوعی را قطع کنید، توکن‌هایش را باطل کنید و برنامه Commander را روی دستگاه ببندید. برای دیدن داده‌ها، اصلاح، برداشتن یک دستگاه یا حذف داده‌های ذخیره‌شده به <a href="mailto:info@nabuxai.com"><bdi>info@nabuxai.com</bdi></a> بنویسید. قطع دسترسی، اشتراک پولی را لغو نمی‌کند. سابقه پرداخت‌ها نزد NabuPay و PayPal است.</p>
+
+<h2>تماس</h2>
+<p>برای درخواست‌های مربوط به حریم خصوصی و داده‌ها از <a href="/support#fa">پشتیبانی Commander</a> استفاده کنید.</p>
+</article>
+</main>
+<footer class="wrap"><nav class="l-en" aria-label="Policies"><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/support">Support</a></nav>
+<nav class="l-fa" lang="fa" dir="rtl" aria-label="سیاست‌ها"><a href="/privacy#fa">حریم خصوصی</a><a href="/terms#fa">شرایط استفاده</a><a href="/support#fa">پشتیبانی</a></nav></footer>
+</body></html>
