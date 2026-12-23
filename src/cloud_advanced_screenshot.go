@@ -13,8 +13,8 @@ import (
 
 const maxCloudScreenshotBytes = 512 * 1024
 
-// This adapter is deliberately not connected to remote dispatch yet. Cloud
-// results need account-scoped ephemeral storage and revocation checks first.
+// captureCloudScreenshot takes one screenshot for a cloud job (cloud_advanced_jobs.go) after the
+// person at the computer allows it.
 func captureCloudScreenshot(ctx context.Context, cfg Config) ([]byte,error) {
  if !cfg.AllowRemoteScreenshot || !slices.Contains(normalizeCloudAdvancedOptIns(cfg.CloudAdvancedOptIns),cloudScreenshot) {
   return nil,errors.New("screen capture disabled locally")
