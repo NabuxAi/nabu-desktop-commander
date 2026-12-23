@@ -15,31 +15,12 @@ import (
 // the machine it runs on, into a window it opens itself; anything that would
 // go elsewhere is refused. It only runs when asked for: set
 // NABU_DESKTOP_TEST=1 in an interactive Windows session, or 2 to press the
-// Windows key as well, which opens the Start menu for a moment.
+// Windows key as well, which opens the Start menu for a moment. It needs the
+// computer to itself: see startInputTest.
 func TestWindowsDesktop(t *testing.T) {
-	level := os.Getenv("NABU_DESKTOP_TEST")
-	if level != "1" && level != "2" {
-		t.Skip("set NABU_DESKTOP_TEST=1 on Windows to run; it moves the mouse and types")
-	}
-	if sysNative() == nil {
-		t.Fatal("unset NABU_WIN_INPUT: this test is about the native adapter")
-	}
-	if e := winSessionCheck(); e != nil {
-		t.Fatal(e)
-	}
-	ctx := context.Background()
-	adapter := nativeDefault().backend
-	startX, startY, e := adapter.CursorPos()
-	if e != nil {
-		t.Fatal(e)
-	}
-	box := openWinTestBox(t, true)
-	t.Cleanup(func() {
-		adapter.ReleaseAll(ctx)
-		adapter.MoveTo(ctx, startX, startY)
-	})
-	unguard := box.guardSend(t)
-	b := boxBackend{adapter, box}
+	level := desktopLevel(t, "1", "2")
+	b, unguard := startInputTest(t)
+	ctx, adapter, box := context.Background(), b.nativeBackend, b.box
 	time.Sleep(300 * time.Millisecond)
 
 	// The whole pilot loop: screenshots, model answers, actions.
@@ -157,10 +138,8 @@ func TestWindowsDesktop(t *testing.T) {
 		if winForegroundIs(box.window) {
 			t.Error("the Windows key did not open the Start menu")
 		} else {
-			unguard()                                                  // the Start menu is in front now
-			if e := adapter.KeyChord(ctx, []string{"cmd"}); e != nil { // closes it again
-				t.Error(e)
-			}
+			unguard()                                    // the Start menu is in front now
+			must(adapter.KeyChord(ctx, []string{"cmd"})) // closes it again
 		}
 	}
 }
