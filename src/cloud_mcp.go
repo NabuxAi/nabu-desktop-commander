@@ -2,9 +2,7 @@ package main
 
 import (
  "encoding/json"
- "errors"
  "net/http"
- "net/url"
  "os"
  "sort"
  "slices"
@@ -39,8 +37,7 @@ func hasCloudScope(scopes, want string) bool {
  return false
 }
 func (c cloudClaims) valid(now time.Time) bool {
- return c.Active && c.Subject != "" && c.ClientID == cloudClient && c.Audience == cloudResource &&
- c.TokenUse == "access" && c.Exp > now.Unix() && hasCloudScope(c.Scope, "openid")
+ return mcpIntrospection{Active:c.Active,Subject:c.Subject,Audience:mcpAudience{c.Audience},ClientID:c.ClientID,Scope:c.Scope,Exp:c.Exp,TokenUse:c.TokenUse}.ok(surfaceGrant,now)
 }
 func (g cloudGrant) permits(id string) bool {
  for _, v := range g.Devices { if v == id { return true } }
@@ -57,27 +54,11 @@ func cloudProtectedResource(w http.ResponseWriter, r *http.Request) {
  if cloudAdvancedControlEnabled(){scopes=append(scopes,cloudInput.scope(),cloudAudio.scope(),cloudTerminal.scope(),cloudFiles.scope(),cloudScreenshot.scope())}
  write(w, 200, map[string]any{"resource":cloudResource,"authorization_servers":[]string{nabuIssuer},"scopes_supported":scopes,"bearer_methods_supported":[]string{"header"}})
 }
-func cloudChallenge(w http.ResponseWriter) {
- w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="`+cloudMetadata+`"`)
+func cloudChallenge(w http.ResponseWriter, presented bool) {
+ challenge:=`Bearer resource_metadata="`+cloudMetadata+`"`
+ if presented {challenge+=`, error="invalid_token"`}
+ w.Header().Set("WWW-Authenticate", challenge)
  fail(w,401,"NabuAuth access token required")
-}
-func cloudAuthenticate(r *http.Request) (cloudClaims, cloudGrant, error) {
- var c cloudClaims
- denied := errors.New("cloud authorization unavailable")
- clientID := os.Getenv("NABU_MCP_INTROSPECTION_CLIENT_ID")
- secret := os.Getenv("NABU_MCP_INTROSPECTION_CLIENT_SECRET")
- if clientID == "" || len(secret)<32 || bearer(r)=="" { return c,cloudGrant{},denied }
- form:=url.Values{"token":{bearer(r)}}
- req,e:=http.NewRequestWithContext(r.Context(),"POST",nabuIssuer+"/oauth/introspect",strings.NewReader(form.Encode()))
- if e!=nil { return c,cloudGrant{},denied }
- req.SetBasicAuth(clientID,secret)
- req.Header.Set("Content-Type","application/x-www-form-urlencoded")
- resp,e:=sso.client.Do(req)
- if e!=nil { return c,cloudGrant{},denied }
- if nabuDecode(resp,&c)!=nil || !c.valid(time.Now()) { return c,cloudGrant{},denied }
- grant,ok:=cloudGrantFor(c.Subject)
- if !ok { return c,cloudGrant{},denied }
- return c,grant,nil
 }
 func cloudTool(name,description string, props map[string]any, required []string, read bool) map[string]any {
  if required==nil {required=[]string{}}
@@ -190,25 +171,27 @@ func (g *Gateway) cloudMCP(w http.ResponseWriter,r *http.Request) {
  var req rpcRequest
  if !decode(w,r,&req) {return}
  if req.JSONRPC!="2.0" {fail(w,400,"invalid JSON-RPC");return}
- // Public discovery exposes schemas only; every invocation still requires OAuth.
+ if !mcpHeaderVersionOK(r,req.Method) {mcpBadVersion(w);return}
+ // Public discovery exposes schemas only; every invocation still requires a signed-in subject with a grant.
  var c cloudClaims
  var grant cloudGrant
- if bearer(r)!="" || req.Method=="tools/call" {
-  var e error
-  c,grant,e=cloudAuthenticate(r)
-  if e!=nil {cloudChallenge(w);return}
+ p,result:=g.resolveMCPPrincipal(r,surfaceGrant)
+ switch result {
+ case mcpAuthOK:
+  var ok bool
+  if grant,ok=cloudGrantFor(p.Subject);!ok {cloudChallenge(w,true);return}
+  c=p.claims()
+ case mcpAuthLimited:g.mcpTooMany(w,r,req.ID);return
+ case mcpAuthUnavailable:mcpUnavailable(w,req.ID);return
+ case mcpAuthInvalid:cloudChallenge(w,true);return
+ default:
+  if req.Method=="tools/call" {cloudChallenge(w,false);return}
  }
- if len(req.ID)==0 || string(req.ID)=="null" {w.WriteHeader(202);return}
+ if mcpNoID(req.ID) {w.WriteHeader(202);return}
  resp:=map[string]any{"jsonrpc":"2.0","id":req.ID}
  switch req.Method {
  case "initialize":
-  var p struct { ProtocolVersion string `json:"protocolVersion"` }
-  _=json.Unmarshal(req.Params,&p)
-  switch p.ProtocolVersion {
-  case "2025-03-26","2025-06-18","2025-11-25":
-  default:p.ProtocolVersion="2025-06-18"
-  }
-  resp["result"]=map[string]any{"protocolVersion":p.ProtocolVersion,"capabilities":map[string]any{"tools":map[string]any{}},"serverInfo":map[string]string{"name":"nabu-commander-cloud","version":version}}
+  resp["result"]=mcpInitializeResult(req.Params,mcpHTTPFallback,"nabu-commander-cloud")
  case "ping":resp["result"]=map[string]any{}
  case "tools/list":resp["result"]=map[string]any{"tools":cloudTools(true)}
  case "tools/call":

@@ -147,6 +147,7 @@ func TestCloudPublicDiscovery(t *testing.T) {
 	h := g.routes()
 	for _, method := range []string{"initialize", "tools/list", "tools/call"} {
 		req := httptest.NewRequest("POST", "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"`+method+`","params":{"name":"device_status","arguments":{}}}`))
+		req.Header.Set("User-Agent", "openai-mcp/1.0.0")
 		res := httptest.NewRecorder()
 		h.ServeHTTP(res, req)
 		if method == "tools/call" {

@@ -62,6 +62,7 @@ func TestCommanderProfileConnection(t *testing.T) {
 	call := func(method, args string, auth bool, status int) string {
 		t.Helper()
 		r := httptest.NewRequest("POST", "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"`+method+`","params":{"name":"get_profile","arguments":`+args+`}}`))
+		r.Header.Set("User-Agent", "openai-mcp/1.0.0")
 		if auth {
 			r.Header.Set("Authorization", "Bearer "+token())
 		}
@@ -130,6 +131,7 @@ func TestPublicCloudLinkingChallenge(t *testing.T) {
 		for _, rejected := range []bool{false, true} {
 			body := `{"jsonrpc":"2.0","id":"req-42","method":"tools/call","params":{"name":"` + name + `","arguments":{"path":"never-echo-input"}}}`
 			r := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(body))
+			r.Header.Set("User-Agent", "openai-mcp/1.0.0")
 			want := http.StatusOK
 			if rejected {
 				r.Header.Set("Authorization", "Bearer "+strings.Repeat("never-echo-token", 4))
