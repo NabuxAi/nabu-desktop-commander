@@ -406,7 +406,7 @@ func (g *Gateway) controlSweep(now time.Time) {
 		}
 	}
 	for k, p := range h.plans {
-		if !now.Before(p.until) {
+		if now.Sub(p.until) >= 24*time.Hour { // an old answer still counts while the billing service is away
 			delete(h.plans, k)
 		}
 	}

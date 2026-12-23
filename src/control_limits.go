@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"log"
 	"net/http"
 	"os"
@@ -23,11 +24,26 @@ var controlPlans = map[string]controlPlan{
 	"pro":  {"pro", 60, 100, 600, 3000, 200, 40, 3000, 7200, 3},
 }
 
-// controlPlanLookup names the plan of an owner. It may call the billing service, so it runs
-// without g.mu, once per session or task, and its answer is kept for controlPlanKeep.
-var controlPlanLookup = func(r *http.Request, owner string) string { return "free" }
+// controlPlanLookup names the plan of an owner, or "" when the billing service does not say. It may
+// call that service, so it runs without g.mu and its answer is kept for a while. Tests replace it.
+var controlPlanLookup = func(r *http.Request, owner string) string {
+	if r == nil {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second) // an AI client waits for the answer
+	defer cancel()
+	b, e := payRequest(r.WithContext(ctx), owner, "status")
+	switch {
+	case e != nil:
+		return ""
+	case b.active(time.Now()):
+		return "pro"
+	}
+	return "free"
+}
 
-const controlPlanKeep = 10 * time.Minute
+// How long an answer of controlPlanLookup is used. Whoever just paid does not wait long for it.
+const controlPlanKeepPro, controlPlanKeep = 10 * time.Minute, 2 * time.Minute
 
 type controlPlanEntry struct {
 	plan  controlPlan
@@ -50,9 +66,16 @@ func (g *Gateway) controlPlanFor(r *http.Request, owner string) controlPlan {
 	if ok && now.Before(known.until) {
 		return known.plan
 	}
-	p := controlPlanNamed(controlPlanLookup(r, owner))
+	name := controlPlanLookup(r, owner)
+	if name == "" && ok {
+		name = known.plan.Name // an outage of the billing service takes nothing away
+	}
+	p, keep := controlPlanNamed(name), controlPlanKeep
+	if p.Name == "pro" {
+		keep = controlPlanKeepPro
+	}
 	g.mu.Lock()
-	g.hub().plans[owner] = controlPlanEntry{p, now.Add(controlPlanKeep)}
+	g.hub().plans[owner] = controlPlanEntry{p, now.Add(keep)}
 	g.mu.Unlock()
 	return p
 }

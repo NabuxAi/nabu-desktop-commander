@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -119,5 +120,36 @@ func TestControlPlanLookupOutsideTheLock(t *testing.T) {
 	}
 	if asked != 1 {
 		t.Fatal(asked)
+	}
+}
+
+func TestControlPlanSurvivesBillingOutage(t *testing.T) {
+	g := controlTestGateway(t)
+	old := controlPlanLookup
+	t.Cleanup(func() { controlPlanLookup = old })
+	answer := "pro"
+	controlPlanLookup = func(*http.Request, string) string { return answer }
+	later := func() { // the kept answer gets old
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		for k, e := range g.hub().plans {
+			e.until = time.Now().Add(-time.Minute)
+			g.hub().plans[k] = e
+		}
+		g.controlSweep(time.Now())
+	}
+	for _, x := range []struct{ answer, want string }{{"pro", "pro"}, {"", "pro"}, {"free", "free"}, {"", "free"}, {"pro", "pro"}} {
+		answer = x.answer
+		if p := g.controlPlanFor(nil, "alice"); p.Name != x.want {
+			t.Errorf("billing says %q: plan %s, want %s", x.answer, p.Name, x.want)
+		}
+		later()
+	}
+	answer = ""
+	if p := g.controlPlanFor(nil, "bob"); p.Name != "free" {
+		t.Error("an unknown account got", p.Name)
+	}
+	if p := old(httptest.NewRequest("GET", "/", nil), "alice"); p != "" { // no billing credential here
+		t.Errorf("without billing the plan must be unknown, got %q", p)
 	}
 }
