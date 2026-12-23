@@ -28,6 +28,7 @@ type hudMsg struct {
 	Y      *int   `json:"y,omitempty"`
 	X2     *int   `json:"x2,omitempty"`
 	Y2     *int   `json:"y2,omitempty"`
+	Left   int    `json:"seconds_left,omitempty"` // of a control session
 }
 
 // pilotHUD is how the run loop tells the user what it is doing. The loop works
@@ -37,6 +38,75 @@ type pilotHUD interface {
 	// Shown reports whether something is really on screen, so the loop only
 	// pauses for the user to read when there is something to read.
 	Shown() bool
+}
+
+// indicatorHUD shows the pilot's steps on the control bar.
+type indicatorHUD struct {
+	ind     Indicator
+	restore func() // set while the bar is hidden for a screenshot
+}
+
+func (h *indicatorHUD) Notify(m hudMsg) {
+	if h.restore != nil {
+		h.restore()
+		h.restore = nil
+	}
+	if m.State == "hide" {
+		h.restore = h.ind.HideForCapture()
+		return
+	}
+	h.ind.Update(hudLine(m, indicatorLang("")))
+	if m.State != "act" {
+		return
+	}
+	n := nativeDefault()
+	if n == nil {
+		return
+	}
+	if d, e := n.primary(); e == nil {
+		for _, p := range [][2]*int{{m.X, m.Y}, {m.X2, m.Y2}} {
+			if p[0] != nil && p[1] != nil {
+				h.ind.Dodge(relToScreen(d.Rect, *p[0], *p[1]))
+			}
+		}
+	}
+}
+
+func (h *indicatorHUD) Shown() bool { return h.ind.Visible() }
+
+// hudWords are the words the Mac overlay uses: English, Persian.
+var hudWords = map[string][2]string{
+	"think": {"Thinking", "در حال فکر کردن"}, "move": {"Moving the pointer", "حرکت نشانگر"}, "click": {"Clicking", "کلیک"},
+	"drag": {"Dragging", "کشیدن"}, "scroll": {"Scrolling", "اسکرول"}, "type": {"Typing", "تایپ"}, "key": {"Pressing keys", "فشردن کلید"},
+	"open_app": {"Opening app", "باز کردن برنامه"}, "open_url": {"Opening link", "باز کردن لینک"}, "shell": {"Running command", "اجرای دستور"},
+	"wait": {"Waiting", "صبر"}, "done": {"Done", "تمام شد"}, "ask": {"Needs you", "به تو نیاز دارم"},
+	"error": {"That did not work", "نشد"}, "stopped": {"Stopped", "متوقف شد"},
+}
+
+// hudLine is one overlay message as a line of text.
+func hudLine(m hudMsg, lang string) string {
+	key := m.State
+	if key == "act" {
+		key = m.Kind
+	}
+	line := key
+	if w, ok := hudWords[key]; ok {
+		line = w[0]
+		if lang == "fa" {
+			line = w[1]
+		}
+	}
+	if m.Detail != "" {
+		line += ": " + m.Detail
+	}
+	if m.Step > 0 && m.Max > 0 {
+		steps := fmt.Sprintf("%d/%d", m.Step, m.Max)
+		if lang == "fa" {
+			steps = persianDigits(steps)
+		}
+		line = steps + " · " + line
+	}
+	return line
 }
 
 type noHUD struct{}
@@ -62,6 +132,13 @@ func findHUD() string {
 	if p := os.Getenv("NABU_PILOT_HUD"); p != "" {
 		return p
 	}
+	return bundledHUD()
+}
+
+// bundledHUD is the overlay that was installed with the agent. A control
+// session takes only this one: a program from the environment could show
+// nothing.
+func bundledHUD() string {
 	exe, e := os.Executable()
 	if e != nil {
 		return ""

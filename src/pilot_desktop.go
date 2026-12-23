@@ -31,7 +31,8 @@ type Desktop interface {
 // sysDesktop drives the real desktop with tools the OS already ships (or, on
 // Linux, xdotool and ImageMagick). Linux/X11 is runtime-tested. The macOS and
 // Windows paths compile and their command construction is unit-tested, but
-// they have not been run on those systems.
+// they have not been run on those systems. Where sysNative has an adapter, that
+// one is used instead.
 type sysDesktop struct{}
 
 func runTool(ctx context.Context, stdin []byte, name string, args ...string) ([]byte, error) {
@@ -58,6 +59,9 @@ func runToolEnv(ctx context.Context, env []string, stdin []byte, name string, ar
 }
 
 func (sysDesktop) Screenshot(ctx context.Context) ([]byte, error) {
+	if n := sysNative(); n != nil {
+		return n.Screenshot(ctx)
+	}
 	switch runtime.GOOS {
 	case "linux":
 		if os.Getenv("DISPLAY") == "" {
@@ -86,6 +90,17 @@ func (sysDesktop) Screenshot(ctx context.Context) ([]byte, error) {
 }
 
 func (sysDesktop) Do(ctx context.Context, a Action) error {
+	if e := inputGate(); e != nil {
+		return e
+	}
+	if n := sysNative(); n != nil {
+		return n.Do(ctx, a)
+	}
+	return runInput(func() error { return legacyDo(ctx, a) })
+}
+
+// legacyDo runs an action through the helper programs of each OS.
+func legacyDo(ctx context.Context, a Action) error {
 	switch runtime.GOOS {
 	case "linux":
 		return linuxDo(ctx, a)
@@ -300,6 +315,12 @@ func macDo(ctx context.Context, a Action) error {
 	name, args, e := macCommand(a)
 	if e != nil {
 		return e
+	}
+	if a.Kind == "click" || a.Kind == "drag" {
+		if e = ctx.Err(); e != nil {
+			return e
+		}
+		ctx = context.WithoutCancel(ctx) // killed halfway, the script would leave the button down
 	}
 	_, e = runTool(ctx, nil, name, args...)
 	return e

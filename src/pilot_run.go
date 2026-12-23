@@ -237,7 +237,7 @@ func pilotRun(args []string) error {
 	max := f.Int("max-steps", 25, "stop after this many steps (1-100)")
 	dry := f.Bool("dry-run", false, "ask the model for the first action and print it without executing")
 	logDir := f.String("log", "", "trajectory directory (default: a new one under the user config directory)")
-	hudFlag := f.String("hud", "auto", "on-screen overlay: auto, off, or the path of the overlay helper")
+	hudFlag := f.String("hud", "auto", "on-screen overlay: auto, off, or the path of the overlay helper (on Windows the control bar always shows)")
 	if e := f.Parse(args); e != nil {
 		return e
 	}
@@ -293,7 +293,21 @@ func pilotRun(args []string) error {
 	if hudPath == "auto" {
 		hudPath = findHUD()
 	}
-	if hudPath != "" && hudPath != "off" && !*dry {
+	if runtime.GOOS == "windows" && !*dry {
+		// No setting turns this bar off, and without it there is no control.
+		ind := newIndicator()
+		if e := ind.Show(indicatorOptions{Client: "Nabu Pilot", Hotkey: defaultStopKeys}); e != nil {
+			return e
+		}
+		defer ind.Close()
+		hud = &indicatorHUD{ind: ind}
+		go func() {
+			if why := watchIndicator(ctx, ind.Stopped(), func() bool { return indicatorSeen(ind) }, indicatorGrace); why != "" {
+				fmt.Fprintf(os.Stderr, "stopped (%s)\n", why)
+				cancel()
+			}
+		}()
+	} else if hudPath != "" && hudPath != "off" && !*dry {
 		if h := startHUD(hudPath); h != nil {
 			hud = h
 			defer h.Close()

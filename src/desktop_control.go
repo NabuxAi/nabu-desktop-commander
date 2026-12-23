@@ -5,7 +5,6 @@ import (
  "encoding/json"
  "errors"
  "fmt"
- "os"
  "os/exec"
  "runtime"
  "slices"
@@ -36,14 +35,14 @@ func validateComputerCommand(c *ComputerCommand)error{
 }
 func controlCapabilities(cfg Config)[]string{
  if !slices.Contains([]string{"darwin","windows","linux"},runtime.GOOS){return nil}
- if runtime.GOOS=="linux"{
-  if os.Getenv("DISPLAY")==""{return nil}
-  if _,e:=exec.LookPath("zenity");e!=nil{return nil}
+ var native nativeStatus
+ if runtime.GOOS=="linux"&&(cfg.AllowRemoteInput||cfg.AllowRemoteAudio){
+  if native=nativeDefault().Status();native.Consent=="none"{return nil}
  }
  var a []string
  if cfg.AllowRemoteInput{
   enabled:=true
-  if runtime.GOOS=="linux"{_,e:=exec.LookPath("xdotool");enabled=e==nil}
+  if runtime.GOOS=="linux"{enabled=native.Pointer&&native.Keyboard}
   if enabled {for _,v:=range []string{"move","click","drag","scroll","type","key"}{a=append(a,"control:"+v)}}
  }
  if cfg.AllowRemoteAudio{
@@ -87,22 +86,9 @@ func controlApprove(ctx context.Context,p ComputerCommand)error{
  return approveLocalMessage(ctx,"Nabu Commander request:\n"+string(raw))
 }
 func approveLocalMessage(ctx context.Context,msg string)error{
- switch runtime.GOOS {
- case "darwin":
-  script:=`on run argv
- display dialog (item 1 of argv) with title "Nabu Commander — Approve remote action" buttons {"Deny", "Approve"} default button "Deny" cancel button "Deny" giving up after 30
- if gave up of result then error "Approval expired"
-end run`
-  return exec.CommandContext(ctx,"/usr/bin/osascript","-e",script,msg).Run()
- case "linux":
-  return exec.CommandContext(ctx,"zenity","--question","--title=Nabu Commander","--text="+msg,"--no-wrap","--timeout=30","--default-cancel","--ok-label=Approve","--cancel-label=Deny").Run()
- case "windows":
-  const script=`Add-Type -AssemblyName System.Windows.Forms
- $message=[Console]::In.ReadToEnd()
- if ([System.Windows.Forms.MessageBox]::Show($message,'Nabu Commander',[System.Windows.Forms.MessageBoxButtons]::YesNo,[System.Windows.Forms.MessageBoxIcon]::Question,[System.Windows.Forms.MessageBoxDefaultButton]::Button2) -ne 'Yes') {exit 1}`
-  _,e:=runTool(ctx,[]byte(msg),"powershell","-NoProfile","-NonInteractive","-EncodedCommand",psEncoded(script));return e
- }
- return errors.New("approval unavailable")
+ answer:=confirmPaused(ctx,confirmSpec{Title:"Nabu Commander: approve this request?",Body:visibleText(msg),Yes:"Approve",No:"Deny",Timeout:consentTimeout})
+ if answer=="yes"&&ctx.Err()==nil{return nil}
+ return errors.New("not approved on this computer ("+answer+")")
 }
 func audioCommand(ctx context.Context,p ComputerCommand)(string,error){
  switch runtime.GOOS{

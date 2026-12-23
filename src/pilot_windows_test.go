@@ -5,63 +5,25 @@ import (
 	"encoding/json"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
 )
 
-// winTestWindow shows a topmost window over the middle half of the primary
-// display with one text box, and mirrors the box's text into NABU_TEST_OUT.
-// It closes itself after 40 seconds.
-const winTestWindow = `Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-$out = $env:NABU_TEST_OUT
-$b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-$f = New-Object System.Windows.Forms.Form
-$f.Text = 'Nabu pilot test'
-$f.TopMost = $true
-$f.StartPosition = 'Manual'
-$f.Location = New-Object System.Drawing.Point(($b.X + [int]($b.Width / 4)), ($b.Y + [int]($b.Height / 4)))
-$f.Size = New-Object System.Drawing.Size([int]($b.Width / 2), [int]($b.Height / 2))
-$tb = New-Object System.Windows.Forms.TextBox
-$tb.Multiline = $true
-$tb.Dock = 'Fill'
-$tb.Add_TextChanged({ [System.IO.File]::WriteAllText($out, $tb.Text) })
-$f.Controls.Add($tb)
-$f.Add_Shown({ [System.IO.File]::WriteAllText($out, '') })
-$t = New-Object System.Windows.Forms.Timer
-$t.Interval = 40000
-$t.Add_Tick({ $f.Close() })
-$t.Start()
-[System.Windows.Forms.Application]::Run($f)`
-
 // TestWindowsDesktop moves the real mouse and types on the real keyboard of
-// the machine it runs on, into a window it opens itself. It only runs when
-// asked for: set NABU_DESKTOP_TEST=1 in an interactive Windows session.
+// the machine it runs on, into a window it opens itself; anything that would
+// go elsewhere is refused. It only runs when asked for: set
+// NABU_DESKTOP_TEST=1 in an interactive Windows session, or 2 to press the
+// Windows key as well, which opens the Start menu for a moment. It needs the
+// computer to itself: see startInputTest.
 func TestWindowsDesktop(t *testing.T) {
-	if runtime.GOOS != "windows" || os.Getenv("NABU_DESKTOP_TEST") != "1" {
-		t.Skip("set NABU_DESKTOP_TEST=1 on Windows to run; it moves the mouse and types")
-	}
-	out := filepath.Join(t.TempDir(), "typed.txt")
-	win := exec.Command("powershell", "-NoProfile", "-STA", "-EncodedCommand", psEncoded(winTestWindow))
-	win.Env = append(os.Environ(), "NABU_TEST_OUT="+out)
-	if e := win.Start(); e != nil {
-		t.Fatal(e)
-	}
-	defer func() { win.Process.Kill(); win.Wait() }()
-	for i := 0; ; i++ {
-		if _, e := os.Stat(out); e == nil {
-			break
-		}
-		if i > 100 {
-			t.Fatal("the test window did not appear; is this an interactive desktop session?")
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
-	time.Sleep(500 * time.Millisecond)
+	level := desktopLevel(t, "1", "2")
+	b, unguard := startInputTest(t)
+	ctx, adapter, box := context.Background(), b.nativeBackend, b.box
+	time.Sleep(300 * time.Millisecond)
 
+	// The whole pilot loop: screenshots, model answers, actions.
 	local, _ := scripted(t,
 		`{"action":"click","x":500,"y":500}`,
 		`{"action":"type","text":"hello nabu 100%"}`,
@@ -70,18 +32,115 @@ func TestWindowsDesktop(t *testing.T) {
 		`{"action":"done","text":"typed"}`)
 	nano, _ := tierByName("nano")
 	o := pilotOptions{Task: "type two lines", Tier: nano, MaxSteps: 8, Out: io.Discard, LogDir: t.TempDir(), Local: pilotEndpoint{URL: local.URL}, Settle: 400 * time.Millisecond}
-	res, e := runPilotLoop(context.Background(), sysDesktop{}, Config{}, o)
+	res, e := runPilotLoop(ctx, &nativeDesktop{backend: b}, Config{}, o)
 	if e != nil || res != "done: typed" {
 		t.Fatalf("%q %v", res, e)
 	}
-	time.Sleep(400 * time.Millisecond)
-	if b, _ := os.ReadFile(out); string(b) != "hello nabu 100%\r\nok" {
-		t.Fatalf("the window received %q", b)
+	if got, ok := box.waitText("hello nabu 100%\r\nok"); !ok {
+		t.Fatalf("the window received %q", got)
 	}
-	b, _ := os.ReadFile(filepath.Join(o.LogDir, "steps.jsonl"))
+	raw, _ := os.ReadFile(filepath.Join(o.LogDir, "steps.jsonl"))
 	var first PilotLogStep
-	json.Unmarshal([]byte(strings.SplitN(string(b), "\n", 2)[0]), &first)
+	json.Unmarshal([]byte(strings.SplitN(string(raw), "\n", 2)[0]), &first)
 	if first.Width < 640 || first.Height < 480 || first.Error != "" {
 		t.Fatalf("screenshot step: %+v", first)
+	}
+
+	must := func(e error) {
+		t.Helper()
+		if e != nil {
+			t.Fatal(e)
+		}
+	}
+	key := func(keys ...string) { t.Helper(); must(b.KeyChord(ctx, keys)) }
+	empty := func() {
+		t.Helper()
+		key("ctrl", "a")
+		key("delete")
+		if got, ok := box.waitText(""); !ok {
+			t.Fatalf("ctrl+a and delete left %q", got)
+		}
+	}
+	for _, c := range []struct{ name, text, want string }{
+		{"Persian", "سلام دنیا ۱۲۳", "سلام دنیا ۱۲۳"},
+		{"surrogate pair", "😀", "😀"},
+		{"new line", "a\nb", "a\r\nb"},
+		{"more than one batch", strings.Repeat("نابو ", 20) + "😀", strings.Repeat("نابو ", 20) + "😀"},
+	} {
+		empty()
+		must(b.TypeText(ctx, c.text))
+		if got, ok := box.waitText(c.want); !ok {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+	empty()
+	must(b.TypeText(ctx, "abc"))
+	key("ctrl", "a")
+	must(b.TypeText(ctx, "x"))
+	if got, ok := box.waitText("x"); !ok {
+		t.Errorf("typing over a ctrl+a selection: %q", got)
+	}
+	empty()
+	key("shift", "/")
+	key("a")
+	key("shift", "left")
+	key("delete")
+	if got, ok := box.waitText("?"); !ok {
+		t.Errorf("shift+left and delete: %q", got)
+	}
+
+	// Pointer accuracy: corners and centre of every display. No clicks.
+	displays, e := adapter.Displays()
+	must(e)
+	for _, d := range displays {
+		r := d.Rect
+		for _, p := range [][2]int{{r.X, r.Y}, {r.X + r.W - 1, r.Y + r.H - 1}, {r.X + r.W/2, r.Y + r.H/2}, {r.X + r.W/3, r.Y + r.H/7}} {
+			must(adapter.MoveTo(ctx, p[0], p[1]))
+			if x, y, e := adapter.CursorPos(); e != nil || x != p[0] || y != p[1] {
+				t.Errorf("pointer at %d,%d instead of %v (%v)", x, y, p, e)
+			}
+		}
+	}
+
+	timed := func(name string, limit time.Duration, f func() error) {
+		t.Helper()
+		start := time.Now()
+		e := f()
+		took := time.Since(start)
+		t.Logf("%s: %v", name, took)
+		if e != nil {
+			t.Fatalf("%s: %v", name, e)
+		}
+		if took > limit {
+			t.Errorf("%s took %v, more than %v", name, took, limit)
+		}
+	}
+	screen, centreX, centreY := displays[0].Rect, box.area.X+box.area.W/2, box.area.Y+box.area.H/2
+	timed("capture", time.Second, func() error { _, e := adapter.Capture(ctx, screen); return e })
+	timed("capture, scale and JPEG", time.Second, func() error {
+		f, e := adapter.Capture(ctx, screen)
+		if e != nil {
+			return e
+		}
+		_, _, e = encodeFrame(scaleRGBA(f.Image, 1280), "jpeg", 75)
+		return e
+	})
+	timed("click", 300*time.Millisecond, func() error { return b.Click(ctx, centreX, centreY, "left", 1) })
+	timed("shortcut", 300*time.Millisecond, func() error { return b.KeyChord(ctx, []string{"ctrl", "a"}) })
+	timed("15 characters", 300*time.Millisecond, func() error { return b.TypeText(ctx, "fifteen letters") })
+	timed("drag", time.Second, func() error { return b.Drag(ctx, centreX-100, centreY, centreX+100, centreY+20, "left") })
+	timed("scroll", 300*time.Millisecond, func() error { return b.Scroll(ctx, centreX, centreY, 0, 2) })
+
+	if level == "2" {
+		empty()
+		freeFront() // for the Start menu
+		key("cmd")
+		time.Sleep(time.Second)
+		if winForegroundIs(box.window) {
+			t.Error("the Windows key did not open the Start menu")
+		} else {
+			unguard()                                    // the Start menu is in front now
+			must(adapter.KeyChord(ctx, []string{"cmd"})) // closes it again
+		}
 	}
 }
