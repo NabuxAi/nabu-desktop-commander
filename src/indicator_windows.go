@@ -256,6 +256,7 @@ type winIndicator struct {
 	stopped  chan string
 	stopOnce sync.Once
 	ended    chan struct{} // closed when the window and its thread are gone
+	showing  sync.Mutex    // one Show at a time
 
 	mu       sync.Mutex
 	opts     indicatorOptions
@@ -332,6 +333,8 @@ var errBarGone = errors.New("the on-screen indicator has been closed")
 // Show puts the bar on screen and returns when the user can see it. Calling it
 // again changes the text and the countdown; the shortcut stays as it is.
 func (b *winIndicator) Show(o indicatorOptions) error {
+	b.showing.Lock()
+	defer b.showing.Unlock()
 	b.mu.Lock()
 	again, gone := b.begun, b.closing || b.begun && b.hwnd == 0
 	if !gone {

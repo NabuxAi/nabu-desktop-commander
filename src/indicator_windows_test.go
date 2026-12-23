@@ -167,6 +167,26 @@ func TestWinBarShown(t *testing.T) {
 	b.Dodge(r.X, r.Y)
 	b.HideForCapture()()
 	b.Close()
+
+	b = newWinIndicator()
+	t.Cleanup(b.Close)
+	shown := make(chan error, 2)
+	for range 2 {
+		go func() {
+			winUIThread() // Show looks for the bar on the desktop of its thread
+			shown <- b.Show(indicatorOptions{})
+		}()
+	}
+	e, windows := errors.Join(<-shown, <-shown), 0
+	winBars.Range(func(_, v any) bool {
+		if v == b {
+			windows++
+		}
+		return true
+	})
+	if e != nil || windows != 1 {
+		t.Errorf("two calls of Show at once: %d windows, %v", windows, e)
+	}
 }
 
 func TestWinBarStops(t *testing.T) {

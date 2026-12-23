@@ -78,7 +78,13 @@ func (b *linuxIndicator) Show(o indicatorOptions) error {
 	if e := b.start(linuxIndicatorArgs(b.tool, title, text, stop)); e != nil {
 		return e
 	}
-	if e := b.appear(title); e != nil {
+	e := b.appear(title)
+	b.mu.Lock()
+	if e == nil && b.closing { // Close may have come before there was a program to end
+		e = errIndicatorGone
+	}
+	b.mu.Unlock()
+	if e != nil {
 		b.Close()
 		return e
 	}

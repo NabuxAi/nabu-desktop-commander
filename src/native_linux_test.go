@@ -365,6 +365,17 @@ func TestLinuxIndicatorEnds(t *testing.T) {
 	default:
 	}
 
+	// Closed while it is still on its way.
+	fakeTools(t, "x11", map[string]string{"xdotool": `[ "$1" = getactivewindow ] && /bin/sleep 0.5` + "\n" + fakeXdotool, "yad": "exec /bin/sleep 60"})
+	late := newIndicator().(*linuxIndicator)
+	shown := make(chan error, 1)
+	go func() { shown <- late.Show(indicatorOptions{}) }()
+	time.Sleep(200 * time.Millisecond)
+	late.Close()
+	if e := <-shown; e == nil || !late.over() {
+		t.Error("the bar outlives its session:", e)
+	}
+
 	for name, scripts := range map[string]map[string]string{
 		"no window": {"xdotool": "exit 1", "yad": "exec /bin/sleep 60"},
 		"no screen": {"xdotool": fakeXdotool + "\n/bin/sleep 1", "yad": "exit 1"},
