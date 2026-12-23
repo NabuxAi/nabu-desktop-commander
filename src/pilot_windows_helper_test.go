@@ -24,6 +24,7 @@ var (
 	testProcGetLastInputInfo      = requiredProc(modUser32, "GetLastInputInfo")
 	testProcGetTickCount          = requiredProc(kernel32, "GetTickCount")
 	testProcIsWindow              = requiredProc(modUser32, "IsWindow")
+	testProcLockSetForeground     = requiredProc(modUser32, "LockSetForegroundWindow")
 	testProcSendMessageW          = requiredProc(modUser32, "SendMessageW")
 	testProcSetFocus              = requiredProc(modUser32, "SetFocus")
 	testProcSetForegroundWindow   = requiredProc(modUser32, "SetForegroundWindow")
@@ -194,8 +195,21 @@ func startInputTest(t *testing.T) (g boxBackend, unguard func()) {
 	if e := box.comeForward(t); e != nil {
 		t.Fatalf("nothing was sent: %v", e)
 	}
+	holdFront(t)
 	return boxBackend{adapter, box}, func() { box.anywhere = true }
 }
+
+// holdFront keeps other programs from coming to the front between the last
+// check and the input. Windows ends that by itself when Alt is pressed or
+// another window is clicked.
+func holdFront(t *testing.T) {
+	if r, _, e := testProcLockSetForeground().Call(1); r == 0 { // LSFW_LOCK
+		t.Logf("other programs can still come to the front: %v", e)
+	}
+	t.Cleanup(freeFront)
+}
+
+func freeFront() { testProcLockSetForeground().Call(2) } // LSFW_UNLOCK
 
 // comeForward activates the window without any input. Windows can refuse that
 // to a program in the background until nobody has used the computer for the
@@ -430,11 +444,11 @@ func (g boxBackend) KeyChord(ctx context.Context, keys []string) error {
 
 // guardSend checks again at the moment each batch goes out, because another
 // window can come to the front, or somebody can sit down, halfway through a
-// text. Letting go always passes.
+// text.
 func (b *winTestBox) guardSend(t *testing.T) {
 	send := winSys.send
 	winSys.send = func(events unsafe.Pointer, n int) int {
-		if e := b.mayReceive(events); e != nil {
+		if e := b.mayReceive(events, n); e != nil {
 			t.Logf("input held back: %v", e)
 			return 0
 		}
@@ -446,22 +460,32 @@ func (b *winTestBox) guardSend(t *testing.T) {
 	t.Cleanup(func() { winSys.send = send })
 }
 
-func (b *winTestBox) mayReceive(events unsafe.Pointer) error {
-	keyboard, owned := *(*uint32)(events) == inputKeyboard, true
-	if keyboard {
-		if (*winKeybdInput)(events).Flags&keyUp != 0 {
-			return nil
+// mayReceive judges every event of a batch. Only a batch that lets go and does
+// nothing else always passes.
+func (b *winTestBox) mayReceive(events unsafe.Pointer, n int) error {
+	letsGo, owned, moved := true, true, false
+	for i := range n {
+		ev := unsafe.Add(events, i*inputSize)
+		if *(*uint32)(ev) == inputKeyboard {
+			if (*winKeybdInput)(ev).Flags&keyUp == 0 {
+				letsGo = false
+				owned = owned && b.alive() && winForegroundIs(b.window)
+			}
+			continue
 		}
-		owned = b.alive() && winForegroundIs(b.window)
-	} else {
-		flags := (*winMouseInput)(events).Flags
-		if flags&(mouseDowns<<1) != 0 {
-			return nil
-		}
-		if flags&(mouseDowns|mouseWheel|mouseHWheel) != 0 { // not a mere move
+		flags := (*winMouseInput)(ev).Flags
+		letsGo = letsGo && flags&^(mouseDowns<<1) == 0
+		moved = moved || flags&mouseMove != 0
+		if flags&(mouseDowns|mouseWheel|mouseHWheel) != 0 {
 			x, y, ok := winSys.cursor()
-			owned = ok && b.ownsPoint(x, y)
+			owned = owned && ok && !moved && b.ownsPoint(x, y) // after a move it lands somewhere else
 		}
+		if flags&(mouseWheel|mouseHWheel) != 0 { // Windows can be set to scroll the window in front
+			owned = owned && winForegroundIs(b.window)
+		}
+	}
+	if letsGo {
+		return nil
 	}
 	if e := b.watch.check(); e != nil {
 		return e
@@ -502,7 +526,11 @@ func TestWinTestBoxGuard(t *testing.T) {
 	f.refused("a mouse button", sendMouse(ctx, []winMouseInput{winMouseEvent(mouseLeftDown, 0)}), errInputBlocked)
 	f.refused("a wheel turn", sendMouse(ctx, []winMouseInput{winMouseEvent(mouseWheel, wheelDelta)}), errInputBlocked)
 	f.want("a move", sendMouse(ctx, []winMouseInput{winMoveEvent(5, 5)}), "move 5,5")
-	f.want("letting go", sendKeys(ctx, []winKeybdInput{winKeyEvent(winKey('A', false), false)}), "-41")
+	k := winKey('A', false)
+	f.want("letting go", sendKeys(ctx, []winKeybdInput{winKeyEvent(k, false)}), "-41")
+	f.refused("a key after letting go", sendKeys(ctx, []winKeybdInput{winKeyEvent(k, false), winKeyEvent(k, true)}), errInputBlocked)
+	f.refused("a button after letting go", sendMouse(ctx, []winMouseInput{winMouseEvent(mouseLeftDown<<1, 0), winMouseEvent(mouseLeftDown, 0)}), errInputBlocked)
+	f.refused("a button after a move", sendMouse(ctx, []winMouseInput{winMoveEvent(5, 5), winMouseEvent(mouseLeftDown, 0)}), errInputBlocked)
 
 	now += 1000
 	last = now // somebody comes back

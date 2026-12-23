@@ -133,6 +133,7 @@ func TestWindowsDesktop(t *testing.T) {
 
 	if level == "2" {
 		empty()
+		freeFront() // for the Start menu
 		key("cmd")
 		time.Sleep(time.Second)
 		if winForegroundIs(box.window) {
