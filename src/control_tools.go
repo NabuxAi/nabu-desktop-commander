@@ -423,8 +423,10 @@ func (g *Gateway) controlStepReply(j *Job, now time.Time) map[string]any {
 // the sync route included, answers 404 {"error":"control disabled"} while controlEnabled() is false
 // (decision 20); the agent reads that 404 as "no control on this server" and holds no lease.
 func (g *Gateway) controlRoutes(m *http.ServeMux) {
+	controlUpstreamCheck()
 	m.HandleFunc("POST /v1/agent/control/sync", g.controlSync)
 	m.HandleFunc("POST /v1/agent/control/frame/{job}", g.controlTaskFrame)
+	m.HandleFunc("POST /v1/agent/vision/{device}/v1/chat/completions", g.controlVision)
 	m.HandleFunc("GET /v1/workspace/control", controlOwnerOnly(g.workspaceControl))
 	m.HandleFunc("GET /v1/workspace/control/sessions", controlOwnerOnly(g.workspaceControlSessions))
 	m.HandleFunc("POST /v1/workspace/control/sessions", controlOwnerOnly(g.workspaceControlStart))
@@ -434,6 +436,7 @@ func (g *Gateway) controlRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /v1/workspace/control/tasks/{id}", controlOwnerOnly(g.workspaceControlTaskStatus))
 	m.HandleFunc("GET /v1/workspace/control/tasks/{id}/frame", controlOwnerOnly(g.workspaceControlTaskFrame))
 	m.HandleFunc("POST /v1/workspace/control/tasks/{id}/cancel", controlOwnerOnly(g.workspaceControlTaskCancel))
+	m.HandleFunc("POST /v1/workspace/transcribe", controlOwnerOnly(g.workspaceTranscribe))
 }
 
 // controlOwnerOnly is workspaceOnly behind the switch of the feature: while control is off nobody
