@@ -26,7 +26,7 @@ func (g *Gateway) queueAndroidCloud(c cloudClaims,d *Device,operation,task strin
  u.Used++;g.state.MonthlyUsage[c.Subject]=u
  if g.save()!=nil{delete(g.state.Jobs,j.ID);if existed{g.state.MonthlyUsage[c.Subject]=previous}else{delete(g.state.MonthlyUsage,c.Subject)};return cloudError("could not persist request")}
  if g.notify!=nil{g.signal()}
- return cloudJobStatus(j)
+ return cloudText(cloudJobStatus(j))
 }
 
 // An authenticated Android agent may clear its own live presence on graceful stop.

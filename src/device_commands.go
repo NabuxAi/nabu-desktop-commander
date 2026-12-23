@@ -71,9 +71,16 @@ func (g *Gateway) enqueueDeviceCommand(subject string,c DeviceCommand)(*Job,erro
  return j,nil
 }
 func mobileDispatchAllowed(d *Device,j *Job)bool{
- if j.Operation!="mobile_action"{return d.OS!="android"&&d.OS!="ios"}
- var c DeviceCommand
- return time.Since(j.Created)<2*time.Minute&&json.Unmarshal([]byte(j.Path),&c)==nil&&c.DeviceID==d.ID&&j.Owner==d.Owner&&commandAllowed(d,c)
+ switch {
+ case j.Operation=="mobile_action":
+  var c DeviceCommand
+  return time.Since(j.Created)<2*time.Minute&&json.Unmarshal([]byte(j.Path),&c)==nil&&c.DeviceID==d.ID&&j.Owner==d.Owner&&commandAllowed(d,c)
+ case isAndroidOperation(j.Operation):
+  return d.OS=="android"&&j.Owner==d.Owner
+ case isControlOperation(j.Operation):
+  return true // owner, local mode and live session are checked by g.controlDispatchAllowed
+ }
+ return d.OS!="android"&&d.OS!="ios"
 }
 func (g *Gateway) workspaceDeviceCommand(w http.ResponseWriter,r *http.Request){
  var c DeviceCommand;if !decode(w,r,&c){return}

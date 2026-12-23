@@ -1,9 +1,19 @@
 package main
 
-// W0 stub, owned by W2-mobile-gateway.
-// publicDesktopOperation says which operations the public desktop_action tool and the public
-// request listing accept. Wave 0 keeps today's behaviour; W2 narrows it to the four listed ones.
-func publicDesktopOperation(op string) bool { return isDesktopOperation(op) }
+// publicDesktopOperation says which operations the public desktop_action tool
+// and the public request listing accept: the four that tools/list names. The
+// Android operations have their own way in, with their own approval.
+func publicDesktopOperation(op string) bool {
+	switch op {
+	case "open_url", "search_web", "open_app", "open_folder":
+		return true
+	}
+	return false
+}
 
-// withMobileSnapshot lets a request_result answer carry a phone snapshot. Wave 0: unchanged.
+// withMobileSnapshot is where the answer about a phone request could carry its
+// picture. It does not: whoever may read requests would then see the screen of
+// the phone, also with a token that may only read. The owner opens the picture
+// from the workspace, signed in (mobileAttachmentLink), and an AI that works
+// with a phone gets its pictures from the tool phone, inside a control session.
 func (g *Gateway) withMobileSnapshot(j *Job, res map[string]any) map[string]any { return res }
