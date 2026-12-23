@@ -14,18 +14,22 @@ import (
 	"unsafe"
 )
 
+// Named apart from the variables of the program, which may come to need the
+// same calls.
 var (
-	procGetAncestor      = requiredProc(modUser32, "GetAncestor")
-	procGetKeyState      = requiredProc(modUser32, "GetKeyState")
-	procIsWindow         = requiredProc(modUser32, "IsWindow")
-	procSendMessageW     = requiredProc(modUser32, "SendMessageW")
-	procSetFocus         = requiredProc(modUser32, "SetFocus")
-	procSetWindowTextW   = requiredProc(modUser32, "SetWindowTextW")
-	procUnregisterClassW = requiredProc(modUser32, "UnregisterClassW")
+	testProcDestroyWindow    = requiredProc(modUser32, "DestroyWindow")
+	testProcGetDlgItem       = requiredProc(modUser32, "GetDlgItem")
+	testProcGetAncestor      = requiredProc(modUser32, "GetAncestor")
+	testProcGetKeyState      = requiredProc(modUser32, "GetKeyState")
+	testProcIsWindow         = requiredProc(modUser32, "IsWindow")
+	testProcSendMessageW     = requiredProc(modUser32, "SendMessageW")
+	testProcSetFocus         = requiredProc(modUser32, "SetFocus")
+	testProcSetWindowTextW   = requiredProc(modUser32, "SetWindowTextW")
+	testProcUnregisterClassW = requiredProc(modUser32, "UnregisterClassW")
 )
 
 func winRoot(hwnd uintptr) uintptr {
-	r, _, _ := procGetAncestor().Call(hwnd, 2) // GA_ROOT
+	r, _, _ := testProcGetAncestor().Call(hwnd, 2) // GA_ROOT
 	return r
 }
 
@@ -55,16 +59,14 @@ var winTestBoxProc = sync.OnceValue(func() uintptr {
 			procPostQuitMessage().Call(0)
 			return 0
 		case wmSetFocus:
-			edit, _, _ := procGetDlgItem().Call(hwnd, gwChildID)
-			procSetFocus().Call(edit)
+			edit, _, _ := testProcGetDlgItem().Call(hwnd, gwChildID)
+			testProcSetFocus().Call(edit)
 			return 0
 		}
 		r, _, _ := procDefWindowProcW().Call(hwnd, msg, wp, lp)
 		return r
 	})
 })
-
-var procGetDlgItem = requiredProc(modUser32, "GetDlgItem")
 
 // openWinTestBox opens the window without activating it. With visible false it
 // never appears on screen, which is enough to test the helper itself.
@@ -116,7 +118,7 @@ func (b *winTestBox) run(visible bool, ready chan<- error) {
 		ready <- fmt.Errorf("test window class: %v", e)
 		return
 	}
-	defer procUnregisterClassW().Call(uintptr(unsafe.Pointer(class)), inst)
+	defer testProcUnregisterClassW().Call(uintptr(unsafe.Pointer(class)), inst)
 	a := b.area
 	var e error
 	b.window, _, e = procCreateWindowExW().Call(wsExTopmost, uintptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(title)), wsPopup,
@@ -128,7 +130,7 @@ func (b *winTestBox) run(visible bool, ready chan<- error) {
 	b.edit, _, e = procCreateWindowExW().Call(0, uintptr(unsafe.Pointer(syscall.StringToUTF16Ptr("EDIT"))), 0,
 		wsChild|wsVisible|wsVScroll|esMultiline|esAutoVScroll|esWantRet, 0, 0, uintptr(a.W), uintptr(a.H), b.window, 1, inst, 0)
 	if b.edit == 0 {
-		procDestroyWindow().Call(b.window)
+		testProcDestroyWindow().Call(b.window)
 		ready <- fmt.Errorf("test text box: %v", e)
 		return
 	}
@@ -144,8 +146,8 @@ func (b *winTestBox) run(visible bool, ready chan<- error) {
 		// A plain multi-line EDIT has no Ctrl+A of its own; Notepad adds it the
 		// same way.
 		if m.Message == wmKeyDown && m.WParam == 'A' {
-			if ctrl, _, _ := procGetKeyState().Call(vkControl); ctrl&0x8000 != 0 {
-				procSendMessageW().Call(b.edit, emSetSel, 0, ^uintptr(0))
+			if ctrl, _, _ := testProcGetKeyState().Call(vkControl); ctrl&0x8000 != 0 {
+				testProcSendMessageW().Call(b.edit, emSetSel, 0, ^uintptr(0))
 				continue
 			}
 		}
@@ -154,10 +156,8 @@ func (b *winTestBox) run(visible bool, ready chan<- error) {
 	}
 }
 
-var procDestroyWindow = requiredProc(modUser32, "DestroyWindow")
-
 func (b *winTestBox) alive() bool {
-	r, _, _ := procIsWindow().Call(b.window)
+	r, _, _ := testProcIsWindow().Call(b.window)
 	return r != 0
 }
 
@@ -240,6 +240,33 @@ func (g boxBackend) KeyChord(ctx context.Context, keys []string) error {
 	return g.nativeBackend.KeyChord(ctx, keys)
 }
 
+// guardSend checks the target again at the moment each batch goes out, because
+// another window can come to the front halfway through a text. Letting go and
+// moving the pointer always pass. The returned function ends the guard early.
+func (b *winTestBox) guardSend(t *testing.T) (off func()) {
+	send := winSys.send
+	winSys.send = func(events unsafe.Pointer, n int) int {
+		if !b.mayReceive(events) {
+			return 0
+		}
+		return send(events, n)
+	}
+	off = func() { winSys.send = send }
+	t.Cleanup(off)
+	return off
+}
+
+func (b *winTestBox) mayReceive(events unsafe.Pointer) bool {
+	if *(*uint32)(events) == inputKeyboard {
+		return (*winKeybdInput)(events).Flags&keyUp != 0 || b.alive() && winForegroundIs(b.window)
+	}
+	if (*winMouseInput)(events).Flags&(mouseDowns|mouseWheel|mouseHWheel) == 0 {
+		return true
+	}
+	x, y, ok := winSys.cursor()
+	return ok && b.ownsPoint(x, y)
+}
+
 // TestWinTestBoxGuard checks the guard with a window that is never shown: it
 // is not in front and under no point, so nothing may be sent.
 func TestWinTestBoxGuard(t *testing.T) {
@@ -263,8 +290,14 @@ func TestWinTestBoxGuard(t *testing.T) {
 	f.refused("type", g.TypeText(ctx, "x"), errNotTestWindow)
 	f.refused("key", g.KeyChord(ctx, []string{"ctrl", "a"}), errNotTestWindow)
 
+	box.guardSend(t)
+	f.refused("a batch of text", winBackend{}.TypeText(ctx, "x"), errInputBlocked)
+	f.refused("a mouse button", sendMouse(ctx, []winMouseInput{winMouseEvent(mouseLeftDown, 0)}), errInputBlocked)
+	f.refused("a wheel turn", sendMouse(ctx, []winMouseInput{winMouseEvent(mouseWheel, wheelDelta)}), errInputBlocked)
+	f.want("letting go", sendKeys(ctx, []winKeybdInput{winKeyEvent(winKey('A', false), false)}), "-41")
+
 	const want = "سلام\r\nx 😀"
-	procSetWindowTextW().Call(box.edit, uintptr(unsafe.Pointer(syscall.StringToUTF16Ptr(want))))
+	testProcSetWindowTextW().Call(box.edit, uintptr(unsafe.Pointer(syscall.StringToUTF16Ptr(want))))
 	if got, ok := box.waitText(want); !ok {
 		t.Errorf("the text box holds %q", got)
 	}

@@ -38,6 +38,7 @@ func TestWindowsDesktop(t *testing.T) {
 		adapter.ReleaseAll(ctx)
 		adapter.MoveTo(ctx, startX, startY)
 	})
+	unguard := box.guardSend(t)
 	b := boxBackend{adapter, box}
 	time.Sleep(300 * time.Millisecond)
 
@@ -155,8 +156,11 @@ func TestWindowsDesktop(t *testing.T) {
 		time.Sleep(time.Second)
 		if winForegroundIs(box.window) {
 			t.Error("the Windows key did not open the Start menu")
-		} else if e := adapter.KeyChord(ctx, []string{"cmd"}); e != nil { // closes it again
-			t.Error(e)
+		} else {
+			unguard()                                                  // the Start menu is in front now
+			if e := adapter.KeyChord(ctx, []string{"cmd"}); e != nil { // closes it again
+				t.Error(e)
+			}
 		}
 	}
 }
