@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -24,16 +25,24 @@ var (
 	testProcKillTimer           = requiredProc(modUser32, "KillTimer")
 )
 
-// hiddenDesktop gives the test and every window it opens a desktop of their
+// testDesktop stays open until the tests are over. Windows forgets a window
+// class together with the desktop it was registered on, and the program
+// registers each of its classes only once.
+var testDesktop = sync.OnceValues(func() (uintptr, error) {
+	const genericAll = 0x10000000
+	name := syscall.StringToUTF16Ptr(fmt.Sprintf("nabu-test-%d", os.Getpid()))
+	desk, _, e := testProcCreateDesktopW().Call(uintptr(unsafe.Pointer(name)), 0, 0, 0, genericAll, 0)
+	return desk, e
+})
+
+// hiddenDesktop moves the test and every window it opens to a desktop of their
 // own. Windows never switches to it, so nothing appears on the screen and
 // nothing takes the focus, while every window call is the real one. The
 // thread is given up at the end of the test.
 func hiddenDesktop(t *testing.T) {
 	t.Helper()
 	needScreen(t)
-	const genericAll = 0x10000000
-	name := fmt.Sprintf("nabu-test-%d-%d", os.Getpid(), time.Now().UnixNano())
-	desk, _, e := testProcCreateDesktopW().Call(uintptr(unsafe.Pointer(syscall.StringToUTF16Ptr(name))), 0, 0, 0, genericAll, 0)
+	desk, e := testDesktop()
 	if desk == 0 {
 		t.Skipf("no second desktop here: %v", e)
 	}
@@ -46,10 +55,7 @@ func hiddenDesktop(t *testing.T) {
 	enter()
 	saved := winUIThread
 	winUIThread = enter
-	t.Cleanup(func() {
-		winUIThread = saved
-		procCloseDesktop().Call(desk)
-	})
+	t.Cleanup(func() { winUIThread = saved })
 }
 
 func showBar(t *testing.T, o indicatorOptions) *winIndicator {
@@ -120,7 +126,7 @@ func TestWinBarShown(t *testing.T) {
 		t.Errorf("shown after Close: %v", e)
 	}
 
-	b = showBar(t, indicatorOptions{Lang: "en", Client: "Claude", Hotkey: defaultStopKeys, Expires: time.Now().Add(time.Minute)})
+	b = showBar(t, indicatorOptions{Lang: "en", Client: "My AI", Hotkey: defaultStopKeys, Expires: time.Now().Add(time.Minute)})
 	ms, e := winMonitors()
 	if e != nil {
 		t.Fatal(e)
@@ -142,10 +148,10 @@ func TestWinBarShown(t *testing.T) {
 	t.Logf("Windows build %d, bar %+v, shortcut %q", winBuild(), r, label)
 
 	b.Update("click\r\nand more")
-	if e := b.Show(indicatorOptions{Lang: "fa", Client: "Claude", Expires: time.Now().Add(time.Hour)}); e != nil {
+	if e := b.Show(indicatorOptions{Lang: "fa", Client: "My AI", Expires: time.Now().Add(time.Hour)}); e != nil {
 		t.Error(e)
 	}
-	if l := b.look(100); l.note != "Claude · click and more" || !l.fa || !strings.Contains(l.title, "مانده") {
+	if l := b.look(100); l.note != "My AI · click and more" || !l.fa || !strings.Contains(l.title, "مانده") {
 		t.Errorf("%+v", l)
 	}
 	if b.HotkeyLabel() != label {
@@ -243,7 +249,18 @@ func TestWinBarDodge(t *testing.T) {
 	if b.Rect() != home {
 		t.Error("the bar does not make way at the bottom")
 	}
+	until := func() time.Time {
+		end := make(chan time.Time, 1)
+		b.onThread(func(uintptr) { end <- b.dodgeUntil })
+		return <-end
+	}
 	b.Dodge(x, y)
+	first := until()
+	time.Sleep(50 * time.Millisecond)
+	b.Dodge(x, y) // it is at the bottom, but on its way back to this point
+	if !until().After(first) {
+		t.Error("the bar comes back under a second click")
+	}
 	eventually(t, "the bar goes back to the top", func() bool { return b.Rect() == home })
 }
 
@@ -272,6 +289,14 @@ func TestWinBarVisible(t *testing.T) {
 	}
 	second()
 	eventually(t, "the bar is back after the captures", b.Visible)
+
+	// A busy window thread hides the bar only after HideForCapture gave up.
+	b.mu.Lock()
+	b.work = append(b.work, func() { time.Sleep(1200 * time.Millisecond) })
+	b.mu.Unlock()
+	b.HideForCapture()()
+	eventually(t, "the window thread has caught up", func() bool { return b.onThread(func(uintptr) {}) })
+	eventually(t, "the bar is back after a late hide", b.Visible)
 
 	// Somebody hides or covers it: Visible says so, and the bar comes back.
 	tick := func(on bool) {
@@ -390,7 +415,7 @@ func TestWinBarLooks(t *testing.T) {
 				l.title, l.stop = indicatorText(lang, 0, "")
 				if full {
 					l.title, l.stop = indicatorText(lang, 14*time.Minute+32*time.Second, "")
-					l.hotkey, l.note = "Ctrl+Alt+Shift+Esc", "Claude · "+hudLine(hudMsg{State: "act", Kind: "click", Detail: "double click", Step: 3, Max: 25}, lang)
+					l.hotkey, l.note = "Ctrl+Alt+Shift+Esc", "My AI · "+hudLine(hudMsg{State: "act", Kind: "click", Detail: "double click", Step: 3, Max: 25}, lang)
 				}
 				name := fmt.Sprintf("bar-%s-%d-%v", lang, scale, full)
 				img, p := drawBar(t, l)

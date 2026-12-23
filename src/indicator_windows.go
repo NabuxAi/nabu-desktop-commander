@@ -264,14 +264,15 @@ type winIndicator struct {
 	closing  bool
 	hwnd     uintptr // 0 = no window
 	area     screenRect
+	home     screenRect // where the bar goes back to after making way
 	parts    barParts
 	excluded bool
 	hotkey   string
 	beat     time.Time // the window thread was alive
+	lit      bool      // the red dot blinks
 	work     []func()
 
 	// Only the window thread uses these.
-	lit        bool
 	hidden     int // captures in progress
 	scale      int
 	width      int // the bar only grows, so it does not jump while counting down
@@ -613,15 +614,18 @@ func (b *winIndicator) place() error {
 	work := ms[0].Work.screen()
 	p := b.look(scale).parts(b.width, work.W-16)
 	b.width = p.w
-	x, y := work.X, work.Y+work.H
-	if time.Now().Before(b.dodgeUntil) {
-		x, y = int(b.dodge.X), int(b.dodge.Y)
+	avoiding := func(x, y int) screenRect {
+		nx, ny := dodgeAnchor(work, p.w, p.h, x, y)
+		return screenRect{nx, ny, p.w, p.h}
 	}
-	area := screenRect{W: p.w, H: p.h}
-	area.X, area.Y = dodgeAnchor(work, p.w, p.h, x, y)
+	home := avoiding(work.X, work.Y+work.H)
+	area := home
+	if time.Now().Before(b.dodgeUntil) {
+		area = avoiding(int(b.dodge.X), int(b.dodge.Y))
+	}
 	b.mu.Lock()
 	hwnd, moved := b.hwnd, area != b.area
-	b.area, b.parts = area, p
+	b.area, b.home, b.parts = area, home, p
 	b.mu.Unlock()
 	if moved {
 		procSetWindowPos().Call(hwnd, 0, uintptr(area.X), uintptr(area.Y), uintptr(area.W), uintptr(area.H), swpNoActivate|swpNoZOrder)
@@ -631,9 +635,8 @@ func (b *winIndicator) place() error {
 }
 
 func (b *winIndicator) tick(hwnd uintptr) {
-	b.lit = !b.lit
 	b.mu.Lock()
-	b.beat = time.Now()
+	b.lit, b.beat = !b.lit, time.Now()
 	b.mu.Unlock()
 	b.place()
 	if b.hidden == 0 && !b.onTop() {
@@ -743,8 +746,14 @@ func (b *winIndicator) Rect() screenRect {
 // Dodge returns when the bar is out of the way. It goes back by itself.
 func (b *winIndicator) Dodge(x, y int) {
 	const margin = 12
-	r := b.Rect()
-	if r.W == 0 || !(screenRect{r.X - margin, r.Y - margin, r.W + 2*margin, r.H + 2*margin}).contains(x, y) {
+	near := func(r screenRect) bool {
+		return screenRect{r.X - margin, r.Y - margin, r.W + 2*margin, r.H + 2*margin}.contains(x, y)
+	}
+	b.mu.Lock()
+	// While it makes way it must not come home under the next click either.
+	inTheWay := b.hwnd != 0 && (near(b.area) || near(b.home))
+	b.mu.Unlock()
+	if !inTheWay {
 		return
 	}
 	b.onThread(func(uintptr) {
@@ -767,20 +776,26 @@ func (b *winIndicator) HideForCapture() (restore func()) {
 	if b.ExcludedFromCapture() {
 		return func() {}
 	}
-	if !b.onThread(func(hwnd uintptr) {
+	hid := false // only the window thread uses this
+	b.onThread(func(hwnd uintptr) {
+		hid = true
 		b.hidden++
 		procShowWindow().Call(hwnd, swHide)
-	}) {
-		return func() {}
-	}
+	})
 	time.Sleep(50 * time.Millisecond) // the screen is composed again
-	return sync.OnceFunc(func() {
+	// A busy window thread may hide the bar only after onThread gave up, so
+	// restore is queued behind it in any case.
+	return func() {
 		b.onThread(func(hwnd uintptr) {
+			if !hid {
+				return
+			}
+			hid = false
 			if b.hidden--; b.hidden == 0 {
 				procShowWindow().Call(hwnd, swShowNoActivate)
 			}
 		})
-	})
+	}
 }
 
 func (b *winIndicator) HotkeyLabel() string {
