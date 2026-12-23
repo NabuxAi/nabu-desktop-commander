@@ -79,10 +79,11 @@ fi
 if [[ -n "$full" ]]; then
   step 'six targets' cross
   step 'update signing' "$GO" test scripts/sign-ota.go scripts/sign-ota_test.go
+  if command -v node > /dev/null; then step 'tests/dashboard-surface-browser.mjs' node tests/dashboard-surface-browser.mjs; else skip 'tests/dashboard-surface-browser.mjs' 'node is missing'; fi
   if [[ -n "$python" ]]; then
     step 'scripts/test-browser-crm-report.py' "$python" scripts/test-browser-crm-report.py
     step 'android release check' "$python" -m unittest discover -s android -p 'test_release_preflight.py'
-    for file in tests/connected_accounts_browser.py tests/dashboard_surface_browser.py; do
+    for file in tests/connected_accounts_browser.py; do
       if [[ ! -f "$file" ]]; then skip "$file" 'not there'
       elif ! "$python" -c 'import playwright' 2> /dev/null; then skip "$file" 'Playwright is missing'
       else step "$file" env -C "$tmp" "$python" "$PWD/$file"; fi

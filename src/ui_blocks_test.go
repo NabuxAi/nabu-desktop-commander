@@ -19,12 +19,17 @@ var uiBlocks = map[string]uiBlock{
 	"early": {"ui/nabu-early.js", "/*<nabu-early v1>*/", "/*</nabu-early>*/", 600},
 }
 
-// uiRequiredPages lists the pages that must carry the shared blocks. The dashboard joins in wave 3.
+// uiRequiredPages lists the public pages that must carry the shared blocks. They load nothing and ask for nothing.
 var uiRequiredPages = map[string][]string{
 	"landing.html":       {"theme", "ui", "early"},
 	"trust/privacy.html": {"theme"},
 	"trust/terms.html":   {"theme"},
 	"trust/support.html": {"theme"},
+}
+
+// uiAppPages carry the shared blocks too, but they talk to the gateway, so the rules for the public pages do not fit them.
+var uiAppPages = map[string][]string{
+	"dashboard.html": {"theme", "ui", "early"},
 }
 
 func uiRead(t *testing.T, file string) string {
@@ -50,12 +55,14 @@ func uiBetween(t *testing.T, name, page, open, close string) string {
 }
 
 func TestSharedUIBlocksIdentical(t *testing.T) {
-	for file, names := range uiRequiredPages {
-		page := uiRead(t, file)
-		for _, n := range names {
-			b := uiBlocks[n]
-			if uiBetween(t, file, page, b.open, b.close) != uiRead(t, b.source) {
-				t.Errorf("%s differs from %s: run go run scripts/sync-ui.go from the repository root", file, b.source)
+	for _, pages := range []map[string][]string{uiRequiredPages, uiAppPages} {
+		for file, names := range pages {
+			page := uiRead(t, file)
+			for _, n := range names {
+				b := uiBlocks[n]
+				if uiBetween(t, file, page, b.open, b.close) != uiRead(t, b.source) {
+					t.Errorf("%s differs from %s: run go run scripts/sync-ui.go from the repository root", file, b.source)
+				}
 			}
 		}
 	}
