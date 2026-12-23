@@ -55,6 +55,7 @@ type controlRuntime struct {
 
 	syncing sync.Mutex // one sync call at a time
 	probing sync.Mutex // one look at the capabilities at a time
+	loading sync.Mutex // one look at the configuration at a time, so the newest counts
 
 	auditMu sync.Mutex
 	audit   *controlAudit
@@ -207,6 +208,8 @@ func (rt *controlRuntime) close() {
 // mode it began in. A lower mode ends it too, because "ask" means that somebody
 // here approved it, and nobody did when it began unattended.
 func (rt *controlRuntime) reload() (end bool) {
+	rt.loading.Lock()
+	defer rt.loading.Unlock()
 	mode, why := controlModeOff, ""
 	conf := ControlConfig{Mode: controlModeOff}
 	if cfg, e := controlCLIRead(rt.path); e != nil {
@@ -599,7 +602,7 @@ func controlLeaseResult(exit int, code string, answer any, shot *controlLeaseSho
 // computer (mode ask), the bar, and only then a live lease.
 func (rt *controlRuntime) execSession(ctx context.Context, j *Job) Result {
 	var q ControlSessionRequest
-	bad := controlLeaseDecode(j, &q) != nil || q.SessionID == "" || len(q.SessionID) > 128 || q.DeviceID != rt.cfg.DeviceID
+	bad := controlLeaseDecode(j, &q) != nil || q.SessionID == "" || q.SessionID != controlCleanText(q.SessionID, 128) || q.DeviceID != rt.cfg.DeviceID
 	client, purpose := controlCleanText(q.Client, 80), controlCleanText(q.Purpose, controlPurposeMax)
 	refuse := func(code, why string) Result {
 		_ = rt.note(ControlAuditEntry{Event: "refused", Session: controlCleanText(q.SessionID, 128), Job: j.ID, Client: client, Action: opControlSession, Result: "refused", Reason: code})
@@ -697,7 +700,7 @@ func (rt *controlRuntime) execSession(ctx context.Context, j *Job) Result {
 		}
 		return fail(1, "no_indicator", strings.TrimSuffix(missing+" cannot be provided on this computer: "+controlCleanText(why, 500), ": "))
 	}
-	if e := controlLeaseMarkerWrite(rt.cfg.DeviceID); e != nil {
+	if e := rt.mark(l); e != nil {
 		return fail(2, "audit_error", "the session marker cannot be written on this computer")
 	}
 	if e := rt.note(ControlAuditEntry{Event: "session_requested", Session: l.id, Job: j.ID, Client: client, Mode: mode, Goal: purpose}); e != nil {
@@ -752,7 +755,7 @@ func (rt *controlRuntime) execSession(ctx context.Context, j *Job) Result {
 		case <-l.ctx.Done():
 		}
 	}()
-	if e := controlLeaseMarkerWrite(rt.cfg.DeviceID); e != nil { // its age counts from here
+	if e := rt.mark(l); e != nil { // its age counts from here
 		return fail(2, "audit_error", "the session marker cannot be written on this computer")
 	}
 	if e := rt.note(ControlAuditEntry{Event: "session_granted", Session: l.id, Job: j.ID, Client: client, Mode: mode, Keys: hotkey, Goal: purpose}); e != nil {
@@ -795,6 +798,17 @@ func (rt *controlRuntime) execSession(ctx context.Context, j *Job) Result {
 	g.ExpiresIn = max(0, int(l.left().Seconds()))
 	rt.mu.Unlock()
 	return controlLeaseResult(0, "", g, shot)
+}
+
+// mark writes the marker that keeps the control command from raising the mode.
+// Not once the session is over: end has removed the marker, or is about to.
+func (rt *controlRuntime) mark(l *controlLease) error {
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	if l.over {
+		return nil
+	}
+	return controlLeaseMarkerWrite(rt.cfg.DeviceID)
 }
 
 // ask puts the question to the person at this computer. Only a clear yes while

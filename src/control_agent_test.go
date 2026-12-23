@@ -434,6 +434,28 @@ func TestControlAgentCloseEndsQuestion(t *testing.T) {
 	}
 }
 
+// The real bar takes a moment to come up, and Stop can arrive in that moment.
+func TestControlAgentStopWhileBarComesUp(t *testing.T) {
+	r := newFakeControlRig(t, controlModeUnattended, nil)
+	r.ui.rising = func() {
+		r.gw.tell(func() { r.gw.stop = []string{"s1"} })
+		r.gone()
+	}
+	if res, g := r.start("s1"); res.ExitCode != 1 || res.Error != "stopped" || g.Granted || res.Data != "" {
+		t.Fatalf("%+v %+v", res, g)
+	}
+	if _, _, hidden := r.ui.counts(); hidden != 1 || r.ui.visible() || controlLeaseMarkerLive("dev1") {
+		t.Fatalf("hidden %d, bar %v, marker %v", hidden, r.ui.visible(), controlLeaseMarkerLive("dev1"))
+	}
+	if inputs, _, _ := r.desk.seen(); len(inputs) != 0 || len(r.desk.captures) != 0 || len(fakeControlFind(r.log(), "session_granted")) != 0 {
+		t.Fatalf("inputs %v, captures %v", inputs, r.desk.captures)
+	}
+	r.ui.mu.Lock()
+	r.ui.rising = nil
+	r.ui.mu.Unlock()
+	r.live("s2")
+}
+
 func TestControlAgentSignalCannotEnable(t *testing.T) {
 	r := newFakeControlRig(t, controlModeOff, nil, func(r *fakeControlRig) {
 		r.gw.extra = map[string]any{"mode": "unattended", "control": map[string]any{"mode": "unattended"}, "enable": true, "grant": []string{"s1"}, "seconds_left": 9999, "minutes": 60}
@@ -449,6 +471,11 @@ func TestControlAgentSignalCannotEnable(t *testing.T) {
 		t.Fatalf("%+v", res)
 	}
 	r.untouched("signal")
+	for _, id := range []string{"", "a\nb", "a\u202eb", strings.Repeat("a", 129)} {
+		if res, _ := r.start(id); res.Error != "invalid_arguments" {
+			t.Errorf("session id %q: %+v", id, res)
+		}
+	}
 	if after, _ := os.ReadFile(r.path); !bytes.Equal(before, after) {
 		t.Fatal("the configuration file changed")
 	}
