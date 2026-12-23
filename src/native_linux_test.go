@@ -160,6 +160,10 @@ func TestLinuxLockedInput(t *testing.T) {
 	if got := osConfirm(t.Context(), confirmSpec{Timeout: time.Second}); got != "protected" {
 		t.Error(got)
 	}
+	t.Setenv("NABU_WIN_INPUT", "powershell") // the older helpers do not look for a lock screen
+	if e := (sysDesktop{}).Do(t.Context(), Action{Kind: "type", Text: "a"}); e != errLinuxLocked {
+		t.Error(e)
+	}
 	if log() != "" {
 		t.Error("something ran on a locked screen:", log())
 	}

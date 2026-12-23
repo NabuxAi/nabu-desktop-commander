@@ -174,10 +174,10 @@ func nativeDefault() *nativeDesktop {
 }
 
 // sysNative is the adapter sysDesktop uses, or nil for the older helper
-// processes. macOS keeps those. NABU_WIN_INPUT=powershell brings them back for
-// diagnosis; the input gate applies either way.
+// processes. macOS keeps those. NABU_WIN_INPUT=powershell brings them back on
+// Windows for diagnosis; the input gate applies either way.
 func sysNative() *nativeDesktop {
-	if runtime.GOOS == "darwin" || os.Getenv("NABU_WIN_INPUT") == "powershell" {
+	if runtime.GOOS == "darwin" || runtime.GOOS == "windows" && os.Getenv("NABU_WIN_INPUT") == "powershell" {
 		return nil
 	}
 	return nativeDefault()
