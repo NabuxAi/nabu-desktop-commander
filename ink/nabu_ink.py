@@ -79,7 +79,7 @@ class Grip(QLabel):
 class Toolbar(QWidget):
     def __init__(self):
         super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
-        self.setWindowTitle("Nabu Ink 0.7.0-beta.9 · Nabu Pilot")
+        self.setWindowTitle("Nabu Ink 0.7.0-beta.10 · Nabu Pilot")
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setStyleSheet(STYLE)
         self.boards, self.swatches = {}, {}

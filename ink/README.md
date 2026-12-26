@@ -1,8 +1,8 @@
-# Nabu Ink & Pilot · 0.7.0-beta.9
+# Nabu Ink & Pilot · 0.7.0-beta.10
 
 Desktop companion for Nabu Desktop Commander. The three modes are pen, screen guidance, and supervised computer use. GUI-Owl 1.5 is a selectable local provider. The Nabu Pilot engine prepares the prompt, validates each proposed action and dispatches locally approved input. No proprietary model weights are included.
 
-## Windows and Mac beta 9
+## Windows and Mac beta 10
 
 ### Follow a drawing across commands
 
@@ -30,7 +30,7 @@ Use **ASR** on the drawing toolbar or right-click the small indicator and select
 
 Windows x64 and Apple Silicon packages contain the Persian, English/Russian/Ukrainian and Arabic models. On Mac, install with Python 3.12 or 3.13 on macOS 14+ Apple Silicon to enable the TinyASR picker. Intel Mac uses Whisper. Additional models download over HTTPS only after you choose them. Sizes and SHA-256 hashes are in tiny-packs.json. The cache is under ~/.nabu-ink-models/tiny-languages.
 
-**Chrome** is optional. On Windows, enable the local bridge in setup. On Mac run Install-Mac.command, then right-click the indicator and choose Chrome bridge settings → Enable. Load the extracted Chrome folder as an unpacked extension in Developer mode at chrome://extensions. Keep the folder on disk. Click Nabu Pilot on a regular website to use its controls. Connect Pilot shares visible page text and controls with local clients for up to 15 minutes. Only connect on trusted pages. Clicks, form edits and navigation from MCP require review. Switch tabs or press Disconnect to end access. Use the menu to remove host registration. Try “Chrome scroll down” or “کروم برو پایین”. For local stdio clients use Copy Chrome MCP config. The cloud connector does not gain browser permissions.
+**Chrome 0.9.0** is optional. Enable the local Chrome bridge in Windows setup or in Chrome bridge settings on Mac. Load the extracted Chrome folder as an unpacked extension, then choose All tabs → Allow web tabs. Choose Connect all tabs separately to enable multi-window Pilot commands and local MCP access. See Chrome/README.md for site permissions and review steps.
 
 در نوار نقاشی، ASR را بزن، زبان را انتخاب کن و بعد Speak را بزن. برای فعال ماندن میکروفون نیازی به گفتن «نابو» نیست مگر اینکه حالت 24/7 را فعال کرده باشی. فرمان «یک آدم فضایی سبز بکش» را هم امتحان کن. زبان گفتار را جداگانه انتخاب کن. گزینهٔ دانلود همه، مدل‌ها را روی دستگاه نگه می‌دارد و نیازی به اجرای هم‌زمان آن‌ها ندارد.
 
@@ -61,7 +61,7 @@ rustc --edition=2024 --crate-name tinyasr --crate-type cdylib --cfg 'feature="st
 Place fa.tzf.gz and silero_vad.onnx.gz from the pinned URLs in catalog.json next to the DLL. Check both model hashes. When rebuilding, verify your local DLL and update DLL_SHA in tiny_windows.py to match the trusted build. Recreate the package manifest for a new version. The Go helper and launcher source is included in CommanderSource in the Windows ZIP. To build from there use Go with GOOS=windows and GOARCH=amd64.
 
 ```sh
-go build -trimpath -ldflags "-s -w -X main.version=0.7.0-beta.9" -o nabu-windows-amd64.exe .
+go build -trimpath -ldflags "-s -w -X main.version=0.7.0-beta.10" -o nabu-windows-amd64.exe .
 go build -trimpath -ldflags "-s -w" -o NabuChrome.exe ./cmd/chrome-pilot
 go build -trimpath -ldflags "-s -w -H=windowsgui" -o NabuPilot.exe ./cmd/pilot-launcher
 ```

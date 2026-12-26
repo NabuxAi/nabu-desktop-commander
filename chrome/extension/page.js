@@ -1,3 +1,4 @@
+import { eligible } from "./tabs.js";
 // Runs in Chrome's isolated world in one top-level document. Never evaluate page text.
 export async function pageAction(a) {
   if (!/^https?:$/.test(location.protocol))
@@ -70,7 +71,10 @@ export async function pageAction(a) {
     setTimeout(() => marker.remove(), 5000);
   };
   if (a.op === "status")
-    return { site: location.hostname, origin: location.origin };
+    return {
+      site: location.host || location.hostname,
+      origin: location.origin,
+    };
   if (a.op === "clear") {
     clear();
     return { cleared: true };
@@ -231,12 +235,16 @@ export async function pageAction(a) {
   return { changed: true, label };
 }
 
-export async function identify() {
-  const [tab] = await chrome.tabs.query({
-    active: true,
-    lastFocusedWindow: true,
-  });
-  if (!tab?.id || tab.incognito) throw Error("Choose a regular tab.");
+export async function identify(tabId) {
+  const [tab] =
+    tabId !== undefined
+      ? [await chrome.tabs.get(tabId)]
+      : await chrome.tabs.query({
+          active: true,
+          lastFocusedWindow: true,
+        });
+  if (!tab?.id || tab.incognito || (tabId !== undefined && !eligible(tab)))
+    throw Error("Choose a regular tab.");
   const [hit] = await chrome.scripting.executeScript({
     target: { tabId: tab.id },
     func: pageAction,
@@ -249,11 +257,12 @@ export async function identify() {
     windowId: tab.windowId,
     documentId: hit.documentId,
     site: hit.result.site,
+    targeted: tabId !== undefined,
   };
 }
 
 export async function run(scope, a) {
-  const current = await identify();
+  const current = await identify(scope.targeted ? scope.tabId : undefined);
   if (
     current.tabId !== scope.tabId ||
     current.documentId !== scope.documentId ||

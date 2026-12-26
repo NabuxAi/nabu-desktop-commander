@@ -2,15 +2,10 @@
   "manifest_version": 3,
   "minimum_chrome_version": "116",
   "name": "Nabu Chrome Pilot",
-  "version": "0.8.0",
-  "description": "Navigate, find and highlight page controls. Connect a selected tab to local Nabu voice commands or an MCP client.",
+  "version": "0.9.0",
+  "description": "Search, organize and control web tabs across Chrome windows. Optionally connect local Nabu Pilot voice or MCP.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA8HEMKQz3qGcibbNilS57Ap6nTTa2vjTFW2cy62GFjuSBgReCSzPXzmUFx7HC1uo864jwA98qEBYfaHhjOQTU3tqXQCisWzC3w7vBWoJvjCcMP1mXE7Ks7kM+Yqll2vrFMeLNOvs9yY+OO488OLoEiVv8NXKD29geyoiX62YGYonnT8stSBzamBWXZBVaUM6uqRLGsw2KZbxirUj6/watRf8DOjaWKN9Jzo53GQBEIKUw6LG9Dj8RN0AFe8kzpuonTZ90xIUF7TwGJzLfmZgzV4mSV/jaFOEJMxP2omKOzT1Ji0I1mpZzG+MOAXKcwCXmexPqXFEOQp1CLx6av+fohQIDAQAB",
-  "permissions": [
-    "activeTab",
-    "scripting",
-    "storage",
-    "nativeMessaging"
-  ],
+  "permissions": ["activeTab", "scripting", "storage", "nativeMessaging"],
   "icons": {
     "16": "icons/nabu-16.png",
     "32": "icons/nabu-32.png",
@@ -33,5 +28,6 @@
   },
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'none'"
-  }
+  },
+  "optional_host_permissions": ["http://*/*", "https://*/*"]
 }

@@ -113,7 +113,7 @@ class Panel(Sky):
                 )
             top.addWidget(b)
         top.addStretch()
-        top.addWidget(label("Nabu Desktop Commander   ·   0.7.0 β9"))
+        top.addWidget(label("Nabu Desktop Commander   ·   0.7.0 β10"))
         top.addStretch()
         top.addSpacing(62)
         self.views = QStackedWidget()

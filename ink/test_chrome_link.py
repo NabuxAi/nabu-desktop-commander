@@ -32,6 +32,34 @@ class ChromeLinkTest(unittest.TestCase):
             bridge.validate({"op": "click", "ref": "f" * 16})["op"], "click"
         )
 
+    def test_multiple_tabs(self):
+        self.assertEqual(
+            bridge.voice_command("کروم برو به تب ۳"),
+            {"op": "activate_tab", "position": 3},
+        )
+        self.assertEqual(bridge.voice_command("کروم تب بعدی"), {"op": "next_tab"})
+        self.assertEqual(bridge.voice_command("chrome mute tab"), {"op": "mute_tab"})
+        for args in [
+            {"op": "list_tabs", "offset": 90},
+            {"op": "controls", "tabId": 15},
+            {"op": "activate_tab", "position": 3},
+            {"op": "move_tab", "windowId": 7, "position": 1, "tabId": 2},
+            {"op": "fill", "tabId": 9, "ref": "f" * 16, "text": "ok"},
+        ]:
+            self.assertEqual(bridge.validate(args), args)
+        for args in [
+            {"op": "list_tabs", "tabId": 13},
+            {"op": "next_tab", "tabId": 3},
+            {"op": "close_tab", "tabId": False},
+            {"op": "controls", "tabId": -1},
+            {"op": "move_tab"},
+            {"op": "activate_tab", "position": 2, "tabId": 5},
+            {"op": "activate_tab"},
+            {"op": "find", "text": "hi", "windowId": 13},
+        ]:
+            with self.assertRaises(ValueError):
+                bridge.validate(args)
+
     def test_native_pipe_to_local_stdio(self):
         with tempfile.TemporaryDirectory() as tmp:
             env = dict(os.environ, HOME=tmp, USERPROFILE=tmp)
@@ -66,17 +94,29 @@ class ChromeLinkTest(unittest.TestCase):
                 try:
                     send({"hello": 1})
                     self.assertTrue(read()["ready"])
-                    for i, op in enumerate(("down", "back")):
+                    for i, op in enumerate(
+                        (
+                            "down",
+                            "back",
+                            "list_tabs",
+                            "mute_tab",
+                            "controls",
+                            "activate_tab",
+                        )
+                    ):
+                        params = {"op": op}
+                        if i >= 3:
+                            params["tabId"] = 91
                         query = dict(
                             jsonrpc="2.0",
                             method="tools/call",
-                            params={"name": "chrome_pilot", "arguments": {"op": op}},
+                            params={"name": "chrome_pilot", "arguments": params},
                             id=i,
                         )
                         mcp.stdin.write(json.dumps(query).encode() + b"\n")
                         mcp.stdin.flush()
                         req = read()
-                        self.assertEqual(req["args"], {"op": op})
+                        self.assertEqual(req["args"], params)
                         send(
                             {
                                 "id": req["id"],

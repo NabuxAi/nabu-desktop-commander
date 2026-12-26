@@ -13,7 +13,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.7.0-beta.9"
+VERSION = "0.7.0-beta.10"
 NAME = "Nabu Pilot " + VERSION
 
 
@@ -86,7 +86,7 @@ def mac_app(dst, apps):
             CFBundleIconFile="commander.icns",
             CFBundleIdentifier="com.nabuxai.nabupilot.desktop",
             CFBundleShortVersionString="0.7.0",
-            CFBundleVersion="709",
+            CFBundleVersion="710",
             NSMicrophoneUsageDescription="Recognize spoken commands locally while the microphone is enabled.",
             NSHighResolutionCapable=True,
         )

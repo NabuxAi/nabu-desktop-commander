@@ -185,3 +185,116 @@ output:not(:empty) {
 [hidden] {
   display: none !important;
 }
+body {
+  width: 404px;
+  max-height: 595px;
+  overflow-y: auto;
+}
+header {
+  padding: 10px 16px;
+}
+main {
+  padding: 11px 15px;
+}
+nav {
+  margin-bottom: 10px;
+  background: #1c2136;
+  border-radius: 11px;
+  padding: 4px;
+}
+nav button {
+  flex: 1;
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+nav [aria-pressed="true"] {
+  background: #423674;
+  border-color: #6f61b2;
+  color: white;
+}
+#enable,
+.batch {
+  margin-top: 10px;
+}
+input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex-shrink: 0;
+}
+.summary,
+.summary label,
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.summary {
+  justify-content: space-between;
+  margin: 10px 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+#rows {
+  overflow-y: auto;
+  max-height: 213px;
+  overscroll-behavior: contain;
+}
+.group {
+  position: sticky;
+  top: 0;
+  color: var(--muted);
+  background: #101320;
+  padding: 4px 0;
+  font-size: 11px;
+  letter-spacing: 0.35px;
+}
+.tab {
+  padding: 6px 5px;
+  border-bottom: 1px solid #292e43;
+}
+.tab.active {
+  background: #1a2537;
+  border-radius: 9px;
+}
+.tab.active b {
+  color: var(--accent);
+}
+.tabName {
+  flex: 1;
+  background: none;
+  border: none;
+  text-align: start;
+  padding: 3px 4px;
+}
+.tabName * {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tabName small {
+  color: var(--muted);
+  font-weight: 400;
+  direction: ltr;
+  text-align: match-parent;
+}
+.tools {
+  padding: 5px 9px;
+  font-size: 12px;
+}
+#disable {
+  font-size: 11px;
+  background: none;
+  border: 0;
+  color: var(--muted);
+  margin-top: 4px;
+}
+#batch {
+  min-width: 75px;
+}
+#legend {
+  overflow-wrap: anywhere;
+}

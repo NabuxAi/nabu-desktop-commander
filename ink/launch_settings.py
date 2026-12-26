@@ -169,7 +169,7 @@ def restart(path):
 def chrome_setup(installation=False):
     from chrome_link import register
     if installation:
-        if not ask(tr("Enable the local Nabu Chrome bridge for this Windows user? Load the Chrome folder from the extracted package in Chrome. You choose when to connect each tab.","اتصال محلی کروم برای این کاربر ویندوز فعال شود؟ پوشهٔ Chrome را از بستهٔ استخراج‌شده در کروم بارگذاری کن. هر تب با انتخاب خودت وصل می‌شود.")):return
+        if not ask(tr("Enable the local Nabu Chrome bridge for this Windows user? Load the Chrome folder from the extracted package in Chrome. Choose one tab or all web tabs in the extension.","اتصال محلی کروم برای این کاربر ویندوز فعال شود؟ پوشهٔ Chrome را از بستهٔ استخراج‌شده در کروم بارگذاری کن. یک تب یا همهٔ تب‌های وب را در افزونه انتخاب کن.")):return
         enable=True
     else:
         choices=[tr("Enable","فعال‌سازی"),tr("Remove registration","حذف اتصال")]
@@ -178,7 +178,7 @@ def chrome_setup(installation=False):
         enable=choice==choices[0]
     try:
         register(enable)
-        if not installation:inform(tr("Enabled. Connect a tab from the Nabu icon.","فعال شد. از آیکون نابو تب را وصل کن.") if enable else tr("Removed. Disconnect any existing tab from the extension.","حذف شد. اتصال تب فعلی را از افزونه قطع کن."))
+        if not installation:inform(tr("Enabled. Connect one or all tabs from the Nabu icon.","فعال شد. از آیکون نابو یک یا همهٔ تب‌ها را وصل کن.") if enable else tr("Removed. Disconnect any existing tab from the extension.","حذف شد. اتصال تب فعلی را از افزونه قطع کن."))
     except (OSError,ValueError,KeyError):
         inform(tr("Chrome bridge setup failed. Reinstall Pilot and retry from the menu.","اتصال کروم برقرار نشد. برنامه را دوباره نصب کن و از منو تلاش کن."))
 

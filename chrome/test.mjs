@@ -20,6 +20,10 @@ assert.deepEqual(manifest.permissions.sort(), [
   "storage",
 ]);
 assert(!manifest.host_permissions);
+assert.deepEqual(manifest.optional_host_permissions, [
+  "http://*/*",
+  "https://*/*",
+]);
 for (const [s, file] of Object.entries(manifest.icons)) {
   const b = await read(file);
   assert.equal(b.readUInt32BE(16), +s);
@@ -69,6 +73,7 @@ const port = {
   },
 };
 globalThis.chrome = {
+  permissions: { contains: async () => false, onRemoved: event() },
   storage: { session: db, onChanged: change },
   action: {
     setBadgeBackgroundColor: async () => {},
@@ -146,3 +151,167 @@ await chrome.tabs.onActivated.emit({ tabId: 7 });
 assert.equal(state.link, undefined);
 assert(port.stopped);
 console.log("Chrome package, scope, review, disconnect OK");
+
+const tabs = [
+  {
+    id: 11,
+    windowId: 5,
+    index: 0,
+    url: "https://demo.test/one?private=test",
+    title: "Page 1",
+    active: true,
+  },
+  {
+    id: 12,
+    windowId: 5,
+    index: 1,
+    url: "https://demo.test/two",
+    title: "Page 2",
+  },
+  {
+    id: 13,
+    windowId: 7,
+    index: 0,
+    url: "https://demo.test/three",
+    title: "Page 3",
+    active: true,
+  },
+  {
+    id: 14,
+    windowId: 7,
+    index: 1,
+    url: "https://demo.test/four",
+    title: "Page 4",
+  },
+  {
+    id: 15,
+    windowId: 5,
+    index: 2,
+    url: "chrome://settings/",
+    title: "Settings",
+  },
+  {
+    id: 16,
+    windowId: 9,
+    index: 0,
+    url: "https://demo.test",
+    incognito: true,
+    title: "Private",
+  },
+  {
+    id: 17,
+    windowId: 5,
+    index: 3,
+    url: "https://chromewebstore.google.com/",
+    title: "Store",
+  },
+];
+let foreground = 5;
+const getTab = (id) => tabs.find((t) => t.id === id);
+const docs = new Map(tabs.map((t) => [t.id, "doc" + t.id]));
+const events = [];
+Object.assign(chrome.tabs, {
+  query: async (q) =>
+    q.active ? tabs.filter((t) => t.active && t.windowId === foreground) : tabs,
+  get: async (id) => getTab(id),
+  update: async (id, change) => {
+    const tab = getTab(id);
+    if (change.active) {
+      tabs
+        .filter((t) => t.windowId === tab.windowId)
+        .forEach((t) => (t.active = false));
+      await chrome.tabs.onActivated.emit({ tabId: id });
+    }
+    return Object.assign(tab, change);
+  },
+  move: async (id, { windowId, index }) =>
+    Object.assign(getTab(id), { windowId, index }),
+  duplicate: async (id) => ({ ...getTab(id), id: 22 }),
+  remove: async (id) => events.push([id, "remove"]),
+});
+chrome.windows.update = async (id) => {
+  foreground = id;
+  await chrome.windows.onFocusChanged.emit(id);
+};
+chrome.windows.get = async (id) => ({ type: "normal", incognito: id === 9 });
+chrome.scripting.executeScript = async ({ target, args: [a] }) => {
+  const id = target.tabId;
+  if (a.op === "status")
+    return [{ documentId: docs.get(id), result: { site: "demo.test" } }];
+  assert.deepEqual(target.documentIds, [docs.get(id)]);
+  events.push([id, a.op]);
+  return [{ result: { type: "button", label: getTab(id).title } }];
+};
+assert(!(await send({ op: "connect", multi: true })).ok);
+chrome.permissions.contains = async () => true;
+port.onMessage = event();
+port.onDisconnect = event();
+assert((await send({ op: "connect", multi: true })).ok);
+responses.pop();
+await port.onMessage.emit({ ready: true });
+assert(state.link.multi);
+let seq = 100;
+async function ask(args) {
+  const id = (seq++).toString(16).padStart(32, "0");
+  await port.onMessage.emit({ id, args });
+  if (state.review?.id === id) return id;
+  const r = responses.pop();
+  assert.equal(r.id, id);
+  return r;
+}
+async function approve(id) {
+  assert((await send({ op: "decision", id, approve: true })).ok);
+  return responses.pop();
+}
+const all = await ask({ op: "list_tabs" });
+assert.equal(all.data.total, 4);
+assert(!JSON.stringify(all).includes("private=test"));
+assert.equal(
+  (await ask({ op: "list_tabs", offset: 3 })).data.tabs[0].tabId,
+  14,
+);
+for (const tabId of [15, 16, 17, 99])
+  assert.equal((await ask({ op: "snapshot", tabId })).ok, false);
+assert.equal((await ask({ op: "down", tabId: 14 })).data.tabId, 14);
+assert.deepEqual(events.at(-1), [14, "down"]);
+assert.equal(foreground, 5);
+assert.equal((await ask({ op: "activate_tab", position: 2 })).data.tabId, 12);
+assert.equal((await ask({ op: "next_tab" })).data.tabId, 11);
+assert.equal((await ask({ op: "previous_tab" })).data.tabId, 12);
+assert.equal((await ask({ op: "activate_tab", tabId: 13 })).data.tabId, 13);
+assert.equal(foreground, 7);
+assert((await ask({ op: "mute_tab", tabId: 12 })).ok);
+assert(getTab(12).muted);
+assert((await ask({ op: "pin_tab", tabId: 14 })).ok);
+assert(getTab(14).pinned);
+const click = await ask({ op: "click", tabId: 11, ref: "f".repeat(16) });
+assert.equal(state.review.destination.tabId, 11);
+await chrome.tabs.onActivated.emit({ tabId: 14 });
+assert((await approve(click)).ok);
+assert.deepEqual(events.at(-1), [11, "click"]);
+const stale = await ask({
+  op: "fill",
+  tabId: 12,
+  ref: "f".repeat(16),
+  text: "Muscat",
+});
+docs.set(12, "new");
+await chrome.tabs.onUpdated.emit(12, { status: "loading" });
+assert.equal((await approve(stale)).ok, false);
+assert(!events.some((v) => v[1] === "fill"));
+const move = await ask({ op: "move_tab", tabId: 12, windowId: 7, position: 2 });
+assert((await approve(move)).ok);
+assert.equal(getTab(12).windowId, 7);
+assert(
+  !(await approve(await ask({ op: "move_tab", tabId: 12, windowId: 9 }))).ok,
+);
+assert((await approve(await ask({ op: "duplicate_tab", tabId: 14 }))).ok);
+assert((await approve(await ask({ op: "close_tab", tabId: 12 }))).ok);
+assert.deepEqual(events.at(-1), [12, "remove"]);
+assert(state.link.ready);
+chrome.permissions.contains = async () => false;
+await chrome.permissions.onRemoved.emit({});
+assert(!state.link);
+console.log(
+  "PASS multi-window, background actions, switching, destination checks, stale review, private and restricted exclusions, permission revocation",
+);

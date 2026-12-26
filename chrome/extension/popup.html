@@ -32,8 +32,40 @@
           ><button class="primary" id="approve" data-i="allow"></button>
         </div>
       </section>
+      <nav class="line">
+        <button id="pageView" data-i="page" aria-pressed="true"></button>
+        <button id="tabView" data-i="allTabs" aria-pressed="false"></button>
+      </nav>
+      <div id="manager" hidden>
+        <section id="welcome">
+          <strong data-i="allTabs"></strong>
+          <p data-i="permission"></p>
+          <button id="enable" class="primary" data-i="enable"></button>
+        </section>
+        <div id="workspace" hidden>
+          <div class="line">
+            <input id="filter" dir="auto" type="search" /><button
+              id="refresh"
+              data-i="refresh"
+            ></button>
+          </div>
+          <div class="line summary">
+            <label
+              ><input type="checkbox" id="all" /><span
+                data-i="matches"
+              ></span></label
+            ><span id="count"></span>
+          </div>
+          <div id="rows"></div>
+          <div class="line batch">
+            <select id="operation"></select
+            ><button class="primary" id="batch" data-i="run"></button>
+          </div>
+          <button id="disable" data-i="disable"></button>
+        </div>
+      </div>
       <fieldset id="commands" disabled>
-        <legend data-i="nav"></legend>
+        <legend id="legend" data-i="nav"></legend>
         <div class="grid">
           <button data-op="back" data-i="back"></button
           ><button data-op="reload" data-i="reload"></button
