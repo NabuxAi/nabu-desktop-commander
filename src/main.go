@@ -232,7 +232,8 @@ func (g *Gateway) adminOnly(h http.HandlerFunc) http.HandlerFunc {
 }
 func (g *Gateway) routes() http.Handler {
 	m := http.NewServeMux()
-	m.HandleFunc("GET /{$}", dashboard)
+	m.HandleFunc("GET /{$}", gatewayIndex)
+	m.HandleFunc("GET /pilot", mobileBoard)
 	m.HandleFunc("GET /connect", dashboard)
 	m.HandleFunc("GET /landing", landing)
  m.HandleFunc("GET /privacy", trustPage)

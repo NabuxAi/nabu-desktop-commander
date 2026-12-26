@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 from cloud_panel import Cloud
 from panel_art import brand_icon, line, Sky, Tile, Orb, TITLES
 import models
+from voice_hud import VoiceHUD
 
 CSS = """
 QLabel, QCheckBox, QPushButton, QListWidget {font-size:14px;color:#faf5ff;background:transparent;}
@@ -175,7 +176,7 @@ class Panel(Sky):
         self.net_btn.setCheckable(True)
         for b in (
             self.home_btn,
-            button("فرمان صوتی", "voice", lambda: ctl.open_mode(self.index(), True)),
+            button("فرمان صوتی", "voice", lambda: ctl.open_voice(True, self.index())),
             button("تنظیم مدل", "model", ctl.configure),
             button("جست‌وجوی مدل", "search", lambda: ctl.configure(True)),
             self.net_btn,
@@ -184,7 +185,9 @@ class Panel(Sky):
         sr.addStretch()
         self.state = label("پردازش روی دستگاه")
         sr.addWidget(self.state)
-        sr.addWidget(label("Ctrl + Shift + Space"))
+        sr.addWidget(
+            label("منوی پنل" if sys.platform == "linux" else "Ctrl + Shift + Space")
+        )
         sr.addSpacing(5)
         sr.addWidget(button("خروج کامل", "quit", ctl.quit))
         self.page(0)
@@ -283,6 +286,7 @@ class Resident:
         self.quitting = False
         self.panel = Panel(self)
         bar.resident = self
+        self.hud = VoiceHUD(self)
         bar.panel_button.show()
         available = (
             QSystemTrayIcon.isSystemTrayAvailable()
@@ -292,6 +296,7 @@ class Resident:
         self.tray = None
         self.menu = QMenu()
         self.menu.addAction(self.icon, "Nabu Desktop Commander", self.present)
+        self.menu.addAction("شروع فرمان صوتی", lambda: self.open_voice(True))
         self.menu.addSeparator()
         for i, t in enumerate(TITLES):
             self.menu.addAction(t, lambda checked=False, n=i: self.open_mode(n))
@@ -309,7 +314,10 @@ class Resident:
         self.app.aboutToQuit.connect(self.cleanup)
         self.app.applicationStateChanged.connect(self.reopened)
         self.away()
-        self.present()
+        if tray_available is None:
+            self.startup()
+        else:
+            self.present()
 
     def activated(self, reason):
         if reason in (QSystemTrayIcon.Trigger, QSystemTrayIcon.DoubleClick):
@@ -322,12 +330,35 @@ class Resident:
             and not self.bar.isVisible()
             and not self.bar.session.hidden
             and not self.panel.isVisible()
+            and not self.hud.isVisible()
             and not self.menu.isVisible()
         ):
             self.present()
 
+    def startup(self):
+        if sys.platform in ("darwin", "win32"):
+            self.open_voice(self.hud.auto.isChecked())
+        else:
+            self.present()
+
+    def open_voice(self, listen=True, mode=0):
+        if self.blocked():
+            return
+        if self.hud.isVisible() and self.bar.mic.isChecked():
+            self.hud.raise_()
+            self.hud.activateWindow()
+            return
+        self.away()
+        self.panel.hide()
+        for board in self.bar.boards.values():
+            board.show()
+        self.hud.show_center(listen, mode)
+
     def away(self):
+        self.hud.hide()
         self.bar.escape()
+        self.bar.voice.engine = "vosk"
+        self.bar.voice.app_names = None
         if self.bar.session.mode.currentIndex():
             self.bar.session.mode.setCurrentIndex(0)
         if self.bar.cloud.isChecked():
@@ -422,6 +453,7 @@ class Resident:
         self.app.quit()
 
     def cleanup(self):
+        self.hud.hide()
         if self.tray:
             self.tray.hide()
         self.panel.cloud.stop()
@@ -448,7 +480,7 @@ def launch(app, bar):
     def check():
         if wake.exists():
             wake.unlink(missing_ok=True)
-            ctl.present()
+            ctl.startup()
 
     tick = QTimer(ctl.panel, interval=750)
     tick.timeout.connect(check)

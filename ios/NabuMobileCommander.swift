@@ -84,7 +84,7 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
             let data=try await call("/v1/agent/register",["name":UIDevice.current.model])
             guard let reply=try JSONSerialization.jsonObject(with:data) as? [String:Any] else{throw MobileError.invalid}
             if reply["linked"] as? Bool == true{status="Linked; enable request checks";return}
-            guard let verify=reply["verify"] as? String,verify.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil,let url=URL(string:root+"/#verify="+verify) else{throw MobileError.invalid}
+            guard let verify=reply["verify"] as? String,verify.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil,let url=URL(string:root+"/connect#verify="+verify) else{throw MobileError.invalid}
             status="Complete verification in browser"
             _=await UIApplication.shared.open(url)
         }catch{status="Link unavailable"}
@@ -208,6 +208,7 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
         WindowGroup {
             NavigationStack {
                 Form {
+                    Section { NavigationLink("Nabu Pilot · نقاشی و فرمان صوتی") { PilotView().navigationTitle("Nabu Pilot").navigationBarTitleDisplayMode(.inline) } }
                     Section("Connection"){
                         Text(model.status)
                         Button("Link via NabuAuth"){Task{await model.link()}}.disabled(model.busy)

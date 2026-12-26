@@ -11,10 +11,37 @@ from commands import grammar, parse
 MODEL = Path(__file__).resolve().parent / "vosk-model-small-fa-0.42"
 
 
-def recognizer(model, rate):
+def recognizer(model, rate, apps=None):
     from vosk import KaldiRecognizer
 
-    return KaldiRecognizer(model, rate, json.dumps(grammar(), ensure_ascii=False))
+    words = grammar()
+    if apps is not None:
+        from commands import normalize
+
+        words.extend(
+            [
+                "ماشین حساب رو باز کن",
+                "ماشین حساب باز کن",
+                "سایت نابو باز کن",
+                "پنل رو باز کن",
+                "کروم رو باز کن",
+                "تلگرام رو باز کن",
+                "فایرفاکس را باز کن",
+                "سافاری رو باز کن",
+                "نوت پد رو باز کن",
+                "باز نکن",
+                "کلیک کن",
+                "اینجا کلیک کن",
+                "دوبار کلیک کن",
+                "اینتر بزن",
+                "تب",
+                "برو بالا",
+                "برو پایین",
+                "راهنما",
+            ]
+        )
+        words.extend(normalize(name) + " رو باز کن" for name in apps if normalize(name))
+    return KaldiRecognizer(model, rate, json.dumps(words, ensure_ascii=False))
 
 
 def hear(decoder, pcm):
@@ -24,6 +51,7 @@ def hear(decoder, pcm):
 
 
 class Voice(QThread):
+    level = Signal(float)
     phrase = Signal(str)
     partial = Signal(str)
     status = Signal(str)
@@ -34,6 +62,7 @@ class Voice(QThread):
         super().__init__(parent)
         self.stop_requested = threading.Event()
         self.model = None
+        self.app_names = None
         self.engine = "vosk"
         self.loaded = ""
         self.fallback = ""
@@ -48,27 +77,30 @@ class Voice(QThread):
         self.stop_requested.set()
 
     def run(self):
-        if self.engine == "vosk" and not MODEL.joinpath("am/final.mdl").exists():
+        engine = self.engine
+        if engine == "vosk" and not MODEL.joinpath("am/final.mdl").exists():
             self.error.emit("مدل فارسی پیدا نشد. راه‌انداز را دوباره اجرا کن.")
             return
         try:
+            import numpy as np
             import sounddevice as sd
             import vosk
             import speech
 
-            if self.engine != "vosk":
-                if self.loaded != self.engine:
+            if engine != "vosk":
+                if self.loaded != engine:
                     self.loaded = ""
                     self.asr = None
                     try:
-                        self.asr = speech.load(self.engine)
+                        self.asr = speech.load(engine)
                     except Exception:
-                        if not self.fallback or self.engine != "tinyasr":
+                        if not self.fallback or engine != "tinyasr":
                             raise
                         self.status.emit("انتقال به Whisper…")
-                        self.engine = self.fallback
-                        self.asr = speech.load(self.engine)
-                    self.loaded = self.engine
+                        engine = self.fallback
+                        self.engine = engine
+                        self.asr = speech.load(engine)
+                    self.loaded = engine
                 self.asr.begin()
             elif self.model is None:
                 self.status.emit("آماده‌سازی گفتار فارسی…")
@@ -81,7 +113,11 @@ class Voice(QThread):
             if rate < 16000:
                 self.error.emit("میکروفون با نرخ ۱۶ کیلوهرتز یا بیشتر انتخاب کن.")
                 return
-            decoder = recognizer(self.model, rate) if self.engine == "vosk" else None
+            decoder = (
+                recognizer(self.model, rate, self.app_names)
+                if engine == "vosk"
+                else None
+            )
             chunks = queue.Queue(maxsize=12)
 
             def receive(data, frames, clock, status):
@@ -94,7 +130,11 @@ class Voice(QThread):
             if self.stop_requested.is_set():
                 return
             with sd.RawInputStream(
-                dtype="int16", channels=1, samplerate=rate, blocksize=rate // 10, callback=receive
+                dtype="int16",
+                channels=1,
+                samplerate=rate,
+                blocksize=rate // 10,
+                callback=receive,
             ):
                 self.active.emit()
                 end = time.monotonic() + 60
@@ -103,10 +143,27 @@ class Voice(QThread):
                         pcm = chunks.get(timeout=0.12)
                     except queue.Empty:
                         continue
+                    samples = np.frombuffer(pcm, dtype="<i2").astype("float32")
+                    if len(samples):
+                        self.level.emit(
+                            min(
+                                1.0, float(np.sqrt(np.mean(samples * samples))) / 6000.0
+                            )
+                        )
                     if decoder is not None:
                         text = hear(decoder, pcm)
+                        if not text:
+                            part = (
+                                json.loads(decoder.PartialResult())
+                                .get("partial", "")
+                                .strip()
+                            )
+                            if part:
+                                self.partial.emit(part)
                     else:
-                        text = self.asr.push(speech.resample(pcm, rate), self.partial.emit)
+                        text = self.asr.push(
+                            speech.resample(pcm, rate), self.partial.emit
+                        )
                         text = text.strip(" .؟!،؛:,")
                     if not text or self.stop_requested.is_set():
                         continue

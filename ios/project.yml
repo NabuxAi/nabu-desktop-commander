@@ -8,11 +8,20 @@ targets:
     deploymentTarget: "16.0"
     sources:
       - NabuMobileCommander.swift
+      - PilotView.swift
+      - path: pilot.html
+        buildPhase: resources
+      - path: Assets.xcassets
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.nabuxai.commander.ios
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_VERSION: "5.0"
-        MARKETING_VERSION: "0.1.0"
-        CURRENT_PROJECT_VERSION: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: Select a picture to annotate on this device.
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: Save a drawing when you choose Save Image.
+        INFOPLIST_KEY_NSCameraUsageDescription: Take a picture to mark up on your board.
+        MARKETING_VERSION: "0.7.0"
+        CURRENT_PROJECT_VERSION: "703"
         TARGETED_DEVICE_FAMILY: "1,2"

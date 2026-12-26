@@ -73,7 +73,7 @@ class Grip(QLabel):
 class Toolbar(QWidget):
     def __init__(self):
         super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
-        self.setWindowTitle("Nabu Ink 0.7.0-beta.2 · Nabu Pilot")
+        self.setWindowTitle("Nabu Ink 0.7.0-beta.3 · Nabu Pilot")
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setStyleSheet(STYLE)
         self.boards, self.swatches = {}, {}
@@ -351,7 +351,10 @@ class Toolbar(QWidget):
 
     def spoken(self, text):
         if self.mic.isChecked():
-            self.command(text)
+            if self.resident and self.resident.hud.isVisible():
+                self.resident.hud.dispatch(text)
+            else:
+                self.command(text)
 
     def voice_error(self, message):
         self.failed = True

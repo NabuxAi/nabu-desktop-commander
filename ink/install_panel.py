@@ -13,7 +13,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.7.0-beta.2"
+VERSION = "0.7.0-beta.3"
 NAME = "Nabu Pilot " + VERSION
 
 
@@ -22,9 +22,9 @@ def destination():
         return Path.home() / "Library/Application Support/NabuPilot" / VERSION
     if sys.platform == "win32":
         return Path(os.environ["LOCALAPPDATA"]) / "NabuPilot" / VERSION
-    raise RuntimeError(
-        "Use Start-Mac.command or Start-Windows.cmd on the supported platforms"
-    )
+    if sys.platform == "linux" and platform.machine().lower() in ("x86_64", "amd64"):
+        return Path.home() / ".local/share/NabuPilot" / VERSION
+    raise RuntimeError("Unsupported platform. The Linux package needs x86-64.")
 
 
 def verify(src):
@@ -86,7 +86,7 @@ def mac_app(dst, apps):
             CFBundleIconFile="commander.icns",
             CFBundleIdentifier="com.nabuxai.nabupilot.desktop",
             CFBundleShortVersionString="0.7.0",
-            CFBundleVersion="702",
+            CFBundleVersion="703",
             NSMicrophoneUsageDescription="Recognize spoken commands locally while the microphone is enabled.",
             NSHighResolutionCapable=True,
         )
@@ -130,6 +130,30 @@ def windows_link(dst):
     )
 
 
+def linux_link(dst):
+    folder = Path.home() / ".local/share/applications"
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / ("com.nabuxai.Pilot-" + VERSION + ".desktop")
+    if any(c in str(dst) for c in '\n\r"\\$' + chr(96) + '%'):
+        raise ValueError("Unsupported character in home directory")
+    exe = dst / ".venv/bin/python"
+    data = (
+        "[Desktop Entry]\nType=Application\nName=" + NAME + "\n"
+        + 'Exec="' + str(exe) + '" "' + str(dst / "nabu_ink.py") + '"\n'
+        + 'TryExec=' + str(exe) + '\n'
+        + 'Icon=' + str(dst / "commander.svg") + '\n'
+        + "Terminal=false\nCategories=Utility;Graphics;\n"
+    )
+    if target.is_symlink():
+        raise FileExistsError(target)
+    if not target.exists():
+        with target.open("x", encoding="utf-8") as out:
+            out.write(data)
+    elif target.read_text("utf-8") != data:
+        raise FileExistsError(target)
+    return target
+
+
 def install():
     dst = destination()
     print("Installing", NAME, "in", dst, flush=True)
@@ -137,6 +161,10 @@ def install():
     arch = "arm64" if platform.machine().lower() in ("arm64", "aarch64") else "amd64"
     if sys.platform == "darwin":
         (dst / "bin" / ("nabu-darwin-" + arch)).chmod(0o755)
+    elif sys.platform == "linux":
+        if platform.machine().lower() not in ("amd64", "x86_64"):
+            raise RuntimeError("Linux x86-64 required")
+        (dst / "bin/nabu-linux-amd64").chmod(0o755)
     elif arch != "amd64":
         raise RuntimeError("This Windows build requires x64")
     subprocess.run(
@@ -145,6 +173,10 @@ def install():
     if sys.platform == "darwin":
         path = mac_app(dst, Path.home() / "Applications")
         subprocess.run(["/usr/bin/open", str(path)], check=True)
+    elif sys.platform == "linux":
+        print("Applications menu entry", linux_link(dst), flush=True)
+        if os.environ.get("XDG_SESSION_TYPE") == "wayland":
+            print("Use an X11 session for the screen overlay and desktop control.")
     else:
         windows_link(dst)
         subprocess.Popen(

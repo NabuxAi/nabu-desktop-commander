@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -51,7 +52,7 @@ func panelConfig(base Config, raw []byte) (Config, error) {
 			return Config{}, bad
 		}
 		i, err := os.Lstat(path)
-		if err != nil || !(i.IsDir() && strings.EqualFold(filepath.Ext(path), ".app") || i.Mode().IsRegular() && strings.EqualFold(filepath.Ext(path), ".exe")) {
+		if err != nil || !(runtime.GOOS == "linux" && i.Mode().IsRegular() && i.Mode().Perm()&0111 != 0 || runtime.GOOS == "darwin" && i.IsDir() && strings.EqualFold(filepath.Ext(path), ".app") || runtime.GOOS == "windows" && i.Mode().IsRegular() && strings.EqualFold(filepath.Ext(path), ".exe")) {
 			return Config{}, bad
 		}
 	}

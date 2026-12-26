@@ -2,7 +2,15 @@
 
 MIT-licensed self-hosted development connector for explicitly enrolled machines. Go 1.25+. Use a dedicated non-admin account and only authorized devices. No hidden installation, elevation or OS permission bypass.
 
-## Nabu Ink and Pilot 0.7.0-beta.2
+## Nabu Ink and Pilot 0.7.0-beta.3
+
+[Linux desktop](ink/README.md) · [Android](android/README.md) · [iOS and iPadOS](ios/README.md) · [Web board](src/pilot_mobile.html)
+
+The public gateway serves the product page at `/`, account linking at `/connect` and the responsive Pilot board at `/pilot`. Desktop and private gateways keep the local dashboard at the root. At the official Nabu origin, the board can target authorized online devices after account sign-in and user confirmation. Outside that origin the board stays local and links to the separate Nabu workspace. An image is never included in a draw command. Voice input on mobile may use the platform's network service.
+
+The Android and iOS boards are local image annotation surfaces. A native mobile companion receives only supported actions with device approval. The Android app includes separate user-authorized screen sharing and touch controls. The iOS app uses approved Shortcuts and foreground requests. The source package requires Xcode signing for a phone. Use `python3 scripts/sync-pilot.py --check` to verify both native resources match the web source.
+
+For Linux x86-64, use an X11 desktop and run `sh Install-Linux.sh` from the extracted package. A source checkout uses `sh Start-Linux.sh` in ink. Use the visible panel or the tray menu where supported. Global shortcuts are disabled on Linux.
 
 The shared panel for Windows and macOS stays in the notification area or menu bar. It includes on-device model search, explicit cloud pairing and session-scoped navigation. Use the Install launchers in the beta bundle.
 

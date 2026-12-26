@@ -1,6 +1,18 @@
-# Nabu Ink & Pilot · 0.7.0-beta.2
+# Nabu Ink & Pilot · 0.7.0-beta.3
 
 Desktop companion for Nabu Desktop Commander. The three modes are pen, screen guidance, and supervised computer use. GUI-Owl 1.5 is a selectable local provider. The Nabu Pilot engine prepares the prompt, validates each proposed action and dispatches locally approved input. No proprietary model weights are included.
+
+## پنجرهٔ فرمان صوتی
+
+در مک و ویندوز، برنامه روی مانیتوری که نشانگر روی آن قرار دارد از وسط صفحه باز می‌شود. بار اول «شروع شنیدن» را بزن و در صورت نیاز مجوز میکروفون را بده. برای دفعه‌های بعد «با باز کردن برنامه گوش بده» را فعال کن. با Ctrl + Shift + Space در مک و ویندوز می‌توانی از هرجا جلسه را شروع یا متوقف کنی. هر جلسه تا ۶۰ ثانیه فعال است. بستن پنجره یا زدن Esc در پنجره میکروفون را قطع می‌کند. حضور در نوار منو به‌تنهایی ضبط را فعال نمی‌کند.
+
+- «دایره قرمز»، «بالا سمت راست ستاره بکش»، «برگرد» و «گوش نده» با مدل فارسی همراه بسته کار می‌کنند.
+- «ماشین حساب رو باز کن» و «سایت نابو باز کن» فرمان‌های ثابت هستند. سایر برنامه‌ها را ابتدا در بخش اتصال به نابو انتخاب کن. اگر برنامهٔ مجاز پیدا نشود، فرمان اجرا نمی‌شود.
+- برای جمله‌های آزاد مثل «تایپ کن سلام» در پنل، TinyASR یا Whisper را راه‌اندازی کن. برای تشخیص عناصر صفحه، مدل GUI-Owl لازم است. برای تغییر روی کامپیوتر، کنترل محلی را فعال و پیشنهاد هر گام را بررسی کن. برای دیدن روند تشخیص، موج صدا و متن روی پنجره نمایش داده می‌شود.
+
+## لینوکس
+
+روی دسکتاپ X11 با پردازندهٔ x86-64، پایتون ۳٫۱۲ و pip و venv، کتابخانه‌های Qt و xcb و PortAudio را آماده کن. در پوشهٔ استخراج‌شده `sh Install-Linux.sh` را اجرا کن. این فرمان یک نسخهٔ مخصوص کاربر را در `~/.local/share/NabuPilot/0.7.0-beta.3` می‌سازد. سپس از منوی برنامه‌ها Nabu Pilot را باز کن. برای اجرای مستقیم از سورس، `sh Start-Linux.sh` را بزن. روی لینوکس به‌جای میان‌بر سراسری از دکمه‌های پنل استفاده کن. پشتیبانی از رسم روی دسکتاپ Wayland تأیید نشده است. برای کنترل پنجره‌ها ممکن است xdotool لازم باشد. راه‌اندازی اول اینترنت لازم دارد.
 
 ## نصب و پنل
 
@@ -79,7 +91,7 @@ The panel opens an existing enrollment only after a local request. The Windows l
 
 Its in-memory grants are limited to navigation and selected local application names, an optional Finder/Explorer folder, chosen model folders and an optional drawing session. The panel process owns the permission pipe. Closing it cancels polling. These grants do not enable command execution, file transfer, desktop input, microphone or screenshots. The gateway tool schema still determines what a connected client can request. Selecting a navigation folder alone never enables reading or writing its files. Existing full agents may use desktop_folder_root separately from file_root.
 
-The install launchers use the distributed bundle.json inventory. For a source checkout use the Start launchers instead. A local bundle hash detects incomplete or damaged copies and is not a signature. To remove this beta, use full exit, then remove its versioned shortcut and the matching NabuPilot/0.7.0-beta.2 directory from the user's local application data. Model caches and Commander enrollment are separate.
+The install launchers use the distributed bundle.json inventory. For a source checkout use the Start launchers instead. A local bundle hash detects incomplete or damaged copies and is not a signature. To remove this beta, use full exit, then remove its versioned shortcut and the matching NabuPilot/0.7.0-beta.3 directory from the user's local application data. Model caches and Commander enrollment are separate.
 
 ## Testing
 

@@ -193,11 +193,17 @@ class Cloud(QWidget):
             p, _ = QFileDialog.getOpenFileName(
                 self, "انتخاب برنامه", "/Applications", "Applications (*.app)"
             )
+        elif sys.platform == "linux":
+            p, _ = QFileDialog.getOpenFileName(self, "انتخاب فایل اجرایی", "/usr/bin")
+            if p:
+                p = str(Path(p).resolve())
+                if not Path(p).is_file() or not os.access(p, os.X_OK):
+                    return
         else:
             p, _ = QFileDialog.getOpenFileName(
                 self, "انتخاب برنامه", "", "Applications (*.exe)"
             )
-        if p and Path(p).suffix.lower() in (".exe", ".app") and len(self.apps) < 20:
+        if p and (sys.platform == "linux" or Path(p).suffix.lower() in (".exe", ".app")) and len(self.apps) < 20:
             self.apps[Path(p).stem] = p
             self.update_rows()
 

@@ -1,5 +1,6 @@
 """Model picker. Opening this window never installs models or starts the mic."""
 
+import sys
 import json
 from pathlib import Path
 from PySide6.QtCore import Qt, Signal
@@ -115,7 +116,10 @@ class Setup(QDialog):
         main.addWidget(self.pick)
         self.alt = QCheckBox("در صورت خطا از " + fallback + " استفاده کن")
         self.keys = QCheckBox("میان‌بر سراسری Ctrl + Shift + Space")
-        self.keys.setChecked(self.saved.get("shortcut", True))
+        self.keys.setChecked(sys.platform != "linux" and self.saved.get("shortcut", True))
+        if sys.platform == "linux":
+            self.keys.setEnabled(False)
+            self.keys.setText("در لینوکس از منوی پنل استفاده کنید")
         main.addWidget(self.alt)
         main.addWidget(self.keys)
         self.control = QCheckBox("اجازهٔ کنترل محلی با تأیید هر گام")

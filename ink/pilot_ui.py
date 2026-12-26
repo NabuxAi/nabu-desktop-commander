@@ -175,13 +175,21 @@ class Session(QObject):
         if esc and not self.prev[0]:
             now = time.monotonic()
             if now - self.last_esc < 1:
-                self.bar.escape()
+                if self.bar.resident and self.bar.resident.hud.isVisible():
+                    self.bar.resident.park()
+                else:
+                    self.bar.escape()
             self.last_esc = now
         if toggle and not self.prev[1] and self.settings.get("shortcut", True):
-            if self.busy or self.pending or self.bar.mic.isChecked():
+            if self.bar.resident and self.bar.resident.hud.isVisible():
+                if self.bar.mic.isChecked():
+                    self.bar.resident.park()
+                else:
+                    self.bar.resident.hud.start()
+            elif self.busy or self.pending or self.bar.mic.isChecked():
                 self.bar.escape()
             elif self.bar.resident:
-                self.bar.resident.open_mode(self.mode.currentIndex())
+                self.bar.resident.open_voice(True, self.mode.currentIndex())
             else:
                 self.bar.show()
                 self.bar.raise_()
