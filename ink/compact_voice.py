@@ -239,6 +239,9 @@ class CompactVoice(QWidget):
         menu.addSeparator()
         menu.addAction(loc.label("panel"), self.ctl.present)
         menu.addAction(loc.label("models"), lambda: self.ctl.configure())
+        if ready_cue.WINDOWS:
+            from launch_settings import review
+            menu.addAction(loc.label("cloud_launch"), lambda: review())
         menu.addAction(loc.label("hide"), self.ctl.park)
         menu.addAction(loc.label("quit"), self.ctl.quit)
         return menu

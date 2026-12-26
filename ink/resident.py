@@ -113,7 +113,7 @@ class Panel(Sky):
                 )
             top.addWidget(b)
         top.addStretch()
-        top.addWidget(label("Nabu Desktop Commander   ·   0.7.0 β5"))
+        top.addWidget(label("Nabu Desktop Commander   ·   0.7.0 β6"))
         top.addStretch()
         top.addSpacing(62)
         self.views = QStackedWidget()
@@ -328,7 +328,10 @@ class Resident:
         self.app.applicationStateChanged.connect(self.reopened)
         self.away()
         if tray_available is None:
-            self.startup(listen_once=sys.platform == "win32" and "--listen-once" in self.app.arguments())
+            if sys.platform == "win32" and "--cloud-open" in self.app.arguments():
+                self.cloud_open()
+            else:
+                self.startup(listen_once=sys.platform == "win32" and "--listen-once" in self.app.arguments())
         else:
             self.present()
 
@@ -347,6 +350,22 @@ class Resident:
             and not self.menu.isVisible()
         ):
             self.present()
+
+    def cloud_open(self):
+        # Showing the app remotely is never a request to start a microphone.
+        # Preserve existing user activity, local prompts and active sessions.
+        if self.quitting or self.blocked() or self.bar.mic.isChecked() or self.bar.voice.isRunning():
+            return
+        if self.bar.session.busy or self.bar.session.pending or self.bar.session.hidden:
+            return
+        if self.hud.isVisible():
+            self.hud.raise_()
+        elif self.bar.isVisible():
+            self.bar.raise_()
+        elif self.panel.isVisible():
+            self.present()
+        else:
+            self.open_voice(False)
 
     def startup(self, listen_once=False):
         if loc.DESKTOP:
@@ -484,8 +503,12 @@ def launch(app, bar):
     lock = QLockFile(str(models.CACHE / "panel.lock"))
     lock.setStaleLockTime(0)
     wake = models.CACHE / "show-panel"
+    cloud_wake = models.CACHE / "show-cloud-pilot"
     if not lock.tryLock(150):
         if lock.error() == QLockFile.LockFailedError:
+            if sys.platform == "win32" and "--cloud-open" in app.arguments():
+                cloud_wake.touch()
+                return 0
             with wake.open("a"):
                 pass
             if sys.platform == "win32" and "--listen-once" in app.arguments():
@@ -494,9 +517,13 @@ def launch(app, bar):
         QMessageBox.warning(None, "Nabu", tr('پوشهٔ تنظیمات در دسترس نیست.'))
         return 1
     wake.unlink(missing_ok=True)
+    cloud_wake.unlink(missing_ok=True)
     ctl = Resident(bar())
 
     def check():
+        if sys.platform=="win32" and cloud_wake.exists():
+            cloud_wake.unlink(missing_ok=True)
+            ctl.cloud_open()
         if wake.exists():
             wake.unlink(missing_ok=True)
             ctl.startup()

@@ -40,7 +40,8 @@
       "cancel": "Cancel",
       "open": "Open",
       "ready_sound": "Microphone ready sound",
-      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first."
+      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first.",
+      "cloud_launch": "Cloud launch settings"
     },
     "fa": {
       "name": "فارسی",
@@ -82,7 +83,8 @@
       "cancel": "لغو",
       "open": "باز کردن",
       "ready_sound": "صدای آماده شدن میکروفون",
-      "already_open": "نابو باز است. روی نشان کلیک کن. برای ارتقا ابتدا از نسخهٔ قبلی خارج شو."
+      "already_open": "نابو باز است. روی نشان کلیک کن. برای ارتقا ابتدا از نسخهٔ قبلی خارج شو.",
+      "cloud_launch": "تنظیمات اجرای ابری"
     },
     "ar": {
       "name": "العربية",
@@ -124,7 +126,8 @@
       "cancel": "إلغاء",
       "open": "فتح",
       "ready_sound": "صوت جاهزية الميكروفون",
-      "already_open": "نابو مفتوح. انقر على الأيقونة. للتحديث أغلق الإصدار السابق أولاً."
+      "already_open": "نابو مفتوح. انقر على الأيقونة. للتحديث أغلق الإصدار السابق أولاً.",
+      "cloud_launch": "إعدادات التشغيل السحابي"
     },
     "es": {
       "name": "Español",
@@ -166,7 +169,8 @@
       "cancel": "Cancelar",
       "open": "Abrir",
       "ready_sound": "Sonido de micrófono listo",
-      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first."
+      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first.",
+      "cloud_launch": "Inicio remoto"
     },
     "fr": {
       "name": "Français",
@@ -208,7 +212,8 @@
       "cancel": "Annuler",
       "open": "Ouvrir",
       "ready_sound": "Son du micro prêt",
-      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first."
+      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first.",
+      "cloud_launch": "Lancement à distance"
     },
     "de": {
       "name": "Deutsch",
@@ -250,7 +255,8 @@
       "cancel": "Abbrechen",
       "open": "Öffnen",
       "ready_sound": "Ton bei Mikrofonbereitschaft",
-      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first."
+      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first.",
+      "cloud_launch": "Cloud-Start verwalten"
     },
     "tr": {
       "name": "Türkçe",
@@ -292,7 +298,8 @@
       "cancel": "İptal",
       "open": "Aç",
       "ready_sound": "Mikrofon hazır sesi",
-      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first."
+      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first.",
+      "cloud_launch": "Buluttan başlatma ayarları"
     },
     "pt": {
       "name": "Português",
@@ -334,7 +341,8 @@
       "cancel": "Cancelar",
       "open": "Abrir",
       "ready_sound": "Som de microfone pronto",
-      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first."
+      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first.",
+      "cloud_launch": "Abertura remota"
     },
     "ru": {
       "name": "Русский",
@@ -376,7 +384,8 @@
       "cancel": "Отмена",
       "open": "Открыть",
       "ready_sound": "Звук готовности микрофона",
-      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first."
+      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first.",
+      "cloud_launch": "Запуск из облака"
     },
     "hi": {
       "name": "हिन्दी",
@@ -418,7 +427,8 @@
       "cancel": "रद्द करें",
       "open": "खोलें",
       "ready_sound": "माइक्रोफ़ोन तैयार होने की ध्वनि",
-      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first."
+      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first.",
+      "cloud_launch": "क्लाउड लॉन्च सेटिंग"
     },
     "zh": {
       "name": "简体中文",
@@ -460,7 +470,8 @@
       "cancel": "取消",
       "open": "打开",
       "ready_sound": "麦克风就绪提示音",
-      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first."
+      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first.",
+      "cloud_launch": "云端启动设置"
     },
     "ja": {
       "name": "日本語",
@@ -502,7 +513,8 @@
       "cancel": "キャンセル",
       "open": "開く",
       "ready_sound": "マイク準備完了音",
-      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first."
+      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first.",
+      "cloud_launch": "クラウド起動設定"
     },
     "ko": {
       "name": "한국어",
@@ -544,7 +556,8 @@
       "cancel": "취소",
       "open": "열기",
       "ready_sound": "마이크 준비 알림음",
-      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first."
+      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first.",
+      "cloud_launch": "클라우드 실행 설정"
     },
     "it": {
       "name": "Italiano",
@@ -586,7 +599,8 @@
       "cancel": "Annulla",
       "open": "Apri",
       "ready_sound": "Suono di microfono pronto",
-      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first."
+      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first.",
+      "cloud_launch": "Avvio da remoto"
     }
   },
   "english": {
