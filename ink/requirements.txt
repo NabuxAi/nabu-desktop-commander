@@ -1,0 +1,4 @@
+PySide6-Essentials==6.8.3
+sounddevice==0.5.2
+vosk==0.3.44 ; sys_platform == "darwin"
+vosk==0.3.45 ; sys_platform != "darwin"

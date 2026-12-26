@@ -4,3 +4,6 @@
 agent.json
 .env
 *.log
+/ink/.venv/
+/ink/__pycache__/
+/ink/vosk-model-*/

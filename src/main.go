@@ -118,6 +118,7 @@ type Config struct {
  BrowserAllowedHosts []string `json:"browser_allowed_hosts,omitempty"`
  AllowRemoteInput bool `json:"allow_remote_input"`
 	AllowRemoteAudio bool `json:"allow_remote_audio"`
+	AllowScreenDraw bool `json:"allow_screen_draw,omitempty"`
 	AllowDesktopNavigation bool              `json:"allow_desktop_navigation"`
 	DesktopApps            map[string]string `json:"desktop_apps,omitempty"`
 	AllowDesktop           bool              `json:"allow_desktop_control"`
@@ -404,7 +405,7 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 	}
 	switch in.Operation {
 	case "exec", "list", "read", "download", "edit":
-	case "open_url", "search_web", "open_folder", "open_app", "android_tasker", "android_action", "android_file":
+	case "open_url", "search_web", "open_folder", "open_app", "draw", "android_tasker", "android_action", "android_file":
 		if err := validateDesktopTarget(in.Operation, in.Path); err != nil {
 			fail(w, 400, err.Error())
 			return
@@ -463,7 +464,7 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 
 	pending := 0
 	for _, j := range g.state.Jobs {
-		if j.DeviceID == in.DeviceID && j.Status == "queued" && time.Since(j.Created) < time.Hour {
+		if j.DeviceID == in.DeviceID && j.Status == "queued" && !inkExpired(j) && time.Since(j.Created) < time.Hour {
 			pending++
 		}
 	}
@@ -487,7 +488,7 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 		}
 		candidates := []*Job{}
 		for _, j := range g.state.Jobs {
-			if j.Status == "completed" || j.Status == "failed" || j.Status == "cancelled" {
+			if j.Status == "completed" || j.Status == "failed" || j.Status == "cancelled" || (j.Status == "queued" && inkExpired(j)) {
 				candidates = append(candidates, j)
 			}
 		}
@@ -545,7 +546,7 @@ func (g *Gateway) job(w http.ResponseWriter, r *http.Request) {
 		fail(w, 404, "not found")
 		return
 	}
-	if j.Status == "queued" && (time.Since(j.Created) >= time.Hour || ((j.Operation=="pilot" || isAndroidOperation(j.Operation)) && time.Since(j.Created)>=2*time.Minute)) {
+	if j.Status == "queued" && (inkExpired(j) || time.Since(j.Created) >= time.Hour || ((j.Operation=="pilot" || isAndroidOperation(j.Operation)) && time.Since(j.Created)>=2*time.Minute)) {
 		c := *j
 		c.Status = "expired"
 		write(w, 200, c)
@@ -608,7 +609,7 @@ func (g *Gateway) poll(w http.ResponseWriter, r *http.Request) {
 		}
 		var selected *Job
 		for _, j := range g.state.Jobs {
-			if j.DeviceID == d.ID && j.Status == "queued" && time.Since(j.Created) < time.Hour &&
+			if j.DeviceID == d.ID && j.Status == "queued" && !inkExpired(j) && time.Since(j.Created) < time.Hour &&
 				(j.Operation != "pilot" || time.Since(j.Created) < 2*time.Minute) && mobileDispatchAllowed(d,j) && desktopControlDispatchAllowed(d,j) && advancedJobDispatchAllowed(d,j) && browserDispatchAllowed(d,j) &&
 				(!isDesktopOperation(j.Operation) || slices.Contains(d.DesktopActions, j.Operation)) &&
 				(!isAndroidOperation(j.Operation) || (d.OS=="android" && slices.Contains(d.DesktopApps,j.Path) && time.Since(j.Created)<2*time.Minute)) &&
@@ -908,7 +909,11 @@ func agent(args []string) error {
 	log.Printf("agent %s; server %s; remote execution enabled=%v", cfg.DeviceID, cfg.Server, cfg.AllowExec)
 	go func() {
 		for {
-			if e := c.call(ctx, "POST", "/v1/agent/heartbeat", hb, nil); e != nil && ctx.Err() == nil {
+			current := hb
+			if _, _, err := inkSession(cfg); err == nil {
+				current.DesktopActions = append(slices.Clone(hb.DesktopActions), "draw")
+			}
+			if e := c.call(ctx, "POST", "/v1/agent/heartbeat", current, nil); e != nil && ctx.Err() == nil {
 				log.Printf("heartbeat: %v", e)
 			}
 			if !sleep(ctx, 15*time.Second) {
