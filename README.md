@@ -2,9 +2,23 @@
 
 MIT-licensed self-hosted development connector for explicitly enrolled machines. Go 1.25+. Use a dedicated non-admin account and only authorized devices. No hidden installation, elevation or OS permission bypass.
 
-## Nabu Ink (preview)
+## [Nabu Pilot for Mac and Windows · 0.7.0-beta.4](ink/README.md)
 
-[Run Nabu Ink](ink/README.md) to draw over the desktop using a pen, typed commands or on-device Persian speech. From the ink folder run Start-Mac.command or Start-Windows.cmd. Microphone use is manual and time limited. The optional cloud drawing action requires a compatible gateway, agent opt-in and an active local sharing session.
+The compact voice indicator sits at the top center of the display. Click to listen or stop. Right-click to choose a language, open settings, or show the full panel. English is the default. The voice menu supports 14 languages, including right-to-left Persian with the bundled Vazirmatn font. The initial setup uses the network to fetch local speech models.
+
+## Nabu Ink and Pilot 0.7.0-beta.3
+
+[Linux desktop](ink/README.md) · [Android](android/README.md) · [iOS and iPadOS](ios/README.md) · [Web board](src/pilot_mobile.html)
+
+The public gateway serves the product page at `/`, account linking at `/connect` and the responsive Pilot board at `/pilot`. Desktop and private gateways keep the local dashboard at the root. At the official Nabu origin, the board can target authorized online devices after account sign-in and user confirmation. Outside that origin the board stays local and links to the separate Nabu workspace. An image is never included in a draw command. Voice input on mobile may use the platform's network service.
+
+The Android and iOS boards are local image annotation surfaces. A native mobile companion receives only supported actions with device approval. The Android app includes separate user-authorized screen sharing and touch controls. The iOS app uses approved Shortcuts and foreground requests. The source package requires Xcode signing for a phone. Use `python3 scripts/sync-pilot.py --check` to verify both native resources match the web source.
+
+For Linux x86-64, use an X11 desktop and run `sh Install-Linux.sh` from the extracted package. A source checkout uses `sh Start-Linux.sh` in ink. Use the visible panel or the tray menu where supported. Global shortcuts are disabled on Linux.
+
+The shared panel for Windows and macOS stays in the notification area or menu bar. It includes on-device model search, explicit cloud pairing and session-scoped navigation. Use the Install launchers in the beta bundle.
+
+[Run Nabu Ink](ink/README.md) to draw over the desktop using a pen, typed commands or on-device Persian speech. From the ink folder run Start-Mac.command or Start-Windows.cmd. Choose GUI-Owl or a compatible custom model for local guidance and supervised input. Speech options include TinyASR, Whisper and Vosk. Microphone use is opt-in and time limited. The optional cloud drawing action requires a compatible gateway, agent opt-in and an active local sharing session.
 
 ## Gateway
 

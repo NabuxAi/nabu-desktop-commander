@@ -142,6 +142,9 @@ func probeHardware() Hardware {
 }
 
 func pilot(args []string) error {
+	if len(args) > 0 && args[0] == "ink" {
+		return inkAssist(args[1:])
+	}
 	if len(args) > 0 && args[0] == "run" {
 		return pilotRun(args[1:])
 	}

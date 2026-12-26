@@ -1,0 +1,191 @@
+[
+  {
+    "tier": "tinyasr",
+    "file": "fa.tzf.gz",
+    "url": "https://huggingface.co/TelegramMessenger/TinyASR/resolve/7a22af6ecb5b28aab96afb92be6b528b079a4d7d/models/fa.tzf.gz",
+    "size": 35815690,
+    "sha256": "88dce8f9af55e337f325834222808017fe5764a35e5a8ac52375b4779808e71f"
+  },
+  {
+    "tier": "tinyasr",
+    "file": "silero_vad.onnx.gz",
+    "url": "https://huggingface.co/TelegramMessenger/TinyASR/resolve/7a22af6ecb5b28aab96afb92be6b528b079a4d7d/models/silero_vad.onnx.gz",
+    "size": 1936861,
+    "sha256": "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13"
+  },
+  {
+    "tier": "whisper-tiny",
+    "file": "config.json",
+    "url": "https://huggingface.co/Systran/faster-whisper-tiny/resolve/d90ca5fe260221311c53c58e660288d3deb8d356/config.json",
+    "size": 2249,
+    "sha256": "a73a28cdfe1c43ccc7202fa333d1f89c202477271407ae9a7f19afa52039cac8"
+  },
+  {
+    "tier": "whisper-tiny",
+    "file": "model.bin",
+    "url": "https://huggingface.co/Systran/faster-whisper-tiny/resolve/d90ca5fe260221311c53c58e660288d3deb8d356/model.bin",
+    "size": 75538270,
+    "sha256": "dcb76c6586fc06cbdac6dd21f14cfd129cc4cdd9dce19bf4ffa62e59cbe6e6d1"
+  },
+  {
+    "tier": "whisper-tiny",
+    "file": "tokenizer.json",
+    "url": "https://huggingface.co/Systran/faster-whisper-tiny/resolve/d90ca5fe260221311c53c58e660288d3deb8d356/tokenizer.json",
+    "size": 2203239,
+    "sha256": "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab"
+  },
+  {
+    "tier": "whisper-tiny",
+    "file": "vocabulary.txt",
+    "url": "https://huggingface.co/Systran/faster-whisper-tiny/resolve/d90ca5fe260221311c53c58e660288d3deb8d356/vocabulary.txt",
+    "size": 459861,
+    "sha256": "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913"
+  },
+  {
+    "tier": "whisper-base",
+    "file": "config.json",
+    "url": "https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/config.json",
+    "size": 2309,
+    "sha256": "56a6d8110d311f19c8f0471e562832c7527f146b567275bfca59fcf7c184da9a"
+  },
+  {
+    "tier": "whisper-base",
+    "file": "model.bin",
+    "url": "https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/model.bin",
+    "size": 145217532,
+    "sha256": "d01c3014881c9c6f3133c182f3d2887eb6ca1c789a7538c5c007196857a0a6a9"
+  },
+  {
+    "tier": "whisper-base",
+    "file": "tokenizer.json",
+    "url": "https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/tokenizer.json",
+    "size": 2203239,
+    "sha256": "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab"
+  },
+  {
+    "tier": "whisper-base",
+    "file": "vocabulary.txt",
+    "url": "https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/vocabulary.txt",
+    "size": 459861,
+    "sha256": "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913"
+  },
+  {
+    "tier": "whisper-small",
+    "file": "config.json",
+    "url": "https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/config.json",
+    "size": 2370,
+    "sha256": "b55496ac7940a7ae47d2c01eab40edfd8701feec1229d9cce3b40014383fb828"
+  },
+  {
+    "tier": "whisper-small",
+    "file": "model.bin",
+    "url": "https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/model.bin",
+    "size": 483546902,
+    "sha256": "3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671"
+  },
+  {
+    "tier": "whisper-small",
+    "file": "tokenizer.json",
+    "url": "https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/tokenizer.json",
+    "size": 2203239,
+    "sha256": "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab"
+  },
+  {
+    "tier": "whisper-small",
+    "file": "vocabulary.txt",
+    "url": "https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/vocabulary.txt",
+    "size": 459861,
+    "sha256": "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913"
+  },
+  {
+    "tier": "guiowl-2b",
+    "file": "GUI-Owl-1.5-2B-Instruct.Q4_K_M.gguf",
+    "url": "https://huggingface.co/mradermacher/GUI-Owl-1.5-2B-Instruct-GGUF/resolve/a0592aa615540e507a918bc6281fdbfc1b441361/GUI-Owl-1.5-2B-Instruct.Q4_K_M.gguf",
+    "size": 1107410432,
+    "sha256": "5fd2c77781a14a91128928b5bd313252aab076b44682396af4bb2c99667f5ef5"
+  },
+  {
+    "tier": "guiowl-2b",
+    "file": "GUI-Owl-1.5-2B-Instruct.mmproj-Q8_0.gguf",
+    "url": "https://huggingface.co/mradermacher/GUI-Owl-1.5-2B-Instruct-GGUF/resolve/a0592aa615540e507a918bc6281fdbfc1b441361/GUI-Owl-1.5-2B-Instruct.mmproj-Q8_0.gguf",
+    "size": 445053216,
+    "sha256": "16748786911f630d0c14869ac28999f77715053a62b2a00d2327021bd6d2afb7"
+  },
+  {
+    "tier": "guiowl-4b",
+    "file": "GUI-Owl-1.5-4B-Instruct.Q4_K_M.gguf",
+    "url": "https://huggingface.co/mradermacher/GUI-Owl-1.5-4B-Instruct-GGUF/resolve/f77e8a457158e773d9f3135ff0cac5811878d3b7/GUI-Owl-1.5-4B-Instruct.Q4_K_M.gguf",
+    "size": 2497282208,
+    "sha256": "8e1793b69bb4064671ab6529b43f5b943850f73a9244ad139c16e93a44709232"
+  },
+  {
+    "tier": "guiowl-4b",
+    "file": "GUI-Owl-1.5-4B-Instruct.mmproj-Q8_0.gguf",
+    "url": "https://huggingface.co/mradermacher/GUI-Owl-1.5-4B-Instruct-GGUF/resolve/f77e8a457158e773d9f3135ff0cac5811878d3b7/GUI-Owl-1.5-4B-Instruct.mmproj-Q8_0.gguf",
+    "size": 453974336,
+    "sha256": "b705d940e9b7f212235a16c9c4b8cc9dd9053a1ccf549b99fc069a0ae694b073"
+  },
+  {
+    "tier": "guiowl-8b",
+    "file": "GUI-Owl-1.5-8B-Instruct.Q4_K_M.gguf",
+    "url": "https://huggingface.co/mradermacher/GUI-Owl-1.5-8B-Instruct-GGUF/resolve/01351d78b510be5bb41af59a3fab9b6a76b38218/GUI-Owl-1.5-8B-Instruct.Q4_K_M.gguf",
+    "size": 5027785376,
+    "sha256": "d9ef45a136400b24b5a6d1c0da379422f25acc26b0724c68b1ec0c8ca6015c7d"
+  },
+  {
+    "tier": "guiowl-8b",
+    "file": "GUI-Owl-1.5-8B-Instruct.mmproj-Q8_0.gguf",
+    "url": "https://huggingface.co/mradermacher/GUI-Owl-1.5-8B-Instruct-GGUF/resolve/01351d78b510be5bb41af59a3fab9b6a76b38218/GUI-Owl-1.5-8B-Instruct.mmproj-Q8_0.gguf",
+    "size": 752289856,
+    "sha256": "f8dc7f72636168be7b4752ca0ab87e38b9be810c722ddf806bc07be26fdd8203"
+  },
+  {
+    "tier": "guiowl-32b",
+    "file": "GUI-Owl-1.5-32B-Instruct.Q4_K_M.gguf",
+    "url": "https://huggingface.co/mradermacher/GUI-Owl-1.5-32B-Instruct-GGUF/resolve/0fa26590cb51daf8e46030abd4cd55404efc38bf/GUI-Owl-1.5-32B-Instruct.Q4_K_M.gguf",
+    "size": 19762150880,
+    "sha256": "8b44a24d4aed19c18df3231093733dac34c2b9347141f768f57ddadf76a08034"
+  },
+  {
+    "tier": "guiowl-32b",
+    "file": "GUI-Owl-1.5-32B-Instruct.mmproj-Q8_0.gguf",
+    "url": "https://huggingface.co/mradermacher/GUI-Owl-1.5-32B-Instruct-GGUF/resolve/0fa26590cb51daf8e46030abd4cd55404efc38bf/GUI-Owl-1.5-32B-Instruct.mmproj-Q8_0.gguf",
+    "size": 772360256,
+    "sha256": "7cd09960965b9720949d1640bfb1d482360f1596d175b9d00cb075153d72a06b"
+  },
+  {
+    "tier": "runtime-macos-x64",
+    "file": "llama-b9500-bin-macos-x64.tar.gz",
+    "url": "https://github.com/ggml-org/llama.cpp/releases/download/b9500/llama-b9500-bin-macos-x64.tar.gz",
+    "size": 10761531,
+    "sha256": "5bd1157244cd007ecd48f913c492ab2e66f02504a3c8188378cfdb5b5a21e8ec"
+  },
+  {
+    "tier": "runtime-macos-arm64",
+    "file": "llama-b13722-bin-macos-arm64.tar.gz",
+    "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13722/llama-b13722-bin-macos-arm64.tar.gz",
+    "size": 17924513,
+    "sha256": "40ba871e5613e1df7121c0504a08c8e582508b2f368bdb7fa99dc828b25f01c7"
+  },
+  {
+    "tier": "runtime-win-cpu-x64",
+    "file": "llama-b13722-bin-win-cpu-x64.zip",
+    "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13722/llama-b13722-bin-win-cpu-x64.zip",
+    "size": 27791813,
+    "sha256": "e0b025142983502f30f3622ba1af6ec7a1488af29b695a440662b4df37d74677"
+  },
+  {
+    "tier": "runtime-win-vulkan-x64",
+    "file": "llama-b13722-bin-win-vulkan-x64.zip",
+    "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13722/llama-b13722-bin-win-vulkan-x64.zip",
+    "size": 31191856,
+    "sha256": "03eadf1a6bc1f74342bed0d1d02b91332917dd6b9ce863d899d167d8ce8aa264"
+  },
+  {
+    "tier": "runtime-ubuntu-x64",
+    "file": "llama-b13722-bin-ubuntu-x64.tar.gz",
+    "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13722/llama-b13722-bin-ubuntu-x64.tar.gz",
+    "size": 24832116,
+    "sha256": "2ef0698769f3c2d37a9c07fabeb6bfef1303b4e31dcfb002bf17de97834dbcbd"
+  }
+]

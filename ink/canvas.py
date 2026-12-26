@@ -1,4 +1,5 @@
 """One logical-coordinate, transparent drawing surface per desktop screen."""
+
 import math
 from PySide6.QtCore import Qt, QPointF, Signal, QTimer, QRectF
 from PySide6.QtGui import QColor, QPainterPath, QPainter, QPen, QTransform
@@ -17,7 +18,7 @@ def shape_path(name):
 
     def radial(angle, r):
         theta = math.radians(angle)
-        return r*math.cos(theta), r*math.sin(theta)
+        return r * math.cos(theta), r * math.sin(theta)
 
     if name == "circle":
         path.addEllipse(QPointF(), 47, 47)
@@ -35,7 +36,7 @@ def shape_path(name):
         path.cubicTo(15, -52, 47, -43, 47, -16)
         path.cubicTo(47, 9, 10, 33, 0, 43)
     elif name == "star":
-        line(*(radial(i*36 - 90, 49 if i % 2 == 0 else 21) for i in range(10)))
+        line(*(radial(i * 36 - 90, 49 if i % 2 == 0 else 21) for i in range(10)))
         path.closeSubpath()
     elif name == "house":
         line((-48, -3), (0, -45), (48, -3))
@@ -57,17 +58,31 @@ def shape_path(name):
     elif name == "flower":
         path.addEllipse(QPointF(0, -15), 10, 10)
         for i in range(6):
-            x, y = radial(i*60, 21)
+            x, y = radial(i * 60, 21)
             path.addEllipse(QPointF(x, y - 15), 10, 10)
         line((0, 13), (0, 47))
         for side in (-1, 1):
             path.moveTo(0, 38)
-            path.quadTo(6*side, 19, 23*side, 20)
-            path.quadTo(17*side, 37, 0, 38)
+            path.quadTo(6 * side, 19, 23 * side, 20)
+            path.quadTo(17 * side, 37, 0, 38)
     elif name == "tree":
-        line((0, -48), (26, -15), (15, -15), (34, 8), (21, 8), (42, 31),
-             (8, 31), (8, 47), (-8, 47), (-8, 31), (-42, 31), (-21, 8),
-             (-34, 8), (-15, -15), (-26, -15))
+        line(
+            (0, -48),
+            (26, -15),
+            (15, -15),
+            (34, 8),
+            (21, 8),
+            (42, 31),
+            (8, 31),
+            (8, 47),
+            (-8, 47),
+            (-8, 31),
+            (-42, 31),
+            (-21, 8),
+            (-34, 8),
+            (-15, -15),
+            (-26, -15),
+        )
         path.closeSubpath()
     else:
         raise ValueError(name)
@@ -76,15 +91,15 @@ def shape_path(name):
 
 def positioned(cmd, w, h, point=None):
     extent = min(w, h) * SIZES[cmd.size]
-    x, y = (point.x(), point.y()) if point is not None else (cmd.x*w, cmd.y*h)
+    x, y = (point.x(), point.y()) if point is not None else (cmd.x * w, cmd.y * h)
     transform = QTransform()
     if cmd.kind == "arrow":
         transform.translate(x, y)
         transform.scale(-1 if x < extent else 1, -1 if y > h - extent else 1)
     else:
-        margin = extent/2 + 3
-        transform.translate(min(max(x, margin), w-margin), min(max(y, margin), h-margin))
-    transform.scale(extent/100, extent/100)
+        margin = extent / 2 + 3
+        transform.translate(min(max(x, margin), w - margin), min(max(y, margin), h - margin))
+    transform.scale(extent / 100, extent / 100)
     return transform.map(shape_path(cmd.kind))
 
 
@@ -93,13 +108,20 @@ class Canvas(QWidget):
     historyChanged = Signal()
 
     def __init__(self, screen):
-        super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
-                        | Qt.WindowTransparentForInput | Qt.NoDropShadowWindowHint)
+        super().__init__(
+            None,
+            Qt.Tool
+            | Qt.FramelessWindowHint
+            | Qt.WindowStaysOnTopHint
+            | Qt.WindowTransparentForInput
+            | Qt.NoDropShadowWindowHint,
+        )
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.setScreen(screen)
         self.setGeometry(screen.geometry())
         screen.geometryChanged.connect(self.setGeometry)
+        self.hint = None
         self.pen = False
         self.color = "red"
         self.width_px = 5
@@ -136,6 +158,10 @@ class Canvas(QWidget):
         else:
             self.add(item)
 
+    def mark(self, cmd):
+        self.hint = (positioned(cmd, self.width(), self.height()), cmd.color, 6)
+        self.update()
+
     def expire(self, item):
         self.remote_items = [obj for obj in self.remote_items if obj is not item]
         self.update()
@@ -161,14 +187,17 @@ class Canvas(QWidget):
             self.exitPen.emit()
         elif self.pen and event.button() == Qt.LeftButton:
             path = QPainterPath(event.position())
-            path.lineTo(event.position() + QPointF(.05, .05))
+            path.lineTo(event.position() + QPointF(0.05, 0.05))
             self.live = path, self.color, self.width_px
             self.update()
 
     def mouseMoveEvent(self, event):
         if self.live and event.buttons() & Qt.LeftButton:
             p = self.live[0]
-            if p.elementCount() < 8192 and (p.currentPosition()-event.position()).manhattanLength() > 1:
+            if (
+                p.elementCount() < 8192
+                and (p.currentPosition() - event.position()).manhattanLength() > 1
+            ):
                 p.lineTo(event.position())
                 self.update()
 
@@ -196,8 +225,13 @@ class Canvas(QWidget):
         # A zero-alpha window has no hit-test area on Windows.
         if self.pen:
             p.fillRect(self.rect(), QColor(0, 0, 0, 1))
-        for path, color, width in self.items + self.remote_items + ([self.live] if self.live else []):
-            for ink, weight in [(QColor(15, 21, 35, 110), width+2.8), (QColor(COLORS[color]), width)]:
+        for path, color, width in (
+            self.items
+            + self.remote_items
+            + ([self.hint] if self.hint else [])
+            + ([self.live] if self.live else [])
+        ):
+            for ink, weight in [(QColor(15, 21, 35, 110), width + 2.8), (QColor(COLORS[color]), width)]:
                 p.setPen(QPen(ink, weight, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
                 p.drawPath(path)
         p.end()

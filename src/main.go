@@ -118,6 +118,8 @@ type Config struct {
  BrowserAllowedHosts []string `json:"browser_allowed_hosts,omitempty"`
  AllowRemoteInput bool `json:"allow_remote_input"`
 	AllowRemoteAudio bool `json:"allow_remote_audio"`
+	DesktopFolderRoot string `json:"desktop_folder_root,omitempty"`
+	ModelSearchRoots []string `json:"model_search_roots,omitempty"`
 	AllowScreenDraw bool `json:"allow_screen_draw,omitempty"`
 	AllowDesktopNavigation bool              `json:"allow_desktop_navigation"`
 	DesktopApps            map[string]string `json:"desktop_apps,omitempty"`
@@ -230,7 +232,8 @@ func (g *Gateway) adminOnly(h http.HandlerFunc) http.HandlerFunc {
 }
 func (g *Gateway) routes() http.Handler {
 	m := http.NewServeMux()
-	m.HandleFunc("GET /{$}", dashboard)
+	m.HandleFunc("GET /{$}", gatewayIndex)
+	m.HandleFunc("GET /pilot", mobileBoard)
 	m.HandleFunc("GET /connect", dashboard)
 	m.HandleFunc("GET /landing", landing)
  m.HandleFunc("GET /privacy", trustPage)
@@ -405,7 +408,7 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 	}
 	switch in.Operation {
 	case "exec", "list", "read", "download", "edit":
-	case "open_url", "search_web", "open_folder", "open_app", "draw", "android_tasker", "android_action", "android_file":
+	case "open_url", "search_web", "open_folder", "open_app", "draw", "find_model", "android_tasker", "android_action", "android_file":
 		if err := validateDesktopTarget(in.Operation, in.Path); err != nil {
 			fail(w, 400, err.Error())
 			return
@@ -877,6 +880,7 @@ func sleep(ctx context.Context, d time.Duration) bool {
 }
 func agent(args []string) error {
 	f := flag.NewFlagSet("agent", flag.ContinueOnError)
+	panel := f.Bool("panel", false, "restricted local desktop session over stdin")
 	path := f.String("config", "agent.json", "configuration file")
 	if e := f.Parse(args); e != nil {
 		return e
@@ -898,6 +902,12 @@ func agent(args []string) error {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
+	if *panel {
+		cfg, e = readPanelGrant(cfg, os.Stdin, cancel)
+		if e != nil {
+			return e
+		}
+	}
  defer closeBrowser()
 	host, _ := os.Hostname()
 	hb := Heartbeat{Host: host, OS: runtime.GOOS, Arch: runtime.GOARCH, ExecEnabled: cfg.AllowExec, FileEnabled: cfg.FileRoot != ""}
@@ -912,6 +922,9 @@ func agent(args []string) error {
 			current := hb
 			if _, _, err := inkSession(cfg); err == nil {
 				current.DesktopActions = append(slices.Clone(hb.DesktopActions), "draw")
+			}
+			if inkSearchEnabled(cfg) {
+				current.DesktopActions = append(slices.Clone(current.DesktopActions), "find_model")
 			}
 			if e := c.call(ctx, "POST", "/v1/agent/heartbeat", current, nil); e != nil && ctx.Err() == nil {
 				log.Printf("heartbeat: %v", e)

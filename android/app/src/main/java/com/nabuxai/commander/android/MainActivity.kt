@@ -117,6 +117,7 @@ class MainActivity : Activity() {
         fun label(t:String) = TextView(this).apply { text=t; textSize=18f; view.addView(this) }
         fun button(t:String, action:()->Unit) = Button(this).apply { text=t; setOnClickListener { action() }; view.addView(this) }
         label("Nabu Android Commander")
+        button("Nabu Pilot · نقاشی و فرمان صوتی") { startActivity(Intent(this, PilotActivity::class.java)) }
         status = label("Disconnected")
         label("Local account profile")
         profilePicker=Spinner(this).apply { view.addView(this) }
@@ -233,7 +234,7 @@ class MainActivity : Activity() {
                 val r=JSONObject(post("/v1/agent/register",JSONObject().put("name",(Build.MODEL+" / "+(profileList.firstOrNull{it.first==profileId}?.second?:"Default account")).take(90))))
                 val code=r.optString("verify")
                 val uri=if(r.optBoolean("linked")) ORIGIN+"/" else {
-                    check(code.matches(Regex("^[a-f0-9]{64}$")));ORIGIN+"/#verify="+code
+                    check(code.matches(Regex("^[a-f0-9]{64}$")));ORIGIN+"/connect#verify="+code
                 }
                 runOnUiThread { if(resumed && epoch==current){active=false;controls(false);status.text="Verify in browser, then return and connect";startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(uri)))} }
             }catch(e:Exception){runOnUiThread { if(epoch==current){active=false;controls(false);status.text="Pairing failed. Try again."} }}

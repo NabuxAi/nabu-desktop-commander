@@ -91,7 +91,7 @@ class DeviceControlsActivity : Activity() {
                 runOnUiThread {
                     if(!visible)return@runOnUiThread
                     if(reply.optBoolean("linked")) status.text="Linked — check requests to connect"
-                    else if(verify.matches(Regex("[a-f0-9]{64}"))) startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(root+"/#verify="+verify)))
+                    else if(verify.matches(Regex("[a-f0-9]{64}"))) startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(root+"/connect#verify="+verify)))
                 }
             }
         }

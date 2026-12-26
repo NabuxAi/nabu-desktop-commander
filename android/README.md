@@ -1,6 +1,8 @@
-# Nabu Android Commander — Tasker preview
+# Nabu Android Commander · 0.7.0 beta 3
 
-Native Kotlin companion for Android 8+. Uses existing Commander device registration, NabuAuth browser verification, authenticated HTTPS polling, and the device's local Tasker command allowlist. No root, ADB, accessibility service, screen recording, SMS, contact, microphone or location permission in this build.
+Android 8 or later. Open **Nabu Pilot** to mark up a selected image or blank board. Tap the microphone to ask the system recognizer for one Persian phrase. Review and apply the returned text. The recognizer may use a network service. Use the system picker to save a PNG. The board uses bundled HTML, has no network access and does not receive device tokens. To regenerate the board run `python3 scripts/sync-pilot.py` at the repository root.
+
+Use **Open device controls** separately to enroll the device and approve requests. The app includes optional accessibility and MediaProjection services. Enable them only for actions you intend to perform. The drawing board does not require either permission. There is no system-wide drawing overlay in this build. A development APK cannot upgrade a package signed with a different key.
 
 ## Build
 Install JDK 17, Android SDK platform 35 and Gradle 8.9. Run `gradle -p android :app:assembleDebug` from repository root. Debug APK is for development only. The project is not yet Play Store approved and has no production APK signing configuration.

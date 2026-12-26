@@ -1,0 +1,185 @@
+"""Exercise the macOS/Windows presentation with a virtual screen and no hardware."""
+
+import os
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from PySide6.QtCore import Qt, QSettings, QRect, QSize, QPoint
+from PySide6.QtGui import QFontDatabase, QImage
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QLabel, QMessageBox, QAbstractButton
+
+from compact_voice import top_center
+from nabu_ink import Toolbar
+from resident import Resident
+from commands import parse
+from localized_commands import adapt, TERMS
+import desktop_locale as loc
+import models
+
+app = QApplication.instance() or QApplication([])
+
+
+class DesktopTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.prefs = QSettings(str(Path(tmp.name) / "user.ini"), QSettings.IniFormat)
+        for mock in (
+            patch.object(models, "CACHE", Path(tmp.name)),
+            patch.object(loc, "DESKTOP", True),
+            patch.object(loc, "LANG", "en"),
+            patch.object(loc, "prefs", return_value=self.prefs),
+        ):
+            mock.start()
+            self.addCleanup(mock.stop)
+        self.addCleanup(app.setFont, app.font())
+        self.addCleanup(app.setLayoutDirection, app.layoutDirection())
+        loc.setup(app)
+        self.r = Resident(Toolbar(), False)
+        self.b = self.r.bar
+        self.h = self.r.hud
+        self.addCleanup(self.dispose)
+        self.r.startup()
+        app.processEvents()
+
+    def dispose(self):
+        self.r.quitting = True
+        self.r.cleanup()
+        self.b.session.keys.stop()
+        self.b.close()
+        for w in (self.h, self.r.panel, self.b, self.r.menu):
+            w.hide()
+            w.deleteLater()
+        app.processEvents()
+
+    def test_position_and_opt_in(self):
+        h = self.h
+        self.assertEqual(loc.LANG, "en")
+        self.assertEqual(h.size(), QSize(76, 32))
+        self.assertEqual(h.pos(), top_center(h.screen().availableGeometry(), h.size()))
+        self.assertEqual(
+            top_center(QRect(-1920, 30, 1920, 1010), h.size()), QPoint(-998, 38)
+        )
+        self.assertTrue(h.isVisible())
+        self.assertFalse(
+            self.r.panel.isVisible() or self.b.isVisible() or self.b.mic.isChecked()
+        )
+        self.assertFalse(h.findChildren(QLabel) or h.findChildren(QAbstractButton))
+        self.assertFalse(h.auto_start())
+        m = h.make_menu()
+        next(a for a in m.actions() if a.text() == loc.label("auto")).trigger()
+        self.assertTrue(h.auto_start())
+        m.deleteLater()
+
+    def test_real_levels_and_stop(self):
+        v = self.b.voice
+        with patch.object(v, "start_session") as start, patch.object(v, "stop") as stop:
+            QTest.mouseClick(self.h, Qt.LeftButton)
+            start.assert_called_once()
+            self.assertEqual(v.engine, "whisper-tiny")
+            v.active.emit()
+            self.assertEqual(self.h.phase, "listening")
+            v.level.emit(0.62)
+            self.assertAlmostEqual(self.h.samples[-1], 0.62)
+            v.decoding.emit(True)
+            self.assertEqual(self.h.phase, "thinking")
+            v.decoding.emit(False)
+            v.phrase.emit("draw a red circle")
+            self.assertEqual(self.h.phase, "done")
+            self.assertEqual(self.b.boards[app.primaryScreen()].items[-1][1], "red")
+            QTest.mouseClick(self.h, Qt.LeftButton)
+            stop.assert_called_once()
+            v.finished.emit()
+            self.assertFalse(self.h.microphone_open)
+
+    def test_locale_cycle_and_persian_font(self):
+        self.assertEqual(len(loc.LABELS), 14)
+        for code in [*loc.LABELS, "fa", "en"]:
+            self.h.change_language(code)
+            app.processEvents()
+            self.assertEqual(loc.LANG, code)
+            self.assertEqual(
+                self.r.panel.voice_btn.text().strip(), loc.tr("فرمان صوتی")
+            )
+            if code in ("ar", "fa"):
+                self.assertEqual(app.layoutDirection(), Qt.RightToLeft)
+                self.assertEqual(self.r.panel.cloud.layoutDirection(), Qt.RightToLeft)
+                self.assertEqual(self.r.panel.hint.font().families()[0], "Vazirmatn")
+                self.assertIn("Vazirmatn", QFontDatabase.families())
+                for item in [self.r.panel.hint, self.b.entry, self.b.session.info]:
+                    self.assertTrue(item.alignment() & Qt.AlignAbsolute)
+                    self.assertTrue(item.alignment() & Qt.AlignRight)
+                self.assertEqual(self.prefs.value("pilotLanguage"), code)
+            else:
+                self.assertEqual(app.layoutDirection(), Qt.LeftToRight)
+                self.assertEqual(loc.engine("vosk"), "whisper-tiny")
+        self.assertEqual(self.r.panel.home_btn.text().strip(), "Home")
+        self.assertEqual(self.r.panel.hint.text(), loc.label("choose"))
+
+    def test_control_requires_consent_and_confirmation(self):
+        session = self.b.session
+        self.h.dispatch("click")
+        self.assertIsNone(session.pending)
+        self.assertEqual(self.h.phase, "error")
+        session.settings.update(allow_desktop_control=True)
+        img = QImage(400, 250, QImage.Format_RGB32)
+        img.fill(Qt.green)
+        with (
+            patch.object(QMessageBox, "question", return_value=QMessageBox.Yes),
+            patch.object(session, "frame", return_value=img),
+            patch.object(session, "apply") as act,
+        ):
+            self.h.dispatch("click")
+            QTest.qWait(280)
+            self.assertEqual(session.pending["action"], "click")
+            self.assertEqual(self.h.phase, "approval")
+            self.assertTrue(self.b.isVisible() and self.h.isVisible())
+            QTest.mouseClick(self.h, Qt.LeftButton)
+            self.assertIsNone(session.pending)
+            act.assert_not_called()
+
+    def test_guide_returns_to_indicator(self):
+        self.r.open_voice(False, 1)
+        img = QImage(400, 250, QImage.Format_RGB32)
+        img.fill(Qt.green)
+        with (
+            patch.object(QMessageBox, "question", return_value=QMessageBox.Yes),
+            patch.object(self.b.session, "frame", return_value=img),
+        ):
+            self.h.dispatch("click")
+            QTest.qWait(280)
+            self.assertTrue(self.h.isVisible())
+            self.assertFalse(self.b.isVisible())
+            self.assertEqual(self.h.phase, "done")
+            self.assertIsNone(self.b.session.pending)
+
+
+class CommandTest(unittest.TestCase):
+    def test_all_languages(self):
+        for code, labels in loc.LABELS.items():
+            self.assertEqual(set(labels), set(loc.LABELS["en"]))
+            if code in TERMS:
+                words = TERMS[code].split("|")
+                self.assertEqual(adapt(words[0], code), "stop")
+                self.assertEqual(adapt(words[3], code), "open calculator")
+                cmd = parse(
+                    adapt(words[7].split("/")[0] + " " + words[12].split("/")[0], code)
+                )
+            else:
+                cmd = parse(
+                    adapt("دایره قرمز" if code == "fa" else "Draw a red circle", code)
+                )
+            self.assertEqual((cmd.kind, cmd.color), ("circle", "red"), code)
+        for lang, phrase in [
+            ("en", "don't click"),
+            ("fa", "کلیک نکن"),
+            ("ar", "لا تفتح الحاسبة"),
+            ("zh", "不要点击"),
+            ("de", "nicht klicken"),
+        ]:
+            self.assertEqual(adapt(phrase, lang), "")

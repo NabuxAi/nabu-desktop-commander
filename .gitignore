@@ -7,3 +7,5 @@ agent.json
 /ink/.venv/
 /ink/__pycache__/
 /ink/vosk-model-*/
+/ink/bin/
+/ink/.ruff_cache/

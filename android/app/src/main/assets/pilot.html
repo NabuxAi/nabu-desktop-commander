@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111126"><meta name="apple-mobile-web-app-capable" content="yes">
+<title>نابو پایلوت | Nabu Commander</title>
+<style>
+*{box-sizing:border-box} [hidden]{display:none!important}
+:root{color-scheme:dark;--line:#ffffff1c;--sub:#c2bfdc;--lilac:#c0acff;--glow:#70ecde}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 23% -10%,#32235c 0,transparent 51%),radial-gradient(ellipse at 95% 5%,#112942,transparent 44%),#090a16;color:#f9f9ff;font:15px/1.8 Tahoma,system-ui,sans-serif}
+main{width:min(1160px,94%);margin:auto;padding:18px 0 calc(30px + env(safe-area-inset-bottom))}
+header,.row,.tools,.colors,nav,.brand,.tag,.ctas{display:flex;align-items:center;gap:9px} header,.spread{justify-content:space-between}header{padding-bottom:21px;border-bottom:1px solid var(--line)}
+.brand{font:bold 21px/1 system-ui;letter-spacing:-.8px;direction:ltr}.brand svg{width:48px;height:48px}.brand small{display:block;letter-spacing:2.4px;font:600 10px/2 system-ui;color:var(--sub)}
+button,select,input,.btn{font:inherit;border:1px solid var(--line);border-radius:13px;background:#24243c;color:inherit;padding:8px 14px;min-height:44px;min-width:0;outline-offset:4px}
+button,.btn,a{cursor:pointer;transition:background .18s,border-color .18s;text-decoration:none}a{color:var(--lilac)}
+button:disabled{opacity:.48;cursor:default}button:enabled:hover,.btn:hover{background:#373451;border-color:#9c8bfc}
+button[aria-pressed=true],.primary,.btn.primary{color:white;background:linear-gradient(120deg,#7852d8,#5932c8);border-color:#b69bff80;box-shadow:0 5px 20px #47219444}
+button svg,.btn svg,.tag svg{width:21px;height:21px;vertical-align:middle;flex-shrink:0}
+nav{gap:4px}nav button{border-color:transparent;background:none;color:var(--sub);white-space:nowrap}
+nav button[aria-pressed=true]{background:#ffffff12;border-color:#ffffff20;box-shadow:none}
+.hero{padding:28px 0 22px}.hero h1{font-size:clamp(24px,3vw,36px);line-height:1.55;margin:0 0 4px;letter-spacing:-1px}
+p{margin:0;color:var(--sub);font-size:14px}h2,h3{margin:0;font-size:17px} h3{font-size:15px}
+.deck{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;align-items:start}
+.panel{background:linear-gradient(150deg,#20213aef,#141426f5);border-radius:24px;border:1px solid var(--line);box-shadow:0 18px 48px #04041440;padding:20px;min-width:0}
+.stack{display:grid;gap:14px}.tag{font-size:12px;color:var(--glow)}.tag:before{content:'';width:7px;height:7px;border-radius:8px;background:currentColor;box-shadow:0 0 12px #70ecde70}
+.board{position:relative;direction:ltr;margin:14px 0;border-radius:16px;border:1px solid #9a95e332;overflow:hidden;background:#0f1022}
+canvas{display:block;width:100%;height:auto;max-height:66vh;object-fit:contain;touch-action:none;cursor:crosshair;margin:auto}
+.tools,.colors{justify-content:center;flex-wrap:wrap}.tools button{padding:7px 11px}.colors{gap:14px;margin:15px 0 1px;direction:ltr}
+.colors button{padding:0;width:27px;height:27px;min-height:27px;border:3px solid #1a1a32;border-radius:50%;background:var(--tone);box-shadow:0 0 0 1px #ffffff2e}
+.colors button[aria-pressed=true]{outline:2px solid #ece8ff;outline-offset:1px}
+.colors button:hover{background:var(--tone);border-color:#15152c}
+input,select{width:100%;background:#101123}
+label,small,.hint,footer{font-size:13px;color:var(--sub)}.hint{margin-top:10px}
+.mic{display:flex;align-items:center;gap:10px;justify-content:center;width:100%;font-weight:bold;min-height:53px}.mic[aria-pressed=true]{background:#ab315c}
+.suggest{font-size:13px;color:#d6cdfd;padding:6px 11px;border-radius:12px;background:#ada2ff0b;min-height:38px}
+.ctas{flex-wrap:wrap}.ctas>*{flex:auto;text-align:center}.secondary{color:var(--lilac);border:0;background:none;padding:4px 6px}
+.notice{min-height:24px;font-size:13px;color:var(--glow);overflow-wrap:anywhere}
+details{border-top:1px solid var(--line);padding:12px 0}summary{cursor:pointer}details p{margin:10px 0}footer{margin-top:28px;border-top:1px solid var(--line);padding-top:16px}
+#devices,#install{max-width:760px;margin:0 auto}#status{white-space:pre-wrap}#paste{min-height:100px;width:100%;border-radius:10px;padding:10px;color:white;background:#15152c}
+@media(max-width:900px){.deck{grid-template-columns:1fr}main{max-width:730px}.stack.side{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:660px){body{font-size:14px}main{width:94%;padding-top:max(env(safe-area-inset-top),10px)}header{flex-wrap:wrap;padding:0;border:0;gap:14px}nav{order:3;width:100%;background:#11112488;border-radius:14px}nav button{flex:1;padding:7px 5px;font-size:14px}.brand{font-size:18px}.brand svg{width:42px;height:42px}.panel{padding:13px;border-radius:19px}.hero{padding:18px 4px 12px}.hero p{font-size:13px}.deck,.stack{gap:12px}.stack.side{grid-template-columns:1fr}.tools{gap:5px}.tools button{padding:8px;flex:1;font-size:13px}.tools button svg{display:block;margin:0 auto 4px}.board{margin:10px 0}.colors{gap:13px}.row{gap:7px}input,select{font-size:16px}.tag{font-size:11px}.btn{padding:8px 11px}footer{font-size:11px}}
+</style>
+</head>
+<body><main>
+<header><div class="brand"><svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#522c95"/><stop offset=".5" stop-color="#211547"/><stop offset="1" stop-color="#173b6b"/></linearGradient><linearGradient id="mark" x2="1" y2="1"><stop stop-color="#f6f5ff"/><stop offset=".30" stop-color="#72e5ff"/><stop offset=".68" stop-color="#9d69ff"/><stop offset="1" stop-color="#e7b1ff"/></linearGradient><radialGradient id="glow"><stop stop-color="#a475ff" stop-opacity=".75"/><stop offset="1" stop-color="#7032db" stop-opacity="0"/></radialGradient></defs><rect x="64" y="64" width="896" height="896" rx="205" fill="url(#bg)"/><rect x="69" y="69" width="886" height="886" rx="200" fill="none" stroke="#c6b5ff" stroke-opacity=".7" stroke-width="5"/><circle cx="512" cy="512" r="390" fill="url(#glow)"/><path d="M512 175 C555 358 666 469 849 512 C666 555 555 666 512 849 C469 666 358 555 175 512 C358 469 469 358 512 175Z" fill="url(#mark)" stroke="#f5edff" stroke-opacity=".85" stroke-width="5"/><path d="M512 200 C540 366 669 473 822 512 C658 507 541 550 512 824 C501 631 406 535 201 512 C369 486 488 371 512 200Z" fill="#ffffff" opacity=".12"/></svg><div>Nabu Pilot<small>COMMANDER</small></div></div>
+<nav aria-label="صفحه‌ها"><button data-tab="studio" aria-pressed="true">تختهٔ من</button><button data-tab="devices">دستگاه‌ها</button><button data-tab="install">نصب و راهنما</button></nav>
+<a class="btn" href="https://link.nabuxai.com/connect" target="_blank" rel="noopener noreferrer">ورود به نابو <i data-icon="out"></i></a></header>
+<section id="studio">
+<div class="hero"><h1>روی تصویرت علامت بگذار</h1><p>یک عکس انتخاب کن یا روی تخته بکش. برای شروع می‌تونی بگی «بالا سمت راست یه دایرهٔ قرمز بکش».</p></div>
+<div class="deck"><article class="panel">
+<div class="row spread"><div class="row"><button id="choose"><i data-icon="photo"></i> انتخاب عکس</button><input type="file" accept="image/png,image/jpeg,image/webp" hidden id="file"><button class="secondary" id="remove" hidden>حذف عکس</button></div><button id="export" aria-label="ذخیره تصویر" class="primary"><i data-icon="save"></i> ذخیره</button></div>
+<div class="board"><canvas width="1400" height="855" id="paper" aria-label="تختهٔ نقاشی لمسی"></canvas></div>
+<div class="tools" id="shapes"></div>
+<div class="colors" id="palette"></div>
+<p class="hint" id="local">عکس روی همین دستگاه می‌مونه. نمونهٔ روی تخته با اولین حرکت پاک می‌شه.</p>
+</article>
+<div class="stack side">
+<article class="panel stack"><div class="row spread"><h2>فرمان صوتی</h2><div class="tag">فارسی</div></div>
+<button id="listen" class="mic primary" aria-pressed="false"><i data-icon="mic"></i><span id="micText">شروع صحبت</span></button>
+<p id="privacy" class="hint" style="margin:0">تبدیل گفتار ممکنه از سرویس آنلاین مرورگر یا گوشی استفاده کنه. قبل از اجرا متن رو بررسی کن.</p>
+<div class="row"><input id="words" maxlength="220" aria-label="دستور نقاشی" placeholder="مثلاً ستارهٔ زرد وسط" dir="auto"><button id="apply" class="primary">بکش</button></div>
+<div class="ctas"><button class="suggest">فلش آبی سمت چپ</button><button class="suggest">دایرهٔ قرمز بالا</button><button class="suggest">ستارهٔ زرد وسط</button></div>
+<div id="msg" role="status" class="notice"></div></article>
+<article class="panel stack"><h2>ادامه روی کامپیوتر</h2><p>برای نمایش یک شکل روی صفحهٔ کامپیوتر، اول رسم از راه دور رو در پنل همون دستگاه فعال کن.</p>
+<button id="toDevices"><i data-icon="monitor"></i> انتخاب دستگاه</button></article>
+</div></div>
+</section>
+<section id="devices" hidden>
+<div class="hero"><h1>دستگاه‌های من</h1><p>مک، ویندوز، لینوکس و گوشی‌های متصل به حساب نابو</p></div>
+<div class="panel stack">
+<div id="external" class="stack">
+<h2>کنترل از طریق نابو</h2><p>برای دیدن فهرست زنده و فرستادن فرمان، پنل حساب رو باز کن. ورود در دامنهٔ خود نابو انجام می‌شه.</p>
+<a href="https://link.nabuxai.com/connect" target="_blank" rel="noopener noreferrer" class="btn primary" style="text-align:center">باز کردن پنل دستگاه‌ها <i data-icon="out"></i></a></div>
+<div id="workspace" hidden class="stack">
+<button id="refresh">به‌روزرسانی دستگاه‌ها</button>
+<select id="target" aria-label="دستگاه"></select><select id="action" aria-label="نوع فرمان"></select>
+<input id="value" dir="auto" aria-label="مقصد یا فرمان"><button id="send" class="primary" disabled>بررسی و ارسال</button>
+<div id="status" role="status" class="notice"></div></div>
+<h3>فرمان آماده برای چت</h3><p>فقط مشخصات آخرین شکل استاندارد کپی می‌شه. خطوط آزاد و خود عکس ارسال نمی‌شن. اسم دستگاه مقصد رو توی چت مشخص کن.</p>
+<textarea readonly id="paste" dir="auto" aria-label="متن فرمان"></textarea><button id="copy">کپی برای ChatGPT</button><div class="notice" id="copied" role="status"></div>
+</div></section>
+<section id="install" hidden><div class="hero"><h1>نابو روی دستگاه‌های تو</h1><p>نسخهٔ آزمایشی ۰٫۷٫۰ · بتای ۳</p></div>
+<div class="panel"><!--downloads-->
+<details open><summary>آیفون و آیپد</summary><p>نسخهٔ وب رو در Safari باز کن. از منوی اشتراک‌گذاری، Add to Home Screen رو بزن. برای دیکته از میکروفون صفحه‌کلید هم می‌تونی استفاده کنی. اتصال مستقیم گوشی و اجرای میان‌برهای مجاز به ساخت نسخهٔ بومی در Xcode نیاز داره.</p></details>
+<details><summary>اندروید</summary><p>نسخهٔ آزمایشی برای اندروید ۸ به بالاست. از صفحهٔ اول اپ روی Nabu Pilot بزن. برای کنترل از راه دور دستگاه رو به حسابت وصل کن و هر درخواست رو بررسی کن. امضای آزمایشی ممکنه با نسخهٔ قبلی هم‌خوان نباشه.</p></details>
+<details><summary>لینوکس</summary><p>برای لینوکس x86-64 با دسکتاپ X11 بسته رو از حالت فشرده خارج کن و در همون پوشه <bdi>sh Install-Linux.sh</bdi> رو اجرا کن. پایتون ۳٫۱۲، PortAudio و کتابخانه‌های Qt و xcb لازم می‌شن. بعد از نصب، در منوی برنامه‌ها Nabu Pilot رو باز کن.</p></details>
+<details><summary>مک و ویندوز</summary><p>در بستهٔ دسکتاپ، برای مک <bdi>Install-Mac.command</bdi> و برای ویندوز <bdi>Install-Windows.cmd</bdi> رو اجرا کن. از منوی نابو می‌تونی دسترسی رسم و فهرست برنامه‌ها رو تنظیم کنی.</p></details>
+<details><summary>فرق تخته و رسم روی کامپیوتر چیه؟</summary><p>روی گوشی، تصویر انتخابی یا تخته رو ویرایش می‌کنی. برای نمایش روی مانیتور باید کامپیوتر آنلاین باشه و دسترسی رسم داشته باشه. مختصات نسبی هستن و شکل ارسالی بعد از یک دقیقه پاک می‌شه.</p></details>
+<a class="btn" style="display:inline-block;margin-top:10px" href="https://github.com/NabuxAi/nabu-desktop-commander/tree/release/ink-0.7.0-beta.3" target="_blank" rel="noopener noreferrer">کد و راهنمای نسخه <i data-icon="out"></i></a>
+</div></section>
+<footer class="row spread"><span dir="ltr">Nabu Commander · 0.7.0 β3</span><span>نقاشی روی همین دستگاه</span></footer>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),icons={
+mic:'M9 5a3 3 0 1 1 6 0v7a3 3 0 1 1-6 0zM5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8',
+photo:'M3 4h18v16H3zM3 17l6-6 4 4 3-3 5 5M16 8h.1',save:'M12 3v12m-5-5 5 5 5-5M4 15v6h16v-6',
+monitor:'M2 3h20v14H2zM12 17v4M7 21h10',out:'M9 5H4v15h15v-5M13 4h7v7M20 4 9 15',
+pen:'m4 16 13-13 4 4L8 20l-5 1zM14 6l4 4',circle:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0',box:'M4 5h16v14H4z',
+star:'m12 2 3 7 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1z',arrow:'M4 20 20 4M6 4h14v14',undo:'M4 10h10a6 6 0 0 1 0 12H9M4 10l6 6M4 10l6-6',
+clear:'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7'};
+const icon=name=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+icons[name]+'"/></svg>';
+document.querySelectorAll('[data-icon]').forEach(i=>i.outerHTML=icon(i.dataset.icon));
+const canvas=$('paper'),ctx=canvas.getContext('2d'),tones={purple:'#b299ff',blue:'#50c5ff',green:'#6ff2bf',yellow:'#ffd46c',red:'#ff657e',white:'#fafbff'};
+const labels={pen:'قلم',circle:'دایره',box:'کادر',arrow:'فلش',star:'ستاره',undo:'برگشت',clear:'پاک کن'},names={purple:'بنفش',blue:'آبی',green:'سبز',yellow:'زرد',red:'قرمز',white:'سفید'};
+let shape='pen',color='purple',marks=[],photo=null,active=null,pointer=null,demo=true;
+const msg=t=>{$('msg').textContent=t};
+function tab(id){
+ if(id!=='studio')stopVoice();
+ for(const b of document.querySelectorAll('[data-tab]')){const on=b.dataset.tab===id;b.setAttribute('aria-pressed',on);$(b.dataset.tab).hidden=!on}
+ if(id==='devices'){updatePrompt();if(cloud&&!account)refreshDevices()}
+ window.scrollTo(0,0)
+}
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>tab(b.dataset.tab));
+$('toDevices').onclick=()=>tab('devices');
+function controls(){
+ for(const b of $('shapes').children){b.setAttribute('aria-pressed',b.dataset.kind===shape);if(b.dataset.kind==='undo')b.disabled=!marks.length&&!demo}
+ for(const b of $('palette').children)b.setAttribute('aria-pressed',b.dataset.tone===color)
+}
+function act(k){if(k==='clear'||k==='undo'){demo=false;if(k==='clear')marks=[];else marks.pop();paint()}else shape=k;controls()}
+for(const [k,title] of Object.entries(labels)){const b=document.createElement('button');b.dataset.kind=k;b.innerHTML=icon(k)+' '+title;b.onclick=()=>act(k);$('shapes').append(b)}
+for(const [k,title] of Object.entries(names)){const b=document.createElement('button');b.dataset.tone=k;b.title=title;b.setAttribute('aria-label',title);b.style.setProperty('--tone',tones[k]);b.onclick=()=>{color=k;controls()};$('palette').append(b)}
+function render(m){
+ const {kind,points:p,tone}=m,[x,y]=p[0],[a,b]=p[p.length-1],r=Math.max(Math.hypot(a-x,b-y),2);
+ ctx.beginPath();ctx.strokeStyle=tones[tone];ctx.lineWidth=Math.max(2,Math.min(canvas.width,canvas.height)*.009);ctx.lineJoin=ctx.lineCap='round';
+ if(kind==='pen'){ctx.moveTo(x,y);for(const pt of p)ctx.lineTo(...pt);if(p.length===1)ctx.lineTo(x+.2,y)}
+ if(kind==='circle')ctx.arc(x,y,r,0,2*Math.PI);
+ if(kind==='box')ctx.rect(x,y,a-x,b-y);
+ if(kind==='star'){for(let i=0;i<10;i++){let t=i*Math.PI/5-Math.PI/2,R=i%2?r*.46:r;ctx.lineTo(x+R*Math.cos(t),y+R*Math.sin(t))}ctx.closePath()}
+ if(kind==='arrow'){ctx.moveTo(x,y);ctx.lineTo(a,b);let t=Math.atan2(b-y,a-x),R=Math.min(r*.37,canvas.width*.06);for(let k of [-.55,.55]){ctx.moveTo(a,b);ctx.lineTo(a-R*Math.cos(t+k),b-R*Math.sin(t+k))}}
+ ctx.stroke()
+}
+function paint(){
+ let w=canvas.width,h=canvas.height;ctx.clearRect(0,0,w,h);
+ if(photo){ctx.drawImage(photo,0,0,w,h)}
+ else{
+ const bg=ctx.createRadialGradient(w*.55,h*.48,0,w*.5,h*.5,w*.6);bg.addColorStop(0,'#251d4e');bg.addColorStop(1,'#0d1024');ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
+ ctx.fillStyle='#ffffff32';for(let i=20;i<w;i+=40)for(let j=20;j<h;j+=40){ctx.beginPath();ctx.arc(i,j,2,0,Math.PI*2);ctx.fill()}
+ }
+ if(demo){
+ ctx.save();ctx.shadowColor='#8554ff';ctx.shadowBlur=40;
+ ctx.lineWidth=12;ctx.lineCap='round';ctx.strokeStyle=tones.purple;ctx.beginPath();ctx.moveTo(175,570);ctx.bezierCurveTo(257,330,558,246,517,416);ctx.bezierCurveTo(455,633,238,365,594,365);ctx.bezierCurveTo(675,365,679,545,777,455);ctx.stroke();
+ render({kind:'arrow',tone:'blue',points:[[784,454],[873,320]]});
+ render({kind:'star',tone:'yellow',points:[[1020,321],[1118,321]]});
+ ctx.beginPath();ctx.strokeStyle=tones.green;ctx.ellipse(1020,320,188,142,-.48,-.3,Math.PI*2.05);ctx.stroke();
+ ctx.restore();ctx.font='500 38px sans-serif';ctx.textAlign='center';ctx.fillStyle='#bdb5e5';ctx.fillText('برای شروع، روی تخته بکش',700,706)
+ }
+ for(const m of marks)render(m);if(active)render(active);controls()
+}
+function point(e){const r=canvas.getBoundingClientRect();return [Math.max(0,Math.min(canvas.width,(e.clientX-r.left)*canvas.width/r.width)),Math.max(0,Math.min(canvas.height,(e.clientY-r.top)*canvas.height/r.height))]}
+function storeMark(m){if(marks.length>=100)marks.shift();marks.push(m);demo=false;paint()}
+canvas.onpointerdown=e=>{if(pointer!==null||e.button!==0)return;pointer=e.pointerId;canvas.setPointerCapture(pointer);demo=false;active={kind:shape,points:[point(e)],tone:color};paint()};
+canvas.onpointermove=e=>{if(!active||pointer!==e.pointerId)return;const p=active.points;if(shape==='pen'&&p.length<4096)p.push(point(e));else p[1]=point(e);paint()};
+canvas.onpointerup=e=>{if(!active||pointer!==e.pointerId)return;const m=active;pointer=active=null;const p=point(e);if(m.kind==='pen')m.points.push(p);else m.points[1]=p;if(m.kind!=='pen'&&Math.hypot(p[0]-m.points[0][0],p[1]-m.points[0][1])<5)place(m.kind,p[0],p[1],m.tone);else storeMark(m)};
+canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(pointer===e.pointerId){pointer=active=null;paint()}};
+function place(k,x,y,tone,scale=1){const r=Math.min(canvas.width,canvas.height)*.116*scale;let points=[[x,y],[x+r,y]];
+ if(k==='box')points=[[x-r,y-r*.68],[x+r,y+r*.68]];
+ if(k==='arrow')points=[[x+(x>canvas.width/2?-1:1)*r*1.45,y+(y>canvas.height/2?-1:1)*r*1.4],[x,y]];
+ storeMark({kind:k,points,tone})
+}
+function fit(){canvas.style.width='min(100%, '+(66*canvas.width/canvas.height)+'vh)'}
+function setPhoto(img){photo=img;const scale=img?Math.min(1,2048/Math.max(img.width,img.height)):1;
+ canvas.width=img?Math.max(1,Math.round(img.width*scale)):1400;canvas.height=img?Math.max(1,Math.round(img.height*scale)):855;
+ $('remove').hidden=!img;demo=false;active=pointer=null;marks=[];fit();paint();$('local').textContent='تصویر و نقاشی فقط روی همین دستگاه پردازش می‌شن.'}
+$('choose').onclick=()=>$('file').click();$('remove').onclick=()=>setPhoto(null);
+$('file').onchange=()=>{
+ const f=$('file').files[0];$('file').value='';if(!f)return;
+ if(!/^image\/(png|jpeg|webp)$/.test(f.type)||f.size>16*1024*1024){$('local').textContent='عکس PNG، JPEG یا WebP تا ۱۶ مگابایت انتخاب کن.';return}
+ const img=new Image(),url=URL.createObjectURL(f);img.onload=()=>{URL.revokeObjectURL(url);if(img.width*img.height>36000000){$('local').textContent='عکس رو کوچک‌تر کن.';return}setPhoto(img)};
+ img.onerror=()=>{URL.revokeObjectURL(url);$('local').textContent='باز کردن عکس ممکن نشد.'};img.src=url
+};
+const native=document.documentElement.dataset.app||'';
+$('export').onclick=()=>{
+ if(native==='android'){prompt('nabu-save',canvas.toDataURL('image/png'));return}
+ if(native==='ios'){window.webkit.messageHandlers.exportPNG.postMessage(canvas.toDataURL('image/png'));return}
+ canvas.toBlob(async blob=>{
+ if(!blob)return;
+ const file=new File([blob],'Nabu-Pilot.png',{type:'image/png'});
+ if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
+ try{await navigator.share({files:[file]});return}catch(e){if(e.name==='AbortError')return}
+ }
+ const a=document.createElement('a');a.download=file.name;a.href=URL.createObjectURL(blob);document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+ },'image/png')
+};
+function parseWords(s){
+ s=s.toLowerCase().replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[\u064b-\u065f]/g,'');
+ if(/^(پاک کن|پاکش کن|clear|همه رو پاک کن)$/.test(s))return {kind:'clear'};
+ if(/^(برگشت|برگرد|undo)$/.test(s))return {kind:'undo'};
+ const kind=/ستاره|star/.test(s)?'star':/فلش|پیکان|تیر|arrow/.test(s)?'arrow':/دایره|حلقه|circle/.test(s)?'circle':/مربع|کادر|مستطیل|box|rectangle/.test(s)?'box':null;
+ if(!kind)return null;
+ const tone=Object.keys(names).find(k=>s.includes(names[k])||s.includes(k))||color;
+ return {kind,tone,x:/چپ|left/.test(s)?.23:/راست|right/.test(s)?.77:.5,y:/بالا|top/.test(s)?.24:/پایین|bottom/.test(s)?.76:.5,scale:/بزرگ|large/.test(s)?1.45:/کوچک|کوچیک|small/.test(s)?.62:1}
+}
+function applyWords(){
+ const a=parseWords($('words').value.trim());
+ if(!a){msg('اسم شکل رو بگو یا بنویس. دایره، فلش، ستاره یا کادر.');return}
+ if(!a.tone){act(a.kind);msg('انجام شد.');return}
+ shape=a.kind;color=a.tone;place(shape,a.x*canvas.width,a.y*canvas.height,color,a.scale);msg(labels[shape]+' '+names[color]+' روی تخته کشیده شد.')
+}
+$('apply').onclick=applyWords;$('words').onkeydown=e=>{if(e.key==='Enter')applyWords()};
+document.querySelectorAll('.suggest').forEach(b=>b.onclick=()=>{$('words').value=b.textContent;applyWords()});
+let recognizer=null,timer;
+function stopVoice(){clearTimeout(timer);const old=recognizer;recognizer=null;if(old)old.abort();$('listen').setAttribute('aria-pressed','false');$('micText').textContent='شروع صحبت'}
+function receiveSpeech(s){$('words').value=String(s).slice(0,220);msg('متن رو بررسی کن و «بکش» رو بزن.')}
+function dictate(){$('words').focus();msg('از میکروفون صفحه‌کلید برای دیکته استفاده کن.')}
+$('listen').onclick=()=>{
+ if(native==='android'){location.href='nabu://voice';return}
+ if(recognizer){stopVoice();return}
+ const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(native==='ios'||!Speech){dictate();return}
+ try{let r=recognizer=new Speech();r.lang='fa-IR';r.continuous=false;r.interimResults=false;
+ r.onresult=e=>{if(recognizer===r)receiveSpeech(e.results[0][0].transcript)};
+ r.onerror=()=>{if(recognizer===r)msg('صدا در دسترس نیست. از دیکتهٔ صفحه‌کلید استفاده کن.')};
+ r.onend=()=>{if(recognizer===r)stopVoice()};r.start();$('listen').setAttribute('aria-pressed','true');$('micText').textContent='توقف شنیدن';msg('گوش می‌دم…');timer=setTimeout(stopVoice,15000)
+ }catch{stopVoice();dictate()}
+};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopVoice()});
+function lastShape(){
+ const m=marks.slice().reverse().find(m=>m.kind!=='pen');if(!m)return '';
+ const [[x,y],[a,b]]=m.points,w=canvas.width,h=canvas.height,tip=m.kind==='arrow',box=m.kind==='box';
+ const r=(box?Math.abs(a-x)*.5:Math.hypot(a-x,b-y)/(tip?2:1))/Math.min(w,h);
+ return [m.kind,m.tone,Math.round(1000*(tip?a:box?(x+a)/2:x)/w),Math.round(1000*(tip?b:box?(y+b)/2:y)/h),r<.085?'small':r>.15?'large':'medium'].join(' ')
+}
+function updatePrompt(){
+ const shape=lastShape();$('paste').value='@Nabu Commander Cloud '+(shape?'روی مانیتور اصلی دستگاه انتخابی من با فرمان draw این شکل را بکش '+shape:'کدام دستگاه‌ها آنلاین هستند و چه دسترسی‌هایی دارند؟');
+ $('copied').textContent='';if($('action').value==='draw')$('value').value=shape
+}
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('paste').value);$('copied').textContent='کپی شد.'}catch{$('paste').focus();$('paste').select();$('copied').textContent=document.execCommand('copy')?'کپی شد.':'متن رو نگه دار و کپی کن.'}};
+const cloud=location.origin==='https://link.nabuxai.com'&&!native;
+let account='',online=[],busy=false;
+const ops={draw:'رسم روی مانیتور',open_url:'باز کردن سایت',search_web:'جست‌وجو',open_app:'اجرای برنامهٔ مجاز',open_folder:'باز کردن پوشه',find_model:'پیدا کردن مدل','mobile:status':'وضعیت گوشی','mobile:speak':'خواندن متن','mobile:open_url':'باز کردن سایت روی گوشی','mobile:shortcut_run':'اجرای میان‌بر مجاز'};
+function state(s){$('status').textContent=s}
+async function api(path,body){
+ if(!cloud)throw Error('از پنل نابو وارد شو.');
+ const headers={'Content-Type':'application/json'};if(account)headers['X-Nabu-Account']=account;
+ const resp=await fetch(path,{headers,method:body?'POST':'GET',body:body?JSON.stringify(body):undefined,cache:'no-store',credentials:'same-origin',redirect:'error'});
+ if(!resp.ok){if([401,409].includes(resp.status)){account='';online=[];$('external').hidden=false;actions()}throw Error('درخواست پذیرفته نشد. اتصال و دسترسی دستگاه رو بررسی کن.')}
+ return resp.json()
+}
+function selected(){return online.find(d=>d.id===$('target').value)}
+function fields(){
+ const k=$('action').value;$('value').hidden=k==='mobile:status'||!k;
+ $('value').placeholder=k==='find_model'?'gui-owl / whisper / tinyasr / pilot':k==='draw'?'روی تخته یک شکل انتخاب کن':k.includes('open_url')?'https://...':k==='open_app'?(selected().desktop_apps||[]).join('، '):'مقصد یا متن درخواست';
+ $('value').value=k==='draw'?lastShape():'';$('send').disabled=busy||!k
+}
+function actions(){
+ const d=selected(),allowed=d?.desktop_actions||[];$('action').replaceChildren();
+ for(const k of Object.keys(ops))if(allowed.includes(k))$('action').add(new Option(ops[k],k));
+ if(!$('action').length)$('action').add(new Option('فرمان فعالی وجود نداره',''));fields()
+}
+async function refreshDevices(){
+ if(busy)return;
+ $('workspace').hidden=false;$('target').replaceChildren();online=[];account='';actions();state('دریافت وضعیت…');$('refresh').disabled=true;
+ try{
+ const user=await api('/auth/nabu/status');if(!user.authenticated||!user.active_account)throw Error('اول در نابو وارد حساب شو.');
+ account=user.active_account;const devices=await api('/v1/workspace/devices');online=devices.filter(x=>x.online).map(x=>x.device);
+ $('external').hidden=true;for(const d of online)$('target').add(new Option(d.name+' · '+d.os,d.id));
+ actions();state(online.length+' دستگاه آنلاین')
+ }catch(e){account='';$('external').hidden=false;state(e.message)}finally{$('refresh').disabled=false}
+}
+$('refresh').onclick=refreshDevices;$('target').onchange=actions;$('action').onchange=fields;
+$('send').onclick=async()=>{
+ const device=selected(),k=$('action').value,v=k==='mobile:status'?'':$('value').value.trim();
+ if(busy||!device||!ops[k]||!device.desktop_actions.includes(k))return;
+ if(!v&&k!=='mobile:status'){state('مقصد یا فرمان رو وارد کن.');return}
+ if(k==='open_app'&&!(device.desktop_apps||[]).includes(v)){state('اسم یکی از برنامه‌های مجاز رو وارد کن.');return}
+ if(!confirm('این درخواست به '+device.name+' فرستاده بشه؟\n'+ops[k]+'\n'+v))return;
+ busy=true;$('send').disabled=true;state('در حال ارسال…');
+ try{
+ const data=k.startsWith('mobile:')?await api('/v1/workspace/device-command',{device_id:device.id,action:k.slice(7),target:v}):await api('/v1/workspace/jobs',{device_id:device.id,operation:k,path:v,timeout_seconds:20});
+ const id=data.id||data.request_id;if(!id)throw Error('نتیجه رو از تاریخچهٔ پنل بررسی کن.');
+ for(let i=0;i<22;i++){
+ state('در انتظار پاسخ '+device.name+' …');await new Promise(r=>setTimeout(r,1200));
+ const job=await api('/v1/workspace/jobs/'+encodeURIComponent(id));
+ if(job.status==='completed'){state('پاسخ دستگاه دریافت شد. '+String(job.result?.stdout||'').slice(0,1400));return}
+ if(!['queued','running'].includes(job.status)){state('درخواست اجرا نشد. وضعیت '+job.status);return}
+ }
+ state('هنوز پاسخی نرسیده. وضعیت رو در تاریخچه ببین.')
+ }catch(e){state(e.message+' قبل از تکرار، تاریخچه رو بررسی کن.')}finally{busy=false;$('send').disabled=!$('action').value}
+};
+fit();paint()
+</script></body></html>
