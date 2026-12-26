@@ -1,14 +1,23 @@
-# Nabu Ink & Pilot · 0.7.0-beta.3
+# Nabu Ink & Pilot · 0.7.0-beta.4
 
 Desktop companion for Nabu Desktop Commander. The three modes are pen, screen guidance, and supervised computer use. GUI-Owl 1.5 is a selectable local provider. The Nabu Pilot engine prepares the prompt, validates each proposed action and dispatches locally approved input. No proprietary model weights are included.
 
-## پنجرهٔ فرمان صوتی
+## Compact voice control on Mac and Windows
 
-در مک و ویندوز، برنامه روی مانیتوری که نشانگر روی آن قرار دارد از وسط صفحه باز می‌شود. بار اول «شروع شنیدن» را بزن و در صورت نیاز مجوز میکروفون را بده. برای دفعه‌های بعد «با باز کردن برنامه گوش بده» را فعال کن. با Ctrl + Shift + Space در مک و ویندوز می‌توانی از هرجا جلسه را شروع یا متوقف کنی. هر جلسه تا ۶۰ ثانیه فعال است. بستن پنجره یا زدن Esc در پنجره میکروفون را قطع می‌کند. حضور در نوار منو به‌تنهایی ضبط را فعال نمی‌کند.
+The 76 × 32 indicator appears at the top center of the display under the pointer. It stays clear of the system menu bar. Click to start or stop a voice session. Right-click to switch languages, type a command, open the panel, or enable **Listen when opened**. The microphone starts off by default. Each session lasts up to 60 seconds.
 
-- «دایره قرمز»، «بالا سمت راست ستاره بکش»، «برگرد» و «گوش نده» با مدل فارسی همراه بسته کار می‌کنند.
-- «ماشین حساب رو باز کن» و «سایت نابو باز کن» فرمان‌های ثابت هستند. سایر برنامه‌ها را ابتدا در بخش اتصال به نابو انتخاب کن. اگر برنامهٔ مجاز پیدا نشود، فرمان اجرا نمی‌شود.
-- برای جمله‌های آزاد مثل «تایپ کن سلام» در پنل، TinyASR یا Whisper را راه‌اندازی کن. برای تشخیص عناصر صفحه، مدل GUI-Owl لازم است. برای تغییر روی کامپیوتر، کنترل محلی را فعال و پیشنهاد هر گام را بررسی کن. برای دیدن روند تشخیص، موج صدا و متن روی پنجره نمایش داده می‌شود.
+English is the initial language. The menu and speech selector also offer Persian, Arabic, Spanish, French, German, Turkish, Portuguese, Russian, Hindi, simplified Chinese, Japanese, Korean and Italian. Some advanced dialogs use English outside Persian. A language change ends the current listening session and is saved for the next launch. Persian and Arabic use right-to-left layout with a bundled Vazirmatn Arabic-script font under the SIL Open Font License in Vazirmatn-OFL.txt. Latin text uses system fallback fonts.
+
+The waveform reflects input volume. Moving dots indicate preparation or transcription, a spinner indicates an action, and amber bars mean approval is pending. A green dot marks an open microphone when the waveform is hidden. Right-click for error details. Use “Draw a red circle” or “Open calculator” for a first test. A screen-control action requires local permission and confirmation. Clicking the indicator never approves an action.
+
+## نشان فرمان صوتی
+
+در مک و ویندوز نشان کوچک بالای صفحه و وسط نمایشگر قرار می‌گیرد. برای فارسی روی نشان راست‌کلیک کن و از منوی Language گزینهٔ «فارسی» را انتخاب کن. با یک کلیک شنیدن شروع می‌شود و کلیک بعدی آن را متوقف می‌کند. برای اجرای خودکار هنگام باز کردن برنامه گزینهٔ «با باز کردن برنامه گوش بده» را فعال کن. میان‌بر Ctrl + Shift + Space تا ۶۰ ثانیه شنیدن را فعال می‌کند. دسترسی میکروفون را سیستم‌عامل کنترل می‌کند.
+
+- هنگام گوش دادن، موج صدا دیده می‌شود. سه نقطهٔ متحرک یعنی فرمان در حال پردازش است. برای جزئیات خطا یا باز کردن پنل، روی نشان راست‌کلیک کن.
+- فرمان‌های «دایره قرمز»، «بالا سمت راست ستاره بکش»، «برگرد» و «گوش نده» با مدل فارسی کار می‌کنند. برای جمله‌های آزاد مثل «تایپ کن سلام» از بخش تنظیم مدل، TinyASR یا Whisper را راه‌اندازی کن.
+- «ماشین حساب رو باز کن» و «سایت نابو باز کن» فرمان‌های ثابت هستند. سایر برنامه‌ها را ابتدا در بخش اتصال به نابو انتخاب کن.
+- برای تشخیص عناصر صفحه، مدل GUI-Owl یا مدل سازگار لازم است. برای تغییر روی کامپیوتر، کنترل محلی را فعال و پیشنهاد هر گام را بررسی کن. کلیک روی نشان، فرمان منتظر تأیید را لغو می‌کند.
 
 ## لینوکس
 
@@ -48,7 +57,7 @@ Desktop companion for Nabu Desktop Commander. The three modes are pen, screen gu
 
 ## Desktop setup
 
-Use a writable folder with a short path. 64-bit Python 3.12 is recommended. The launchers also support uv. Windows targets x64, macOS targets Apple Silicon and Intel. A source checkout needs Go 1.25+ to build the helper. The beta download already contains helpers. The first run creates a private .venv alongside the scripts, installs the dependencies in requirements.txt and retrieves the model when absent. A bundle with the Persian model already present skips the model download. The launcher is unsigned. Follow your OS trust policy. On Linux use a graphical X11 session with PortAudio, libGL and the Qt xcb dependencies.
+Use a writable folder with a short path. 64-bit Python 3.12 is recommended. The launchers also support uv. Windows targets x64, macOS targets Apple Silicon and Intel. A source checkout needs Go 1.25+ to build the helper. The beta download already contains helpers. On macOS and Windows, first setup downloads Whisper Tiny and the small Persian Vosk model (about 130 MiB total, separate from Python dependencies) if missing. The first run creates a private .venv alongside the scripts, installs the dependencies in requirements.txt and retrieves the model when absent. A bundle with the Persian model already present skips the model download. The launcher is unsigned. Follow your OS trust policy. On Linux use a graphical X11 session with PortAudio, libGL and the Qt xcb dependencies.
 
 ```sh
 python3 start.py --setup-only
@@ -61,7 +70,7 @@ After setup, speech is processed on the device. Audio is held in a bounded memor
 
 The picker estimates capacity from free RAM, CPU threads, Apple unified memory, free NVIDIA memory when available, and disk space. It offers GUI-Owl 1.5 Q4_K_M with matching Q8 projection at 2B, 4B, 8B and 32B subject to the estimate. The 2B pair is about 1.55 GB. Lower tiers or no vision are available when resources are limited. An estimate is not a guarantee of runtime compatibility.
 
-TinyASR Persian uses the optional Python bindings on macOS 14+ Apple Silicon and Linux x64 with Python 3.12 or later. Other supported targets can use faster-whisper tiny/base/small in CPU int8 mode. The optional Whisper fallback activates if TinyASR fails to load. The pen uses Vosk. The installer downloads model files from Hugging Face, llama.cpp from GitHub and dependencies from PyPI. Model and runtime archives use pinned SHA-256 values in catalog.json. Files and settings are local under ~/.nabu-ink-models. Closing the app stops microphone input and cancels pending inference. The microphone has a 60-second session limit. Use only trusted custom GGUF files.
+TinyASR Persian uses the optional Python bindings on macOS 14+ Apple Silicon and Linux x64 with Python 3.12 or later. Other supported targets can use faster-whisper tiny/base/small in CPU int8 mode. The optional Whisper fallback activates if TinyASR fails to load. The Persian pen defaults to Vosk. The installer downloads model files from Hugging Face, llama.cpp from GitHub and dependencies from PyPI. Model and runtime archives use pinned SHA-256 values in catalog.json. Files and settings are local under ~/.nabu-ink-models. Closing the app stops microphone input and cancels pending inference. The microphone has a 60-second session limit. Use only trusted custom GGUF files.
 
 Guide and control modes take primary-display snapshots with the toolbar hidden. An image and instruction are kept in a per-step temporary directory while llama.cpp runs and are removed on normal completion or cancellation. Optional guide follow-up samples the screen about every 850 ms for up to one minute and requests another inference on a substantial change. This is not a continuous video service. Analysis speed depends on the model and device. Results can be wrong. Stay present, avoid sensitive screens and inspect each target. A pixel-change check can miss small changes and does not guarantee the foreground window's identity. The assistant never executes model-proposed shell, program-launch or URL operations.
 
@@ -91,7 +100,7 @@ The panel opens an existing enrollment only after a local request. The Windows l
 
 Its in-memory grants are limited to navigation and selected local application names, an optional Finder/Explorer folder, chosen model folders and an optional drawing session. The panel process owns the permission pipe. Closing it cancels polling. These grants do not enable command execution, file transfer, desktop input, microphone or screenshots. The gateway tool schema still determines what a connected client can request. Selecting a navigation folder alone never enables reading or writing its files. Existing full agents may use desktop_folder_root separately from file_root.
 
-The install launchers use the distributed bundle.json inventory. For a source checkout use the Start launchers instead. A local bundle hash detects incomplete or damaged copies and is not a signature. To remove this beta, use full exit, then remove its versioned shortcut and the matching NabuPilot/0.7.0-beta.3 directory from the user's local application data. Model caches and Commander enrollment are separate.
+The install launchers use the distributed bundle.json inventory. For a source checkout use the Start launchers instead. A local bundle hash detects incomplete or damaged copies and is not a signature. To remove this beta, use full exit, then remove its versioned shortcut and the matching versioned NabuPilot directory from the user's local application data. Model caches and Commander enrollment are separate.
 
 ## Testing
 

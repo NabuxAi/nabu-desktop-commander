@@ -57,7 +57,7 @@ def build_helper():
             "build",
             "-trimpath",
             "-ldflags",
-            "-s -w -X main.version=0.7.0-beta.3",
+            "-s -w -X main.version=0.7.0-beta.4",
             "-o",
             str(exe),
             ".",
@@ -95,6 +95,12 @@ def setup():
             check=True,
         )
         stamp.write_text(expected)
+    if sys.platform in ("win32","darwin"):
+        print("Preparing multilingual speech recognition (Whisper Tiny, 75 MiB)…",flush=True)
+        try:
+            subprocess.run([str(binary),"-c","import models,threading; models.install(['whisper-tiny'],lambda *args:None,threading.Event())"],cwd=ROOT,check=True)
+        except subprocess.CalledProcessError:
+            print("Whisper unavailable. Retry in Model settings.",flush=True)
     try:
         prepare_model()
     except Exception as error:

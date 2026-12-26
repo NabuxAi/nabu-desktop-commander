@@ -1,5 +1,7 @@
 """Scalable controls for the Nabu desktop window."""
 
+import desktop_locale as loc
+from desktop_locale import tr
 from functools import lru_cache
 from pathlib import Path
 
@@ -87,8 +89,8 @@ ILLUSTRATIONS = [
 <path d="M72 63L112 88 97 91 109 109 98 116 86 97 77 110Z" fill="url(#w)" stroke="#621d92" stroke-width="2" stroke-linejoin="round"/></g>""",
 ]
 ACCENTS = ["#47efce", "#68caff", "#ff85db"]
-TITLES = ["نقاشی روی صفحه", "راهنمای صفحه", "کنترل کامپیوتر"]
-SUB = ["قلم و فرمان صوتی", "نمایش محل کلیک", "با تأیید هر گام"]
+TITLES = ['نقاشی روی صفحه', 'راهنمای صفحه', 'کنترل کامپیوتر']
+SUB = ['قلم و فرمان صوتی', 'نمایش محل کلیک', 'با تأیید هر گام']
 
 
 @lru_cache(3)
@@ -112,7 +114,7 @@ class Tile(QAbstractButton):
         self.setAutoExclusive(True)
         self.setCursor(Qt.PointingHandCursor)
         self.setMinimumSize(145, 173)
-        self.setAccessibleName(TITLES[i])
+        self.setAccessibleName(tr(TITLES[i]))
         self.setFocusPolicy(Qt.StrongFocus)
 
     def paintEvent(self, e):
@@ -154,8 +156,8 @@ class Tile(QAbstractButton):
             p.drawLine(x, y, x + 2, y + 2)
             p.drawLine(x + 2, y + 2, x + 7, y - 4)
         for txt, sz, dy, color, bold in (
-            (TITLES[self.i], 16, 62, "#ffffff", True),
-            (SUB[self.i], 13, 35, "#e2dbfa", False),
+            (tr(TITLES[self.i]), 16, 62, "#ffffff", True),
+            (tr(SUB[self.i]), 13, 35, "#e2dbfa", False),
         ):
             f = self.font()
             f.setPixelSize(sz)
@@ -163,16 +165,16 @@ class Tile(QAbstractButton):
             p.setFont(f)
             p.setPen(QColor(color))
             p.drawText(
-                QRectF(r.x(), r.bottom() - dy, r.width(), 26), Qt.AlignCenter, txt
+                QRectF(r.x()+10, r.bottom() - dy, r.width()-20, 26), (Qt.AlignAbsolute | Qt.AlignRight | Qt.AlignVCenter) if loc.DESKTOP and loc.rtl() else Qt.AlignCenter, p.fontMetrics().elidedText(txt,Qt.ElideRight,int(r.width()-20))
             )
 
 
 class Orb(QAbstractButton):
     def __init__(self):
         super().__init__()
-        self.setText("شروع")
+        self.setText(tr('شروع'))
         self.setFixedSize(128, 128)
-        self.setAccessibleName("شروع حالت انتخابی")
+        self.setAccessibleName(tr('شروع حالت انتخابی'))
         self.setCursor(Qt.PointingHandCursor)
 
     def paintEvent(self, e):

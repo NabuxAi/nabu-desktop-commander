@@ -1,4 +1,4 @@
-"""Streaming Persian ASR. No model network access and no audio files."""
+"""Streaming multilingual ASR. No model network access and no audio files."""
 
 from collections import deque
 import os
@@ -32,7 +32,7 @@ class Tiny:
         self.stream = self.engine.stream(language="fa")
         self.stream.__enter__()
 
-    def push(self, audio, partial):
+    def push(self, audio, partial, decoding=None):
         from tinyasr import Partial, Commit
 
         result = []
@@ -67,7 +67,7 @@ class Whisper:
         self.frames = []
         self.silent = 0
 
-    def push(self, audio, partial):
+    def push(self, audio, partial, decoding=None):
         # The microphone supplies 100 ms chunks. Keep a short pre-roll, tolerate
         # brief pauses and cap an utterance so the mic cannot build up a backlog.
         a = np.frombuffer(audio, dtype="<i2").astype(np.float32) / 32768.0
@@ -86,16 +86,18 @@ class Whisper:
         self.begin()
         if len(wav) < 12000:
             return ""
-        partial("در حال تبدیل گفتار…")
+        if decoding:
+            self.processing=True
+            decoding(True)
         segments, _ = self.model.transcribe(
             wav,
-            language="fa",
+            language=getattr(self,"language","fa"),
             beam_size=2,
             temperature=0,
             condition_on_previous_text=False,
             max_new_tokens=96,
         )
-        return " ".join(s.text.strip() for s in segments).strip()
+        return " ".join(s.text.strip() for s in segments if getattr(s,"no_speech_prob",0)<0.7).strip()
 
     def close(self):
         self.begin()

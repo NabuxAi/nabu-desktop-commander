@@ -6,8 +6,6 @@ from unittest.mock import patch
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from PySide6.QtWidgets import QApplication
-from PySide6.QtCore import Qt
-from PySide6.QtTest import QTest
 
 import models
 from nabu_ink import Toolbar
@@ -19,6 +17,9 @@ app = QApplication.instance() or QApplication([])
 
 class VoicePanelTests(unittest.TestCase):
     def setUp(self):
+        legacy = patch("desktop_locale.DESKTOP", False)
+        legacy.start()
+        self.addCleanup(legacy.stop)
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         cache = patch.object(models, "CACHE", Path(tmp.name))

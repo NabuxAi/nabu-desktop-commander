@@ -1,5 +1,7 @@
 """Explicit, restricted Commander Cloud session. The enrollment stays untouched."""
 
+import desktop_locale as loc
+from desktop_locale import tr
 import http.client
 import json
 import os
@@ -107,7 +109,7 @@ def run_local(args, grant=None):
 class Cloud(QWidget):
     def __init__(self):
         super().__init__()
-        self.setLayoutDirection(Qt.RightToLeft)
+        self.setLayoutDirection(Qt.RightToLeft if loc.rtl() else Qt.LeftToRight)
         stack = QVBoxLayout(self)
         stack.setContentsMargins(6, 3, 6, 4)
         stack.setSpacing(11)
@@ -118,15 +120,15 @@ class Cloud(QWidget):
         self.pairing = False
         self.timer = QTimer(self, interval=1000)
         self.timer.timeout.connect(self.poll)
-        self.message = QLabel("با «بررسی اتصال» وضعیت دستگاه را از نابو بگیر.")
+        self.message = QLabel(tr('با «بررسی اتصال» وضعیت دستگاه را از نابو بگیر.'))
         self.message.setTextFormat(Qt.PlainText)
         self.message.setWordWrap(True)
         self.message.setMinimumHeight(48)
         self.message.setObjectName("status")
         stack.addWidget(self.message)
-        self.inspect = QPushButton("بررسی اتصال")
+        self.inspect = QPushButton(tr('بررسی اتصال'))
         self.inspect.clicked.connect(lambda: self.check(False))
-        self.connect = QPushButton("اتصال به نابو")
+        self.connect = QPushButton(tr('اتصال به نابو'))
         self.connect.clicked.connect(self.start)
         self.connect.setObjectName("action")
         top = QHBoxLayout()
@@ -137,17 +139,17 @@ class Cloud(QWidget):
         opts = QVBoxLayout(self.options)
         opts.setContentsMargins(0, 6, 0, 0)
         opts.setSpacing(9)
-        self.web = QCheckBox("باز کردن سایت، جست‌وجوی وب و مقصدهای انتخابی")
+        self.web = QCheckBox(tr('باز کردن سایت، جست\u200cوجوی وب و مقصدهای انتخابی'))
         self.web.setChecked(True)
-        self.draw = QCheckBox("دریافت شکل با روشن کردن دکمهٔ ابر روی نوار قلم")
+        self.draw = QCheckBox(tr('دریافت شکل با روشن کردن دکمهٔ ابر روی نوار قلم'))
         for b in (self.web, self.draw):
             opts.addWidget(b)
         row = QHBoxLayout()
         for name, f in (
-            ("برنامه", self.pick_app),
-            ("پوشه", self.pick_folder),
-            ("پوشهٔ مدل", self.pick_models),
-            ("حذف انتخاب", self.remove),
+            (tr('برنامه'), self.pick_app),
+            (tr('پوشه'), self.pick_folder),
+            (tr('پوشهٔ مدل'), self.pick_models),
+            (tr('حذف انتخاب'), self.remove),
         ):
             b = QPushButton(name)
             b.clicked.connect(f)
@@ -160,7 +162,7 @@ class Cloud(QWidget):
         opts.addWidget(self.items)
         stack.addWidget(self.options)
         note = QLabel(
-            "این دسترسی‌ها فقط برای اتصال جدید همین پنل‌اند. از پوشهٔ مدل فقط نام و مسیر نسبی فایل‌های مرتبط به حساب نابو فرستاده می‌شود."
+            tr('این دسترسی\u200cها فقط برای اتصال جدید همین پنل\u200cاند. از پوشهٔ مدل فقط نام و مسیر نسبی فایل\u200cهای مرتبط به حساب نابو فرستاده می\u200cشود.')
         )
         note.setWordWrap(True)
         note.setObjectName("sub")
@@ -191,24 +193,24 @@ class Cloud(QWidget):
     def pick_app(self):
         if sys.platform == "darwin":
             p, _ = QFileDialog.getOpenFileName(
-                self, "انتخاب برنامه", "/Applications", "Applications (*.app)"
+                self, tr('انتخاب برنامه'), "/Applications", "Applications (*.app)"
             )
         elif sys.platform == "linux":
-            p, _ = QFileDialog.getOpenFileName(self, "انتخاب فایل اجرایی", "/usr/bin")
+            p, _ = QFileDialog.getOpenFileName(self, tr('انتخاب فایل اجرایی'), "/usr/bin")
             if p:
                 p = str(Path(p).resolve())
                 if not Path(p).is_file() or not os.access(p, os.X_OK):
                     return
         else:
             p, _ = QFileDialog.getOpenFileName(
-                self, "انتخاب برنامه", "", "Applications (*.exe)"
+                self, tr('انتخاب برنامه'), "", "Applications (*.exe)"
             )
         if p and (sys.platform == "linux" or Path(p).suffix.lower() in (".exe", ".app")) and len(self.apps) < 20:
             self.apps[Path(p).stem] = p
             self.update_rows()
 
     def folder_choice(self):
-        p = QFileDialog.getExistingDirectory(self, "انتخاب پوشه")
+        p = QFileDialog.getExistingDirectory(self, tr('انتخاب پوشه'))
         if p:
             path = Path(p).resolve()
             if (
@@ -216,7 +218,7 @@ class Cloud(QWidget):
                 or path == Path.home()
                 or str(path).startswith("\\\\")
             ):
-                self.message.setText("یک زیرپوشهٔ محلی مشخص انتخاب کن.")
+                self.message.setText(tr('یک زیرپوشهٔ محلی مشخص انتخاب کن.'))
                 return ""
             return str(path)
         return ""
@@ -243,7 +245,7 @@ class Cloud(QWidget):
         self.inspect.setEnabled(False)
         self.connect.setEnabled(False)
         self.options.setEnabled(False)
-        self.message.setText("در حال بررسی اتصال…")
+        self.message.setText(tr('در حال بررسی اتصال…'))
         self.path = enrollment()
         self.launch = start
         self.worker = Worker(self, lambda cancel, notify: status(self.path))
@@ -260,7 +262,7 @@ class Cloud(QWidget):
         self.options.setEnabled(not self.proc)
 
     def failed(self, *unused):
-        self.message.setText("بررسی اتصال کامل نشد. اینترنت و ثبت دستگاه را بررسی کن.")
+        self.message.setText(tr('بررسی اتصال کامل نشد. اینترنت و ثبت دستگاه را بررسی کن.'))
 
     def grant(self, device):
         nav = self.web.isChecked()
@@ -277,11 +279,11 @@ class Cloud(QWidget):
         state, device = result
         self.message.setText(
             {
-                "new": "این دستگاه هنوز ثبت نشده است.",
-                "unlinked": "ورود و اتصال دوباره لازم است.",
-                "online": "دستگاه آنلاین است. اتصال موجود را حفظ می‌کنیم.",
-                "offline": "حساب متصل است. عامل دستگاه آفلاین است.",
-                "other": "این پروفایل به سرور دیگری متصل است.",
+                "new": tr('این دستگاه هنوز ثبت نشده است.'),
+                "unlinked": tr('ورود و اتصال دوباره لازم است.'),
+                "online": tr('دستگاه آنلاین است. اتصال موجود را حفظ می\u200cکنیم.'),
+                "offline": tr('حساب متصل است. عامل دستگاه آفلاین است.'),
+                "other": tr('این پروفایل به سرور دیگری متصل است.'),
             }[state]
         )
         if not self.launch or state in ("online", "other") or self.proc:
@@ -291,21 +293,21 @@ class Cloud(QWidget):
             os.getenv("NABU_INK_AGENT_CONFIG")
             or (self.path and self.path != profiles()[0])
         ):
-            self.message.setText("این پروفایل را با راه‌انداز اصلی خودش متصل کن.")
+            self.message.setText(tr('این پروفایل را با راه\u200cانداز اصلی خودش متصل کن.'))
             return
         grant = self.grant(device)
         summary = (
-            "برای اتصال دستگاه، صفحهٔ ورود نابو در مرورگر باز شود؟"
+            tr('برای اتصال دستگاه، صفحهٔ ورود نابو در مرورگر باز شود؟')
             if pair
             else "\n".join(
                 [
-                    "اتصال این پنل تا زمان قطع یا خروج فعال می‌ماند.",
-                    "جست‌وجو و وب" if grant["navigate"] else "وب خاموش",
+                    tr('اتصال این پنل تا زمان قطع یا خروج فعال می\u200cماند.'),
+                    tr('جست\u200cوجو و وب') if grant["navigate"] else tr('وب خاموش'),
                     *grant["apps"].values(),
                     grant["folder"],
-                    *("نام مدل‌ها در " + p for p in self.roots),
-                    "علامت‌گذاری با اجازهٔ جداگانه" if grant["draw"] else "",
-                    "اتصال را شروع کنم؟",
+                    *(tr('نام مدل\u200cها در ') + p for p in self.roots),
+                    tr('علامت\u200cگذاری با اجازهٔ جداگانه') if grant["draw"] else "",
+                    tr('اتصال را شروع کنم؟'),
                 ]
             )
         )
@@ -330,11 +332,11 @@ class Cloud(QWidget):
         self.pairing = pair
         self.options.setEnabled(False)
         self.timer.start()
-        self.connect.setText("توقف ورود" if pair else "قطع اتصال پنل")
+        self.connect.setText(tr('توقف ورود') if pair else tr('قطع اتصال پنل'))
         self.message.setText(
-            "ورود را در مرورگر تکمیل کن."
+            tr('ورود را در مرورگر تکمیل کن.')
             if pair
-            else "عامل پنل اجرا شد. برای تأیید آنلاین بودن، اتصال را بررسی کن."
+            else tr('عامل پنل اجرا شد. برای تأیید آنلاین بودن، اتصال را بررسی کن.')
         )
 
     def poll(self):
@@ -343,9 +345,9 @@ class Cloud(QWidget):
         ok = self.proc.returncode == 0 and self.pairing
         self.stop()
         self.message.setText(
-            "ورود انجام شد. برای شروع، اتصال را بزن."
+            tr('ورود انجام شد. برای شروع، اتصال را بزن.')
             if ok
-            else "عامل متوقف شد. اتصال را دوباره بررسی کن."
+            else tr('عامل متوقف شد. اتصال را دوباره بررسی کن.')
         )
 
     def stop(self):
@@ -365,6 +367,6 @@ class Cloud(QWidget):
                 except subprocess.TimeoutExpired:
                     p.kill()
                     p.wait()
-        self.connect.setText("اتصال به نابو")
-        self.message.setText("اتصال پنل متوقف شد.")
+        self.connect.setText(tr('اتصال به نابو'))
+        self.message.setText(tr('اتصال پنل متوقف شد.'))
         self.options.setEnabled(True)

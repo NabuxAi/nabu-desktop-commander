@@ -1,5 +1,7 @@
-"""Offline Persian recognition. The microphone exists only inside run()."""
+"""Local multilingual recognition. The microphone exists only inside run()."""
 
+import desktop_locale as loc
+from desktop_locale import tr
 import json
 import queue
 import threading
@@ -52,6 +54,7 @@ def hear(decoder, pcm):
 
 class Voice(QThread):
     level = Signal(float)
+    decoding = Signal(bool)
     phrase = Signal(str)
     partial = Signal(str)
     status = Signal(str)
@@ -77,14 +80,14 @@ class Voice(QThread):
         self.stop_requested.set()
 
     def run(self):
-        engine = self.engine
+        lang=loc.LANG
+        engine = loc.engine(self.engine)
         if engine == "vosk" and not MODEL.joinpath("am/final.mdl").exists():
-            self.error.emit("مدل فارسی پیدا نشد. راه‌انداز را دوباره اجرا کن.")
+            self.error.emit(tr('مدل فارسی پیدا نشد. راه\u200cانداز را دوباره اجرا کن.'))
             return
         try:
             import numpy as np
             import sounddevice as sd
-            import vosk
             import speech
 
             if engine != "vosk":
@@ -96,14 +99,16 @@ class Voice(QThread):
                     except Exception:
                         if not self.fallback or engine != "tinyasr":
                             raise
-                        self.status.emit("انتقال به Whisper…")
+                        self.status.emit(tr('انتقال به Whisper…'))
                         engine = self.fallback
                         self.engine = engine
                         self.asr = speech.load(engine)
                     self.loaded = engine
+                self.asr.language=lang
                 self.asr.begin()
             elif self.model is None:
-                self.status.emit("آماده‌سازی گفتار فارسی…")
+                import vosk
+                self.status.emit(tr('آماده\u200cسازی گفتار فارسی…'))
                 vosk.SetLogLevel(-1)
                 self.model = vosk.Model(str(MODEL))
             if self.stop_requested.is_set():
@@ -111,7 +116,7 @@ class Voice(QThread):
             dev = sd.query_devices(kind="input")
             rate = int(dev["default_samplerate"])
             if rate < 16000:
-                self.error.emit("میکروفون با نرخ ۱۶ کیلوهرتز یا بیشتر انتخاب کن.")
+                self.error.emit(tr('میکروفون با نرخ ۱۶ کیلوهرتز یا بیشتر انتخاب کن.'))
                 return
             decoder = (
                 recognizer(self.model, rate, self.app_names)
@@ -161,9 +166,12 @@ class Voice(QThread):
                             if part:
                                 self.partial.emit(part)
                     else:
-                        text = self.asr.push(
-                            speech.resample(pcm, rate), self.partial.emit
-                        )
+                        try:
+                            text = self.asr.push(speech.resample(pcm, rate), self.partial.emit, self.decoding.emit)
+                        finally:
+                            if getattr(self.asr,"processing",False):
+                                self.asr.processing=False
+                                self.decoding.emit(False)
                         text = text.strip(" .؟!،؛:,")
                     if not text or self.stop_requested.is_set():
                         continue
@@ -172,9 +180,9 @@ class Voice(QThread):
                     if command and command.kind == "stop":
                         break
         except (ImportError, OSError):
-            self.error.emit("موتور صدا در دسترس نیست. راه‌انداز را بررسی کن.")
+            self.error.emit(tr('موتور صدا در دسترس نیست. راه\u200cانداز را بررسی کن.'))
         except Exception:
-            self.error.emit("میکروفون یا مدل آماده نیست. مجوز صدا را بررسی کن.")
+            self.error.emit(tr('میکروفون یا مدل آماده نیست. مجوز صدا را بررسی کن.'))
         finally:
             if self.asr is not None:
                 self.asr.close()

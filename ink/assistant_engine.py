@@ -1,5 +1,6 @@
 """Nabu Pilot integration. Each inference is cancellable and runs on this device."""
 
+from desktop_locale import tr
 import json
 import os
 from pathlib import Path
@@ -143,12 +144,12 @@ def install(settings, cancel, status):
         if not settings.get("custom"):
             names.append(settings["vision"])
     if not models.fits(models.probe(), names):
-        raise ValueError("فضای خالی کافی نیست")
+        raise ValueError(tr('فضای خالی کافی نیست'))
     speech = [n for n in names if n.startswith(("whisper-", "tinyasr"))]
     if speech:
         if sys.prefix == sys.base_prefix:
             raise ValueError("Use the Nabu Ink launcher to set up an isolated environment")
-        status("نصب موتور گفتار در محیط برنامه…")
+        status(tr('نصب موتور گفتار در محیط برنامه…'))
         reqs = (models.HERE / "speech-requirements.txt").read_text().splitlines()
         deps = []
         if "tinyasr" in speech:

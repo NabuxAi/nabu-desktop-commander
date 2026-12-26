@@ -1,5 +1,7 @@
 """Resident desktop panel. Keeping the tray alive does not keep the microphone on."""
 
+import desktop_locale as loc
+from desktop_locale import tr
 import sys
 
 import psutil
@@ -51,7 +53,7 @@ QToolTip {background:#211346;color:white;padding:5px;}
 
 def button(name, key, callback, kind="nav"):
     b = QPushButton(line(key), "  " + name if name else "")
-    b.setLayoutDirection(Qt.RightToLeft)
+    b.setLayoutDirection(Qt.RightToLeft if loc.rtl() else Qt.LeftToRight)
     b.setObjectName(kind)
     b.setIconSize(QSize(21, 21))
     b.clicked.connect(lambda _=False: callback())
@@ -85,6 +87,8 @@ class Panel(Sky):
         area = QApplication.primaryScreen().availableGeometry()
         self.resize(min(area.width() - 10, 930), min(area.height() - 24, 602))
         root = QHBoxLayout(self)
+        if loc.DESKTOP:
+            root.setDirection(QHBoxLayout.RightToLeft)
         root.setContentsMargins(12, 12, 12, 12)
         root.setSpacing(12)
         left = QVBoxLayout()
@@ -93,9 +97,9 @@ class Panel(Sky):
         top.setSpacing(6)
         left.addLayout(top)
         for key, title, fn, color in (
-            ("close", "بستن پنل", self.close, "#ff605f"),
-            ("min", "کوچک کردن", self.showMinimized, "#ffbf39"),
-            ("max", "تغییر اندازه", self.zoom, "#35cb72"),
+            ("close", tr('بستن پنل'), self.close, "#ff605f"),
+            ("min", tr('کوچک کردن'), self.showMinimized, "#ffbf39"),
+            ("max", tr('تغییر اندازه'), self.zoom, "#35cb72"),
         ):
             b = button("", key, fn, "light")
             b.setToolTip(title)
@@ -109,7 +113,7 @@ class Panel(Sky):
                 )
             top.addWidget(b)
         top.addStretch()
-        top.addWidget(label("Nabu Desktop Commander   ·   0.7.0 β2"))
+        top.addWidget(label("Nabu Desktop Commander   ·   0.7.0 β4"))
         top.addStretch()
         top.addSpacing(62)
         self.views = QStackedWidget()
@@ -120,13 +124,14 @@ class Panel(Sky):
         main.setSpacing(5)
         self.views.addWidget(start)
         main.addStretch(1)
-        main.addWidget(label("امروز چه کاری انجام بدیم؟", "title"))
-        self.hint = label("یک حالت انتخاب کن و شروع رو بزن")
+        main.addWidget(label(tr('امروز چه کاری انجام بدیم؟'), "title"))
+        self.hint = label(tr('یک حالت انتخاب کن و شروع رو بزن'))
         main.addWidget(self.hint)
         main.addSpacing(10)
         row = QHBoxLayout()
         row.setSpacing(9)
-        row.setDirection(QHBoxLayout.RightToLeft)
+        if not loc.DESKTOP:
+            row.setDirection(QHBoxLayout.RightToLeft)
         self.tiles = []
         for i in range(3):
             tile = Tile(i)
@@ -142,7 +147,7 @@ class Panel(Sky):
         sr = QHBoxLayout(stats)
         sr.setContentsMargins(8, 8, 8, 8)
         self.metrics = []
-        for name in ("رم آزاد", "مدل بینایی", "موتور گفتار"):
+        for name in (tr('رم آزاد'), tr('مدل بینایی'), tr('موتور گفتار')):
             col = QVBoxLayout()
             col.setSpacing(1)
             m = label("—", "metric")
@@ -170,26 +175,27 @@ class Panel(Sky):
         lockup.addWidget(logo)
         sr.addLayout(lockup)
         sr.addSpacing(18)
-        self.home_btn = button("میز کار", "home", lambda: self.page(0))
-        self.net_btn = button("اتصال به نابو", "cloud", lambda: self.page(1))
+        self.home_btn = button(tr('میز کار'), "home", lambda: self.page(0))
+        self.net_btn = button(tr('اتصال به نابو'), "cloud", lambda: self.page(1))
         self.home_btn.setCheckable(True)
         self.net_btn.setCheckable(True)
+        self.voice_btn = button(tr('فرمان صوتی'), "voice", lambda: ctl.open_voice(True, self.index()))
         for b in (
             self.home_btn,
-            button("فرمان صوتی", "voice", lambda: ctl.open_voice(True, self.index())),
-            button("تنظیم مدل", "model", ctl.configure),
-            button("جست‌وجوی مدل", "search", lambda: ctl.configure(True)),
+            self.voice_btn,
+            button(tr('تنظیم مدل'), "model", ctl.configure),
+            button(tr('جست\u200cوجوی مدل'), "search", lambda: ctl.configure(True)),
             self.net_btn,
         ):
             sr.addWidget(b)
         sr.addStretch()
-        self.state = label("پردازش روی دستگاه")
+        self.state = label(tr('پردازش روی دستگاه'))
         sr.addWidget(self.state)
         sr.addWidget(
-            label("منوی پنل" if sys.platform == "linux" else "Ctrl + Shift + Space")
+            label(tr('منوی پنل') if sys.platform == "linux" else "Ctrl + Shift + Space")
         )
         sr.addSpacing(5)
-        sr.addWidget(button("خروج کامل", "quit", ctl.quit))
+        sr.addWidget(button(tr('خروج کامل'), "quit", ctl.quit))
         self.page(0)
         self.stats_timer = QTimer(self, interval=3000)
         self.stats_timer.timeout.connect(self.refresh)
@@ -208,9 +214,9 @@ class Panel(Sky):
         self.tiles[n].setChecked(True)
         self.hint.setText(
             (
-                "با ماوس بکش یا یک شکل رو با صدا توصیف کن",
-                "محل کار رو ببین، بدون اجرای کلیک",
-                "هر گام رو قبل از اجرا بررسی کن",
+                tr('با ماوس بکش یا یک شکل رو با صدا توصیف کن'),
+                tr('محل کار رو ببین، بدون اجرای کلیک'),
+                tr('هر گام رو قبل از اجرا بررسی کن'),
             )[n]
         )
 
@@ -228,23 +234,23 @@ class Panel(Sky):
         title = (
             "GUI-Owl " + vision[7:].upper()
             if vision.startswith("guiowl-")
-            else "اختصاصی"
+            else tr('اختصاصی')
             if vision
-            else "انتخاب نشده"
+            else tr('انتخاب نشده')
         )
         for m, s in zip(
             self.metrics,
             [
                 f"{mem.available / 2**30:.1f} / {mem.total / 2**30:.0f} GB",
                 title,
-                cfg.get("speech", "vosk").title().replace("Tinyasr", "TinyASR"),
+                loc.engine(cfg.get("speech","vosk")).title().replace("Tinyasr", "TinyASR"),
             ],
         ):
             m.setText(s)
         self.state.setText(
-            "عامل پنل در حال اجراست"
+            tr('عامل پنل در حال اجراست')
             if self.cloud.proc and not self.cloud.pairing
-            else "پردازش روی دستگاه"
+            else tr('پردازش روی دستگاه')
         )
 
     def mousePressEvent(self, e):
@@ -286,7 +292,14 @@ class Resident:
         self.quitting = False
         self.panel = Panel(self)
         bar.resident = self
-        self.hud = VoiceHUD(self)
+        if loc.DESKTOP:
+            from compact_voice import CompactVoice
+            self.hud = CompactVoice(self)
+            self.app.screenRemoved.connect(lambda screen: QTimer.singleShot(0,self.hud,self.hud.select_screen))
+            loc.style(self.panel)
+            loc.style(self.bar)
+        else:
+            self.hud = VoiceHUD(self)
         bar.panel_button.show()
         available = (
             QSystemTrayIcon.isSystemTrayAvailable()
@@ -296,15 +309,15 @@ class Resident:
         self.tray = None
         self.menu = QMenu()
         self.menu.addAction(self.icon, "Nabu Desktop Commander", self.present)
-        self.menu.addAction("شروع فرمان صوتی", lambda: self.open_voice(True))
+        self.menu.addAction(tr('شروع فرمان صوتی'), lambda: self.open_voice(True))
         self.menu.addSeparator()
         for i, t in enumerate(TITLES):
-            self.menu.addAction(t, lambda checked=False, n=i: self.open_mode(n))
-        self.menu.addAction("تنظیم مدل", self.configure)
-        self.menu.addAction("اتصال به نابو", self.connection)
+            self.menu.addAction(tr(t), lambda checked=False, n=i: self.open_mode(n))
+        self.menu.addAction(tr('تنظیم مدل'), self.configure)
+        self.menu.addAction(tr('اتصال به نابو'), self.connection)
         self.menu.addSeparator()
-        self.menu.addAction("توقف و بستن ابزارها", self.park)
-        self.menu.addAction("خروج کامل", self.quit)
+        self.menu.addAction(tr('توقف و بستن ابزارها'), self.park)
+        self.menu.addAction(tr('خروج کامل'), self.quit)
         if available:
             self.tray = QSystemTrayIcon(self.icon, self.panel)
             self.tray.setToolTip("Nabu Desktop Commander")
@@ -336,8 +349,8 @@ class Resident:
             self.present()
 
     def startup(self):
-        if sys.platform in ("darwin", "win32"):
-            self.open_voice(self.hud.auto.isChecked())
+        if loc.DESKTOP:
+            self.open_voice(self.hud.auto_start())
         else:
             self.present()
 
@@ -355,6 +368,10 @@ class Resident:
         self.hud.show_center(listen, mode)
 
     def away(self):
+        if loc.DESKTOP:
+            self.hud.in_capture=False
+            self.hud.in_pilot=False
+            self.hud.transfer=None
         self.hud.hide()
         self.bar.escape()
         self.bar.voice.engine = "vosk"
@@ -408,7 +425,7 @@ class Resident:
         if voice and self.bar.mic.isEnabled():
             self.bar.mic.click()
         elif not n:
-            self.bar.tell("برای رسم آزاد «قلم» یا برای فرمان صوتی «بگو» را بزن")
+            self.bar.tell(tr('برای رسم آزاد «قلم» یا برای فرمان صوتی «بگو» را بزن'))
         self.bar.entry.setFocus()
 
     def configure(self, search=False):
@@ -472,7 +489,7 @@ def launch(app, bar):
             with wake.open("a"):
                 pass
             return 0
-        QMessageBox.warning(None, "Nabu", "پوشهٔ تنظیمات در دسترس نیست.")
+        QMessageBox.warning(None, "Nabu", tr('پوشهٔ تنظیمات در دسترس نیست.'))
         return 1
     wake.unlink(missing_ok=True)
     ctl = Resident(bar())
