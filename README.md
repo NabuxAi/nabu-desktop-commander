@@ -2,9 +2,9 @@
 
 MIT-licensed self-hosted development connector for explicitly enrolled machines. Go 1.25+. Use a dedicated non-admin account and only authorized devices. No hidden installation, elevation or OS permission bypass.
 
-## Nabu Ink (preview)
+## Nabu Ink and Pilot 0.7.0-beta.1
 
-[Run Nabu Ink](ink/README.md) to draw over the desktop using a pen, typed commands or on-device Persian speech. From the ink folder run Start-Mac.command or Start-Windows.cmd. Microphone use is manual and time limited. The optional cloud drawing action requires a compatible gateway, agent opt-in and an active local sharing session.
+[Run Nabu Ink](ink/README.md) to draw over the desktop using a pen, typed commands or on-device Persian speech. From the ink folder run Start-Mac.command or Start-Windows.cmd. Choose GUI-Owl or a compatible custom model for local guidance and supervised input. Speech options include TinyASR, Whisper and Vosk. Microphone use is manual and time limited. The optional cloud drawing action requires a compatible gateway, agent opt-in and an active local sharing session.
 
 ## Gateway
 

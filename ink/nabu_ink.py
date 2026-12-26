@@ -1,14 +1,24 @@
 """Nabu Desktop Commander · local pen, Persian speech and opt-in cloud marks."""
+
 import sys
 from PySide6.QtCore import Qt, QSize, QTimer
 from PySide6.QtGui import QCursor, QIcon, QPainter, QPixmap, QShortcut, QKeySequence
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWidgets import (QApplication, QWidget, QPushButton, QLineEdit,
-                               QVBoxLayout, QHBoxLayout, QLabel, QFrame)
+from PySide6.QtWidgets import (
+    QApplication,
+    QWidget,
+    QPushButton,
+    QLineEdit,
+    QVBoxLayout,
+    QHBoxLayout,
+    QLabel,
+    QFrame,
+)
 from canvas import Canvas
 from commands import COLORS, parse
 from voice import Voice
 from bridge import Bridge
+from pilot_ui import Session
 
 ICONS = {
     "pen": '<path d="M4 16 16 4q2-2 4 0t0 4L8 20l-5 1zM14 6l4 4"/>',
@@ -41,9 +51,11 @@ QToolTip {background:#162236;color:white;padding:6px;border:1px solid #66928e;}
 
 
 def icon(key):
-    svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" '
-           'stroke="#e6f4ff" color="#e6f4ff" stroke-width="1.85" stroke-linecap="round" '
-           'stroke-linejoin="round" fill="none">' + ICONS[key] + '</svg>')
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" '
+        'stroke="#e6f4ff" color="#e6f4ff" stroke-width="1.85" stroke-linecap="round" '
+        'stroke-linejoin="round" fill="none">' + ICONS[key] + "</svg>"
+    )
     image = QPixmap(48, 48)
     image.fill(Qt.transparent)
     p = QPainter(image)
@@ -61,7 +73,7 @@ class Grip(QLabel):
 class Toolbar(QWidget):
     def __init__(self):
         super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
-        self.setWindowTitle("Nabu Ink · نقاشی روی صفحه")
+        self.setWindowTitle("Nabu Ink 0.7.0-beta.1 · Nabu Pilot")
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setStyleSheet(STYLE)
         self.boards, self.swatches = {}, {}
@@ -99,9 +111,11 @@ class Toolbar(QWidget):
             b.setFixedSize(26, 26)
             b.setAccessibleName(name)
             b.setCursor(Qt.PointingHandCursor)
-            b.setStyleSheet("QPushButton{background:"+hexcode+";border:4px solid #121d2c;"
-                            "border-radius:13px;} QPushButton:checked{border:3px solid #65839e;}"
-                            "QPushButton:hover{border:2px solid #dae4f0;}")
+            b.setStyleSheet(
+                "QPushButton{background:" + hexcode + ";border:4px solid #121d2c;"
+                "border-radius:13px;} QPushButton:checked{border:3px solid #65839e;}"
+                "QPushButton:hover{border:2px solid #dae4f0;}"
+            )
             b.setCheckable(True)
             b.clicked.connect(lambda _, n=name: self.select(n))
             self.swatches[name] = b
@@ -111,13 +125,22 @@ class Toolbar(QWidget):
         self.back = self.button(tools, "undo", "برگرد", self.undo)
         self.forward = self.button(tools, "redo", "دوباره", lambda: self.undo(True))
         self.button(tools, "clear", "پاک کردن همهٔ علامت‌ها", self.clear_all)
-        self.cloud = self.button(tools, "cloud", "پذیرش موقت شکل از عامل نابو", self.cloud_changed, "", 34, True)
-        self.mic = self.button(bottom, "mic", "تا ۶۰ ثانیه گفتار فارسی، کلیک دوباره برای قطع",
-                               self.toggle_voice, "بگو", 82, True)
+        self.cloud = self.button(
+            tools, "cloud", "پذیرش موقت شکل از عامل نابو", self.cloud_changed, "", 34, True
+        )
+        self.mic = self.button(
+            bottom,
+            "mic",
+            "تا ۶۰ ثانیه گفتار فارسی، کلیک دوباره برای قطع",
+            self.toggle_voice,
+            "بگو",
+            82,
+            True,
+        )
         self.mic.setObjectName("mic")
         self.entry = QLineEdit()
         self.entry.setAlignment(Qt.AlignRight)
-        self.entry.setMaxLength(110)
+        self.entry.setMaxLength(500)
         self.entry.setPlaceholderText("مثلاً «بالا سمت راست ستاره بکش»  ↵")
         self.entry.setFixedHeight(37)
         self.entry.returnPressed.connect(self.submit)
@@ -139,8 +162,15 @@ class Toolbar(QWidget):
             self.add_screen(screen)
         app.screenAdded.connect(self.add_screen)
         app.screenRemoved.connect(self.remove_screen)
-        for combo, action in [("Esc", self.escape), ("Ctrl+Z", self.undo), ("Ctrl+Shift+Z", lambda: self.undo(True))]:
+        for combo, action in [
+            ("Esc", self.escape),
+            ("Ctrl+Z", self.undo),
+            ("Ctrl+Shift+Z", lambda: self.undo(True)),
+        ]:
             QShortcut(QKeySequence(combo), self, activated=action)
+        self.setAttribute(Qt.WA_ShowWithoutActivating)
+        self.session = Session(self, rows)
+        self.entry.textEdited.connect(self.steer)
         self.history()
         self.adjustSize()
         self.home()
@@ -148,7 +178,7 @@ class Toolbar(QWidget):
 
     def home(self):
         area = QApplication.primaryScreen().availableGeometry()
-        self.move(area.center().x()-self.width()//2, area.top()+16)
+        self.move(area.center().x() - self.width() // 2, area.top() + 16)
 
     def button(self, row, key, tip, callback, label="", width=34, check=False):
         b = QPushButton(icon(key), label)
@@ -208,6 +238,8 @@ class Toolbar(QWidget):
         self.tell("با راست‌کلیک یا Esc به ماوس برگرد" if enabled else "ماوس آزاد است")
 
     def escape(self):
+        self.session.stop()
+        self.tell("کار متوقف شد")
         if self.mic.isChecked():
             self.mic.click()
         if self.pen.isChecked():
@@ -224,7 +256,7 @@ class Toolbar(QWidget):
         if self.last in boards:
             boards.insert(0, self.last)
         for board in boards:
-            if (board.future if redo else board.items):
+            if board.future if redo else board.items:
                 board.undo(redo)
                 break
 
@@ -233,11 +265,17 @@ class Toolbar(QWidget):
             board.clear()
         self.tell("علامت‌ها پاک شدند")
 
+    def steer(self, unused):
+        if self.session.busy or self.session.pending or self.session.watch.isActive():
+            self.session.stop("با فرمان جدید ادامه بده")
+
     def submit(self):
         if self.command(self.entry.text()):
             self.entry.clear()
 
     def command(self, text):
+        if self.session.mode.currentIndex():
+            return self.session.request(text.strip())
         cmd = parse(text)
         if not cmd:
             self.tell("متوجه نشدم. مثلاً بگو «فلش آبی»")
@@ -266,6 +304,11 @@ class Toolbar(QWidget):
 
     def toggle_voice(self):
         if self.mic.isChecked():
+            if self.session.mode.currentIndex() and self.voice.engine == "vosk":
+                self.mic.setChecked(False)
+                self.tell("در «تنظیم مدل» موتور گفتار را نصب کن")
+                return
+            self.voice.fallback = self.session.settings.get("fallback", "")
             self.failed = False
             self.mic.setText("قطع")
             self.mic.setIcon(icon("stop"))
@@ -280,10 +323,10 @@ class Toolbar(QWidget):
             self.remaining = 61
             self.tick()
             self.countdown.start()
-            self.tell("گوش می‌دم. مثلاً بگو «دایره قرمز»")
+            self.tell("گوش می‌دم    •    " + self.voice.engine)
 
     def tick(self):
-        self.remaining = max(0, self.remaining-1)
+        self.remaining = max(0, self.remaining - 1)
         self.timer_label.setText("● " + str(self.remaining))
         if not self.remaining:
             self.voice.stop()
@@ -338,9 +381,10 @@ class Toolbar(QWidget):
         return True
 
     def closeEvent(self, event):
+        self.session.stop()
         self.bridge.disable()
         self.voice.stop()
-        if not self.voice.wait(350):
+        if self.session.threads or not self.voice.wait(350):
             event.ignore()
             self.setEnabled(False)
             QTimer.singleShot(250, self.close)

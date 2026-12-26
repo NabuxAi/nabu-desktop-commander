@@ -1,5 +1,7 @@
 """Run from ink with python -m unittest -v. No display or mic required."""
+
 import os
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import tempfile
 import unittest
@@ -16,11 +18,12 @@ APP = QApplication.instance() or QApplication([])
 
 class Commands(unittest.TestCase):
     def test_farsi(self):
-        self.assertEqual(parse("بالا سمت راست یه دایره‌ بزرگ قرمز بکش"),
-                         Command("circle", "red", .8, .2, "large"))
+        self.assertEqual(
+            parse("بالا سمت راست یه دایره‌ بزرگ قرمز بکش"), Command("circle", "red", 0.8, 0.2, "large")
+        )
         self.assertEqual(parse("دور ماوس حلقه آبی بکش"), Command("circle", "blue", cursor=True))
         self.assertEqual(parse("دور موس خط بکش").kind, "circle")
-        self.assertEqual(parse("مربع كوچيك زرد پايين چپ"), Command("box", "yellow", .2, .8, "small"))
+        self.assertEqual(parse("مربع كوچيك زرد پايين چپ"), Command("box", "yellow", 0.2, 0.8, "small"))
         self.assertEqual(parse("گوش نده").kind, "stop")
         self.assertEqual(parse("پاک کن").kind, "clear")
         self.assertEqual(parse("پاکسازی").kind, "clear")
@@ -28,19 +31,33 @@ class Commands(unittest.TestCase):
         self.assertEqual(parse("draw a blue arrow here"), Command("arrow", "blue", cursor=True))
 
     def test_unclear(self):
-        for phrase in ["قلب نکش", "چپ راست فلش", "ستاره آبی سبز", "پاک رو",
-                       "سلام", "پاک نکن", "فلش و ستاره", "ماشین حساب باز کن"]:
+        for phrase in [
+            "قلب نکش",
+            "چپ راست فلش",
+            "ستاره آبی سبز",
+            "پاک رو",
+            "سلام",
+            "پاک نکن",
+            "فلش و ستاره",
+            "ماشین حساب باز کن",
+        ]:
             self.assertIsNone(parse(phrase), phrase)
 
     def test_remote(self):
         for name in SHAPES:
             c = remote(name + " white 800 200 medium")
-            self.assertEqual(c, Command(name, "white", .8, .2))
+            self.assertEqual(c, Command(name, "white", 0.8, 0.2))
             bounds = positioned(c, 1366, 768).boundingRect()
             self.assertGreater(bounds.width(), 0)
             self.assertGreater(bounds.left(), 920)
             self.assertLess(bounds.bottom(), 270)
-        for bad in ["clear all", "mic on", "star red 1001 200 small", "circle blue 80 080 medium", "پنجره"]:
+        for bad in [
+            "clear all",
+            "mic on",
+            "star red 1001 200 small",
+            "circle blue 80 080 medium",
+            "پنجره",
+        ]:
             self.assertIsNone(remote(bad))
 
     def test_anchor(self):
@@ -93,14 +110,16 @@ class Overlay(unittest.TestCase):
         w.command("دایره سبز")
         w.cloud.click()
         self.assertTrue(w.bridge.owns_session())
+
         def send(text):
-            base = w.bridge.root / (w.bridge.nonce+"-"+"f"*32)
+            base = w.bridge.root / (w.bridge.nonce + "-" + "f" * 32)
             base.with_suffix(".ink").write_text(text, encoding="ascii")
             w.bridge.poll()
             ack = base.with_suffix(".ok")
             ok = ack.exists()
             ack.unlink(missing_ok=True)
             return ok
+
         self.assertFalse(send("mic on"))
         self.assertTrue(send("star yellow 800 200 medium"))
         self.assertEqual(len(b.remote_items), 1)

@@ -11,6 +11,7 @@
   "allow_file_write": false,
   "allow_desktop_navigation": false,
   "allow_screen_draw": false,
+  "model_search_roots": [],
   "desktop_apps": {},
   "allow_desktop_control": false,
   "allow_remote_input": false,

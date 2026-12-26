@@ -1,4 +1,5 @@
 """First-use installer and launcher for the optional Nabu Ink companion."""
+
 import hashlib
 from pathlib import Path
 import os
@@ -22,14 +23,48 @@ def prepare_model():
     print("Downloading the Persian speech model (53 MB) …", flush=True)
     with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
         archive = Path(tmp) / "speech.zip"
-        with urllib.request.urlopen("https://alphacephei.com/vosk/models/" + MODEL + ".zip",
-                                    timeout=90) as response, archive.open("wb") as out:
+        with (
+            urllib.request.urlopen(
+                "https://alphacephei.com/vosk/models/" + MODEL + ".zip", timeout=90
+            ) as response,
+            archive.open("wb") as out,
+        ):
             shutil.copyfileobj(response, out)
         if hashlib.sha256(archive.read_bytes()).hexdigest() != DIGEST:
             raise RuntimeError("Unexpected model archive. Please retry later.")
         with zipfile.ZipFile(archive) as z:
             z.extractall(tmp)
         (Path(tmp) / MODEL).rename(ROOT / MODEL)
+
+
+def build_helper():
+    # A checkout can build the same local helper distributed in preview bundles.
+    system = {"win32": "windows", "darwin": "darwin", "linux": "linux"}[sys.platform]
+    arch = "arm64" if platform.machine().lower() in ("arm64", "aarch64") else "amd64"
+    exe = ROOT / "bin" / (f"nabu-{system}-{arch}" + (".exe" if os.name == "nt" else ""))
+    if exe.is_file():
+        return
+    source = ROOT.parent / "src"
+    if not (source / "ink_assist.go").is_file() or not shutil.which("go"):
+        print(
+            "Pilot helper missing. Use a binary preview bundle or install Go 1.25+ in a source checkout."
+        )
+        return
+    exe.parent.mkdir(exist_ok=True)
+    subprocess.run(
+        [
+            "go",
+            "build",
+            "-trimpath",
+            "-ldflags",
+            "-s -w -X main.version=0.7.0-beta.1",
+            "-o",
+            str(exe),
+            ".",
+        ],
+        cwd=source,
+        check=True,
+    )
 
 
 def setup():
@@ -45,13 +80,16 @@ def setup():
     if not binary.is_file() or not stamp.is_file() or stamp.read_text() != expected:
         print("Nabu Ink · Setting up a private Python environment …", flush=True)
         venv.EnvBuilder(with_pip=True).create(env)
-        subprocess.run([str(binary), "-m", "pip", "install", "--disable-pip-version-check",
-                        "-r", str(req)], check=True)
+        subprocess.run(
+            [str(binary), "-m", "pip", "install", "--disable-pip-version-check", "-r", str(req)],
+            check=True,
+        )
         stamp.write_text(expected)
     try:
         prepare_model()
     except Exception as error:
         print("Speech unavailable. Drawing is still enabled.", error, flush=True)
+    build_helper()
     return binary
 
 

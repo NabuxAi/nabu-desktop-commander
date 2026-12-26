@@ -1,4 +1,5 @@
 """Opt-in, one-way inbox for a local Commander agent. No listening port."""
+
 import os
 from pathlib import Path
 import secrets
@@ -25,22 +26,27 @@ class Bridge(QObject):
     def enable(self):
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
         info = self.root.lstat()
-        if not stat.S_ISDIR(info.st_mode) or (os.name != "nt" and (
-                info.st_uid != os.getuid() or info.st_mode & 0o077)):
+        if not stat.S_ISDIR(info.st_mode) or (
+            os.name != "nt" and (info.st_uid != os.getuid() or info.st_mode & 0o077)
+        ):
             raise PermissionError("Ink needs a private folder")
         nonce = secrets.token_hex(16)
         part = self.root / (nonce + ".tmp")
         with part.open("x", encoding="ascii") as f:
-            f.write(nonce + " " + str(int(time.time()*1000)))
+            f.write(nonce + " " + str(int(time.time() * 1000)))
         part.replace(self.session)
         self.nonce = nonce
         self.beat = time.monotonic()
         self.timer.start()
 
     def owns_session(self):
-        return (self.nonce and self.session.is_file() and not self.session.is_symlink()
-                and self.session.stat().st_size < 64
-                and self.session.read_text(encoding="ascii").startswith(self.nonce + " "))
+        return (
+            self.nonce
+            and self.session.is_file()
+            and not self.session.is_symlink()
+            and self.session.stat().st_size < 64
+            and self.session.read_text(encoding="ascii").startswith(self.nonce + " ")
+        )
 
     def disable(self):
         self.timer.stop()

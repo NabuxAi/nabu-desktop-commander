@@ -118,6 +118,7 @@ type Config struct {
  BrowserAllowedHosts []string `json:"browser_allowed_hosts,omitempty"`
  AllowRemoteInput bool `json:"allow_remote_input"`
 	AllowRemoteAudio bool `json:"allow_remote_audio"`
+	ModelSearchRoots []string `json:"model_search_roots,omitempty"`
 	AllowScreenDraw bool `json:"allow_screen_draw,omitempty"`
 	AllowDesktopNavigation bool              `json:"allow_desktop_navigation"`
 	DesktopApps            map[string]string `json:"desktop_apps,omitempty"`
@@ -405,7 +406,7 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 	}
 	switch in.Operation {
 	case "exec", "list", "read", "download", "edit":
-	case "open_url", "search_web", "open_folder", "open_app", "draw", "android_tasker", "android_action", "android_file":
+	case "open_url", "search_web", "open_folder", "open_app", "draw", "find_model", "android_tasker", "android_action", "android_file":
 		if err := validateDesktopTarget(in.Operation, in.Path); err != nil {
 			fail(w, 400, err.Error())
 			return
@@ -912,6 +913,9 @@ func agent(args []string) error {
 			current := hb
 			if _, _, err := inkSession(cfg); err == nil {
 				current.DesktopActions = append(slices.Clone(hb.DesktopActions), "draw")
+			}
+			if inkSearchEnabled(cfg) {
+				current.DesktopActions = append(slices.Clone(current.DesktopActions), "find_model")
 			}
 			if e := c.call(ctx, "POST", "/v1/agent/heartbeat", current, nil); e != nil && ctx.Err() == nil {
 				log.Printf("heartbeat: %v", e)
