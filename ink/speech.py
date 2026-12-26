@@ -2,6 +2,7 @@
 
 from collections import deque
 import os
+import sys
 import numpy as np
 import models
 
@@ -89,6 +90,9 @@ class Whisper:
         if decoding:
             self.processing=True
             decoding(True)
+        return self.transcribe(wav)
+
+    def transcribe(self,wav):
         segments, _ = self.model.transcribe(
             wav,
             language=getattr(self,"language","fa"),
@@ -104,4 +108,7 @@ class Whisper:
 
 
 def load(name):
+    if name=="tinyasr" and sys.platform=="win32":
+        from tiny_windows import TinyWindows
+        return TinyWindows()
     return Tiny(name) if name == "tinyasr" else Whisper(name)

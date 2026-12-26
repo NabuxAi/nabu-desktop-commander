@@ -49,9 +49,19 @@ def tr(original, lang=None):
     return LABELS[code][key] if key else text
 
 
+def persian_voice():
+    return DESKTOP and sys.platform=="win32" and prefs().value("tinyPersian",False,type=bool)
+
+
+def speech_language():
+    return "fa" if persian_voice() else LANG
+
+
 def engine(preferred):
     if not DESKTOP:
         return preferred
+    if persian_voice():
+        return "tinyasr"
     if preferred in ("tinyasr", "vosk") and LANG != "fa":
         return "whisper-tiny"
     return preferred
@@ -102,6 +112,9 @@ def switch(code, ctl):
         return
     before = LANG
     ctl.hud.stop()
+    if sys.platform=="win32":
+        import models
+        prefs().setValue("tinyPersian",code=="fa" and models.bundled_tiny())
     prefs().setValue("pilotLanguage", code)
     setup(ctl.app, code)
     # Only translate strings from the static resource catalog. Never edit a

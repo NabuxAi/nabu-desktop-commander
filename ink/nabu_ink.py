@@ -75,7 +75,7 @@ class Grip(QLabel):
 class Toolbar(QWidget):
     def __init__(self):
         super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
-        self.setWindowTitle("Nabu Ink 0.7.0-beta.6 · Nabu Pilot")
+        self.setWindowTitle("Nabu Ink 0.7.0-beta.7 · Nabu Pilot")
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setStyleSheet(STYLE)
         self.boards, self.swatches = {}, {}
@@ -325,7 +325,7 @@ class Toolbar(QWidget):
     def toggle_voice(self):
         if self.mic.isChecked():
             if loc.DESKTOP:
-                self.voice.engine=loc.engine(self.session.settings.get("speech","vosk") if (self.session.mode.currentIndex() or self.voice.app_names is not None) else "vosk")
+                self.voice.engine=loc.engine(self.session.settings.get("speech","vosk"))
             if self.session.mode.currentIndex() and self.voice.engine == "vosk":
                 self.mic.setChecked(False)
                 self.tell(tr('در «تنظیم مدل» موتور گفتار را نصب کن'))
@@ -342,6 +342,10 @@ class Toolbar(QWidget):
 
     def listening(self):
         if self.mic.isChecked():
+            if self.voice.continuous.is_set():
+                self.timer_label.setText("● 24/7")
+                self.countdown.stop()
+                return
             self.remaining = 61
             self.tick()
             self.countdown.start()
@@ -356,11 +360,17 @@ class Toolbar(QWidget):
     def spoken(self, text):
         if self.mic.isChecked():
             if self.resident and self.resident.hud.isVisible():
-                self.resident.hud.dispatch(text)
+                hud=self.resident.hud
+                if self.voice.continuous.is_set():
+                    from pilot_modes import wake_command
+                    text=wake_command(text)
+                    if not text:
+                        return
+                hud.dispatch(text)
             else:
                 if loc.DESKTOP:
                     from localized_commands import adapt
-                    text = adapt(text,loc.LANG)
+                    text = adapt(text,loc.speech_language())
                 if text: self.command(text)
 
     def voice_error(self, message):

@@ -192,6 +192,115 @@ class DesktopTest(unittest.TestCase):
             self.assertEqual(self.h.phase, "done")
             self.assertIsNone(self.b.session.pending)
 
+    def test_full_click_then_stop(self):
+        s = self.b.session
+        s.settings.update(allow_desktop_control=True, speed=250)
+        img = QImage(400, 250, QImage.Format_RGB32)
+        img.fill(Qt.green)
+        with (
+            patch.object(QMessageBox, "question", return_value=QMessageBox.Yes),
+            patch.object(s, "frame", return_value=img),
+            patch("pilot_ui.pilot", return_value={"applied": True}) as act,
+        ):
+            self.h.yolo(True, True)
+            self.assertTrue(s.full)
+            self.h.dispatch("click")
+            QTest.qWait(1500)
+            self.assertEqual(act.call_count, 1)
+            self.assertEqual(act.call_args.args[0]["op"], "session")
+            self.assertFalse(self.h.in_pilot)
+            self.assertTrue(s.armed())
+            self.h.dispatch("click")
+            QTest.qWait(240)
+            with patch("pilot_ui.shortcut_state", return_value=(True, False)):
+                s.poll()
+            QTest.qWait(750)
+            self.assertFalse(s.armed())
+            self.assertFalse(s.full)
+            self.assertEqual(act.call_count, 1)
+
+    def test_yolo_move_not_click_and_expiry(self):
+        s = self.b.session
+        s.settings.update(allow_desktop_control=True, speed=250)
+        img = QImage(400, 250, QImage.Format_RGB32)
+        img.fill(Qt.green)
+        with (
+            patch.object(QMessageBox, "question", return_value=QMessageBox.Yes),
+            patch.object(s, "frame", return_value=img),
+            patch("pilot_ui.pilot", return_value={"applied": True}) as act,
+        ):
+            self.h.yolo(True)
+            self.h.dispatch("scroll down")
+            QTest.qWait(1450)
+            self.assertEqual(act.call_count, 1)
+            self.assertEqual(act.call_args.args[0]["op"], "navigate")
+            self.h.dispatch("click")
+            QTest.qWait(350)
+            self.assertEqual(s.pending["action"], "click")
+            s.yolo_until = 1
+            s.poll()
+            self.assertFalse(s.armed())
+            self.assertIsNone(s.pending)
+            self.assertEqual(act.call_count, 1)
+
+    def test_standby_local_wake_and_lock(self):
+        with (
+            patch.object(QMessageBox, "question", return_value=QMessageBox.Yes),
+            patch.object(self.b.voice, "start_session") as start,
+        ):
+            self.h.listen_always(True)
+            start.assert_called_once()
+            self.b.voice.active.emit()
+            self.assertFalse(self.b.countdown.isActive())
+            board = self.b.boards[app.primaryScreen()]
+            self.b.voice.phrase.emit("دایره قرمز")
+            self.assertFalse(board.items)
+            self.b.voice.phrase.emit("نابو، دایره قرمز")
+            self.assertEqual(board.items[-1][1], "red")
+            self.b.session.checked_at = 0
+            with patch("pilot_modes.interactive", return_value=False):
+                self.b.session.poll()
+            self.assertFalse(self.h.standby)
+            self.assertFalse(self.b.mic.isChecked())
+            self.assertFalse(self.b.voice.continuous.is_set())
+
+    def test_no_unattended_sensitive_or_shell(self):
+        import pilot_modes as modes
+
+        for task, a in [
+            ("pay", dict(action="click")),
+            ("حذف", dict(action="click")),
+            ("example", dict(action="shell")),
+            ("example", dict(action="key", keys=["enter"])),
+        ]:
+            self.assertFalse(modes.can_automate(a, True, task, ""))
+        self.assertTrue(
+            modes.can_automate(dict(action="type", text="سلام"), True, "type", "")
+        )
+        self.assertFalse(
+            modes.can_automate(dict(action="type", text="سلام"), False, "type", "")
+        )
+        self.assertEqual(modes.wake_command("open calculator"), "")
+        self.assertEqual(modes.wake_command("Nabu, open calculator"), "open calculator")
+        self.assertEqual(modes.wake_command("توقف"), "stop")
+
+    def test_bundled_speech_without_ui_switch(self):
+        from tiny_windows import choose
+
+        with (
+            patch("desktop_locale.sys.platform", "win32"),
+            patch("models.bundled_tiny", return_value=True),
+        ):
+            self.h.use_persian(True)
+            self.assertEqual(loc.LANG, "en")
+            self.assertEqual(loc.engine("vosk"), "tinyasr")
+            self.assertEqual(loc.speech_language(), "fa")
+            self.h.use_persian(False)
+            self.assertEqual(loc.engine("vosk"), "whisper-tiny")
+        self.assertEqual(choose("", "دایره قرمز"), "دایره قرمز")
+        self.assertEqual(choose("نکش", "دایره قرمز"), "")
+        self.assertEqual(choose("", "کلیک کن"), "")
+
 
 class CommandTest(unittest.TestCase):
     def test_all_languages(self):

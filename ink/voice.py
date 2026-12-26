@@ -14,10 +14,25 @@ from commands import grammar, parse
 MODEL = Path(__file__).resolve().parent / "vosk-model-small-fa-0.42"
 
 
-def recognizer(model, rate, apps=None):
+def recognizer(model, rate, apps=None, wake=False):
     from vosk import KaldiRecognizer
 
     words = grammar()
+    if wake:
+        from commands import SHAPES
+
+        words += ["نابو", "نابو یه", "نابو یک", "نابو بالا", "نابو پایین", "نابو توقف"]
+        words += ["نابو " + v.split()[0] for v in SHAPES.values()]
+        words += [
+            "نابو اسکرول پایین",
+            "نابو اسکرول بالا",
+            "نابو برو پایین",
+            "نابو برو بالا",
+            "نابو کلیک کن",
+            "نابو اینجا کلیک کن",
+            "نابو کلیک نکن",
+            "نابو اسکرول نکن",
+        ]
     if apps is not None:
         from commands import normalize
 
@@ -65,6 +80,7 @@ class Voice(QThread):
     def __init__(self, parent):
         super().__init__(parent)
         self.stop_requested = threading.Event()
+        self.continuous = threading.Event()
         self.model = None
         self.app_names = None
         self.engine = "vosk"
@@ -81,7 +97,7 @@ class Voice(QThread):
         self.stop_requested.set()
 
     def run(self):
-        lang = loc.LANG
+        lang = loc.speech_language()
         engine = loc.engine(self.engine)
         if engine == "vosk" and not MODEL.joinpath("am/final.mdl").exists():
             self.error.emit(tr("مدل فارسی پیدا نشد. راه\u200cانداز را دوباره اجرا کن."))
@@ -106,6 +122,7 @@ class Voice(QThread):
                         self.asr = speech.load(engine)
                     self.loaded = engine
                 self.asr.language = lang
+                self.asr.wake = self.continuous
                 self.asr.begin()
             elif self.model is None:
                 import vosk
@@ -155,7 +172,9 @@ class Voice(QThread):
                 first = True
                 deadline = time.monotonic() + 4
                 end = time.monotonic() + 60
-                while not self.stop_requested.is_set() and time.monotonic() < end:
+                while not self.stop_requested.is_set() and (
+                    self.continuous.is_set() or time.monotonic() < end
+                ):
                     try:
                         pcm = chunks.get(timeout=0.12)
                     except queue.Empty:

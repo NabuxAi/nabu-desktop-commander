@@ -13,7 +13,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.7.0-beta.6"
+VERSION = "0.7.0-beta.7"
 NAME = "Nabu Pilot " + VERSION
 
 
@@ -189,6 +189,9 @@ def install():
                 [str(dst / ".venv/Scripts/python.exe"), "-E", "-s", str(dst / "launch_settings.py")],
                 cwd=dst,
             )
+            if result.returncode==11:
+                print("Installed. Start the new shortcut after closing the old Pilot.")
+                return
             if result.returncode not in (0,10):
                 raise RuntimeError("The local access dialog failed to launch.")
             arguments=["--listen-once"] if result.returncode==10 else ["--cloud-open"]

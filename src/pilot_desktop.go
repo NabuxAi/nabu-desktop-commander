@@ -318,6 +318,7 @@ public static class NabuInput {
   [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, int data, UIntPtr extra);
 }
 '@
+[Console]::InputEncoding = [System.Text.UTF8Encoding]::new($false)
 $a = [Console]::In.ReadToEnd() | ConvertFrom-Json
 $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 function Move($x, $y) { [void][NabuInput]::SetCursorPos($b.X + [int]($x * ($b.Width - 1) / 1000), $b.Y + [int]($y * ($b.Height - 1) / 1000)); Start-Sleep -Milliseconds 50 }

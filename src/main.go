@@ -1067,6 +1067,8 @@ func main() {
 		e = update(os.Args[2:])
 	case "update-apply":
 		e = otaApply(os.Args[2:])
+	case "ink-mcp":
+		e = inkStdio(context.Background(), os.Stdin, os.Stdout)
 	case "mcp":
 		e = mcp(os.Args[2:])
 	case "gateway":

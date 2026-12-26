@@ -1,6 +1,9 @@
 """A small, text-free voice control for macOS and Windows."""
 
 import math
+import json
+import models
+import pilot_modes as modes
 import time
 from collections import deque
 from PySide6.QtCore import Qt, QTimer, QPoint, QRectF, QPointF
@@ -12,7 +15,7 @@ from PySide6.QtGui import (
     QKeySequence,
     QShortcut,
 )
-from PySide6.QtWidgets import QApplication, QWidget, QMenu, QInputDialog
+from PySide6.QtWidgets import QApplication, QWidget, QMenu, QInputDialog, QMessageBox
 from PySide6.QtGui import QCursor
 import desktop_locale as loc
 import ready_cue
@@ -44,6 +47,7 @@ class CompactVoice(QWidget):
         self.setWindowIcon(ctl.icon)
         self.ctl = ctl
         self.bar = ctl.bar
+        self.standby = False
         self.intent = 0
         self.transfer = None
         self.phase = "idle"
@@ -115,11 +119,18 @@ class CompactVoice(QWidget):
         self.flash_until = 0
         b.voice.engine = loc.engine(b.session.settings.get("speech", "vosk"))
         b.voice.app_names = list(self.ctl.panel.cloud.apps)
+        if self.standby:
+            b.voice.continuous.set()
+        else:
+            b.voice.continuous.clear()
         self.preparing = True
         b.mic.click()
         self.sync()
 
     def stop(self):
+        if self.transfer is None:
+            self.standby = False
+            self.bar.voice.continuous.clear()
         if self.bar.mic.isChecked():
             self.bar.mic.click()
         self.samples = deque([0.0] * 7, maxlen=7)
@@ -153,6 +164,9 @@ class CompactVoice(QWidget):
     def finished(self):
         self.preparing = self.decoding = self.microphone_open = False
         self.sync()
+        if not self.transfer and not self.in_pilot:
+            self.standby = False
+            self.bar.voice.continuous.clear()
         if self.isVisible() and self.transfer:
             # Qt can notify the GUI before the worker completes its cleanup.
             if self.bar.voice.isRunning():
@@ -201,6 +215,199 @@ class CompactVoice(QWidget):
             else:
                 self.start()
 
+    def use_persian(self, on):
+        if self.bar.mic.isChecked():
+            self.stop()
+        loc.prefs().setValue("tinyPersian", on)
+        self.notice = "فارسی · TinyASR" if on else loc.LABELS[loc.LANG]["name"]
+        self.sync()
+
+    def drawing(self, on):
+        if self.bar.cloud.isChecked() != on:
+            self.bar.cloud.click()
+        if on and not self.bar.cloud.isChecked():
+            self.problem("MCP offline")
+        self.update()
+
+    def copy_mcp(self):
+        from assistant_engine import binary
+
+        path = binary()
+        if not path.is_file():
+            self.problem("MCP helper missing")
+            return
+        config = {
+            "mcpServers": {"nabu-ink": {"command": str(path), "args": ["ink-mcp"]}}
+        }
+        QApplication.clipboard().setText(
+            json.dumps(config, indent=2, ensure_ascii=False)
+        )
+        self.show_state("done")
+
+    def task_done(self):
+        self.in_pilot = False
+        self.bar.session.mode.setCurrentIndex(0)
+        self.bar.hide()
+        self.sync()
+        if self.standby:
+            QTimer.singleShot(
+                200,
+                self,
+                lambda: (
+                    self.start()
+                    if self.standby
+                    and self.isVisible()
+                    and not self.in_pilot
+                    and modes.interactive()
+                    else None
+                ),
+            )
+
+    def listen_always(self, on):
+        if not on:
+            self.stop()
+            return
+        if not modes.interactive():
+            return
+        msg = (
+            "میکروفون تا توقف، پنهان کردن یا قفل ویندوز روشن می‌ماند. صدا روی دستگاه پردازش می‌شود. قبل از هر فرمان بگو «نابو». صدای افراد دیگر هم ممکن است فرمان بدهد. برای توقف Esc بزن."
+            if loc.LANG == "fa"
+            else "Keep the visible microphone on until stopped, hidden or locked? Processing is local. Begin each command with Nabu. Other speakers can also trigger it. Esc stops listening."
+        )
+        if (
+            QMessageBox.question(
+                self,
+                "Nabu Pilot · 24/7",
+                msg,
+                QMessageBox.Yes | QMessageBox.No,
+                QMessageBox.No,
+            )
+            != QMessageBox.Yes
+        ):
+            return
+        if not self.isVisible() or not modes.interactive():
+            return
+        self.standby = True
+        self.bar.voice.continuous.set()
+        if self.bar.mic.isChecked():
+            self.bar.countdown.stop()
+            self.bar.timer_label.setText("● 24/7")
+        else:
+            self.start()
+
+    def startup_changed(self, on):
+        try:
+            modes.set_autostart(on)
+            self.show_state("done")
+        except Exception:
+            self.problem("Check the installed Nabu Pilot shortcut")
+
+    def local_policy(self, enable):
+        from cloud_panel import enrollment
+        import pilot_access
+        from launch_settings import ask, tr
+        from setup_panel import load_settings, save_settings
+
+        s = self.bar.session
+        try:
+            path = enrollment()
+            before = load_settings()
+            cfg = {}
+            if path:
+                raw, cfg = pilot_access.read_config(path)
+            if (
+                enable
+                and before.get("allow_desktop_control")
+                and (not path or cfg.get("allow_desktop_control") is True)
+            ):
+                s.settings.update(before)
+                return True
+            if not enable:
+                s.disarm()
+            msg = (
+                tr(
+                    "Allow desktop control by local Pilot tools? This setting stays on until revoked. Full and YOLO still need separate session approval. No cloud input or terminal permission is added.",
+                    "اجازهٔ کنترل دسکتاپ به ابزارهای محلی پایلوت داده شود؟ این تنظیم تا لغو باقی می‌ماند. Full و YOLO همچنان فعال‌سازی جدا می‌خواهند. مجوز تایپ از راه دور یا ترمینال اضافه نمی‌شود.",
+                )
+                if enable
+                else tr(
+                    "Disable local Pilot desktop control?",
+                    "کنترل محلی دسکتاپ برای پایلوت غیرفعال شود؟",
+                )
+            )
+            if path:
+                msg += (
+                    "\n\n"
+                    + tr(
+                        "This also changes allow_desktop_control in the linked local profile for device ",
+                        "مجوز allow_desktop_control در پروفایل محلی دستگاه هم تغییر می‌کند. شناسهٔ پایانی ",
+                    )
+                    + cfg["device_id"][-6:]
+                )
+            if not ask(msg):
+                return False
+            if load_settings() != before:
+                raise ValueError("Settings changed")
+            # Save Pilot settings first. The existing agent policy is checked
+            # again by the helper for every individual OS action.
+            save_settings(dict(before, allow_desktop_control=enable))
+            try:
+                if path and cfg.get("allow_desktop_control", False) != enable:
+                    pilot_access.update_permission(
+                        path, raw, "allow_desktop_control", enable
+                    )
+            except Exception:
+                save_settings(before)
+                raise
+            s.settings.update(load_settings())
+            return True
+        except Exception:
+            self.problem(
+                tr(
+                    "Check your local Commander profile and Model settings.",
+                    "پروفایل محلی کامندر و تنظیم مدل را بررسی کن.",
+                )
+            )
+            return False
+
+    def yolo(self, on, full=False):
+        s = self.bar.session
+        if not on:
+            s.disarm()
+            return
+        if ready_cue.WINDOWS and not self.local_policy(True):
+            return
+        if not s.settings.get("allow_desktop_control"):
+            self.problem(loc.label("models"))
+            self.ctl.configure()
+            return
+        msg = (
+            "تا ۱۰ دقیقه تصویر صفحه روی همین دستگاه تحلیل می‌شود. حرکت ماوس و اسکرول بدون تأیید انجام می‌شود. کلیک، تایپ، کشیدن و کلیدها تأیید می‌خواهند. برای توقف Esc بزن."
+            if loc.LANG == "fa"
+            else "For up to 10 minutes Pilot can analyze the screen locally and move or scroll without asking again. Clicks, typing, drags and keys still need approval. Press Esc to stop."
+        )
+        if full:
+            msg = (
+                "با انتخاب Full، برنامه تا توقف یا قفل ویندوز صفحه را برای هر فرمان تحلیل می‌کند و می‌تواند بدون پرسیدن کلیک کند، بنویسد، بکشد، اسکرول کند و کلیدهای پیمایش را بزند. تشخیص ممکن است اشتباه باشد. روی صفحه‌های حساس استفاده نکن. توقف با Esc."
+                if loc.LANG == "fa"
+                else "Full analyzes the screen on request and can click, drag, type, move, scroll and use navigation keys without asking each time until stopped or locked. Mistakes can affect open apps. Avoid sensitive screens. Press Esc to stop."
+            )
+        if (
+            QMessageBox.question(
+                self,
+                "Nabu Pilot · " + ("Full" if full else "YOLO"),
+                msg,
+                QMessageBox.Yes | QMessageBox.No,
+                QMessageBox.No,
+            )
+            == QMessageBox.Yes
+            and self.isVisible()
+            and modes.interactive()
+        ):
+            s.full = full
+            s.yolo_until = float("inf") if full else time.monotonic() + 600
+            self.sync()
+
     def make_menu(self):
         menu = QMenu(self)
         menu.setLayoutDirection(Qt.RightToLeft if loc.rtl() else Qt.LeftToRight)
@@ -228,6 +435,69 @@ class CompactVoice(QWidget):
             cue.setCheckable(True)
             cue.setChecked(ready_cue.enabled())
             cue.toggled.connect(lambda on: loc.prefs().setValue("micReadySound", on))
+        fa = loc.LANG == "fa"
+        if models.bundled_tiny():
+            tiny = menu.addAction("فارسی  ·  TinyASR")
+            tiny.setCheckable(True)
+            tiny.setChecked(loc.persian_voice())
+            tiny.toggled.connect(self.use_persian)
+            tiny.setEnabled(not self.in_pilot)
+        engine = loc.engine(self.bar.session.settings.get("speech", "vosk"))
+        menu.addAction(
+            loc.LABELS[loc.speech_language()]["name"]
+            + "  ·  "
+            + ("TinyASR" if engine == "tinyasr" else engine)
+        ).setEnabled(False)
+        menu.addSeparator()
+        drawing = menu.addAction("رسم با MCP" if fa else "MCP drawing")
+        drawing.setCheckable(True)
+        drawing.setChecked(self.bar.cloud.isChecked())
+        drawing.toggled.connect(self.drawing)
+        menu.addAction(
+            "کپی تنظیمات MCP محلی" if fa else "Copy local MCP config", self.copy_mcp
+        )
+        if ready_cue.WINDOWS:
+            from launch_settings import review
+
+            menu.addAction(
+                "مجوز رسم ابری" if fa else "Cloud drawing permission",
+                lambda: review(drawing=True),
+            )
+        auto_nav = menu.addAction(
+            "YOLO  ·  حرکت و اسکرول" if fa else "YOLO  ·  Move & scroll"
+        )
+        auto_nav.setCheckable(True)
+        auto_nav.setChecked(self.bar.session.armed() and not self.bar.session.full)
+        auto_nav.setEnabled(auto_nav.isChecked() or not self.in_pilot)
+        auto_nav.toggled.connect(self.yolo)
+        if ready_cue.WINDOWS:
+            full = menu.addAction(
+                "Full  ·  کنترل سیستم" if fa else "Full  ·  Desktop control"
+            )
+            full.setCheckable(True)
+            full.setChecked(self.bar.session.armed() and self.bar.session.full)
+            full.setEnabled(full.isChecked() or not self.in_pilot)
+            full.toggled.connect(lambda on: self.yolo(on, True))
+            wake = menu.addAction("۲۴/۷  ·  با «نابو»" if fa else "24/7  ·  Say Nabu")
+            wake.setCheckable(True)
+            wake.setChecked(self.standby)
+            wake.setEnabled(not self.in_pilot or self.standby)
+            wake.toggled.connect(self.listen_always)
+            control = menu.addAction(
+                "مجوز کنترل محلی" if fa else "Local desktop permission"
+            )
+            control.setCheckable(True)
+            control.setChecked(
+                bool(self.bar.session.settings.get("allow_desktop_control"))
+            )
+            control.toggled.connect(self.local_policy)
+            boot = menu.addAction(
+                "اجرا هنگام ورود به ویندوز" if fa else "Start with Windows"
+            )
+            boot.setCheckable(True)
+            boot.setChecked(modes.autostart())
+            boot.toggled.connect(self.startup_changed)
+        menu.addSeparator()
         languages = menu.addMenu(
             loc.label("language") + "  ·  " + loc.LABELS[loc.LANG]["name"]
         )
@@ -241,6 +511,7 @@ class CompactVoice(QWidget):
         menu.addAction(loc.label("models"), lambda: self.ctl.configure())
         if ready_cue.WINDOWS:
             from launch_settings import review
+
             menu.addAction(loc.label("cloud_launch"), lambda: review())
         menu.addAction(loc.label("hide"), self.ctl.park)
         menu.addAction(loc.label("quit"), self.ctl.quit)
@@ -287,12 +558,13 @@ class CompactVoice(QWidget):
         if not raw.strip() or "[unk]" in raw:
             self.show_state("error")
             return
-        text = adapt(raw, loc.LANG)
+        text = adapt(raw, loc.speech_language())
         if not text:
             self.show_state("error")
             return
         cmd = parse(text)
         if cmd and cmd.kind == "stop":
+            self.bar.session.disarm()
             self.stop()
             return
         target = open_target(text, self.ctl.panel.cloud.apps)
@@ -321,7 +593,11 @@ class CompactVoice(QWidget):
             self.problem(loc.label("connection"))
             return
         mode = self.intent or (
-            2 if direct or text.startswith(("اجرا کن ", "کنترل کن ")) else 1
+            2
+            if direct
+            or self.bar.session.full
+            or text.startswith(("اجرا کن ", "کنترل کن "))
+            else 1
         )
         settings = self.bar.session.settings
         if (mode == 2 and not settings.get("allow_desktop_control")) or (
@@ -388,6 +664,19 @@ class CompactVoice(QWidget):
         p.setBrush(g)
         p.drawRoundedRect(QRectF(0.5, 0.5, 75, 31), 15.5, 15.5)
         p.drawPixmap(4, 2, 28, 28, self.ctl.icon.pixmap(56, 56))
+        for on, x, color in [
+            (
+                self.bar.session.armed(),
+                26,
+                "#ff5566" if self.bar.session.full else "#ffac42",
+            ),
+            (self.bar.cloud.isChecked(), 8, "#39dffe"),
+            (self.standby, 17, "#52ff95"),
+        ]:
+            if on:
+                p.setPen(QPen(QColor("#17192a"), 1))
+                p.setBrush(QColor(color))
+                p.drawEllipse(QPointF(x, 25), 3.5, 3.5)
         p.translate(52, 16)
 
         def stroke(c, width=2):

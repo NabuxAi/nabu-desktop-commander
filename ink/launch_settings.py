@@ -35,7 +35,7 @@ def inform(text):
     box.exec()
 
 
-def manage(setup=False):
+def manage(setup=False, drawing=False):
     if sys.platform != "win32":
         return
     base = destination()
@@ -48,7 +48,9 @@ def manage(setup=False):
     choices = {}
     for p in access.profiles():
         try:
-            raw, cfg = access.snapshot(p, launcher)
+            raw, cfg = (
+                access.read_config(p) if drawing else access.snapshot(p, launcher)
+            )
         except (ValueError, OSError):
             continue
         device = cfg["device_id"]
@@ -57,7 +59,9 @@ def manage(setup=False):
             p,
             raw,
             device,
-            cfg.get("desktop_apps", {}).get(access.ALIAS) == str(launcher),
+            cfg.get("allow_screen_draw") is True
+            if drawing
+            else cfg.get("desktop_apps", {}).get(access.ALIAS) == str(launcher),
         )
     if not choices:
         inform(
@@ -82,6 +86,31 @@ def manage(setup=False):
         if not ok:
             return
     path, raw, device, granted = choices[label]
+    if drawing:
+        if not granted:
+            state, checked = status(path)
+            if checked != device or state not in ("online", "offline"):
+                raise ValueError("Unverified profile")
+        question = (
+            tr(
+                "Disable the linked account’s drawing permission?",
+                "مجوز رسم حساب متصل غیرفعال شود؟",
+            )
+            if granted
+            else tr(
+                "Allow temporary marks from your linked account only while MCP drawing is on? Your Commander agent and cloud service must also support draw. This does not enable clicks or audio.",
+                "وقتی رسم با MCP روشن است، به حساب متصل اجازهٔ رسم موقت بدهم؟ عامل و سرویس ابری باید از draw پشتیبانی کنند. دسترسی به کلیک یا میکروفون اضافه نمی‌شود.",
+            )
+        )
+        if ask(
+            question
+            + "\n\n"
+            + tr("Device ending in ", "پایان شناسهٔ دستگاه ")
+            + device[-6:]
+        ):
+            access.update_drawing(path, raw, not granted)
+            restart(path)
+        return
     if granted and setup:
         inform(
             tr(
@@ -108,6 +137,10 @@ def manage(setup=False):
     ):
         return
     access.update(path, raw, launcher, not granted)
+    restart(path)
+
+
+def restart(path):
     import os
 
     standard = path == Path(os.environ["LOCALAPPDATA"]) / "NabuCommander/agent.json"
@@ -120,22 +153,22 @@ def manage(setup=False):
         if access.restart_standard_agent(path):
             inform(
                 tr(
-                    "The task is running. Allow up to 15 seconds for the next status update. Verify the app list in Nabu Commander Cloud.",
-                    "وظیفه در حال اجراست. تا ۱۵ ثانیه بعد فهرست برنامه‌ها را در نابو کامندر کلاد بررسی کن.",
+                    "The task is running. Allow up to 15 seconds for the next status update. Check device permissions in Nabu Commander Cloud.",
+                    "وظیفه در حال اجراست. تا ۱۵ ثانیه بعد مجوزها را در نابو کامندر کلاد بررسی کن.",
                 )
             )
             return
     inform(
         tr(
-            "Saved. Close and reopen your existing Nabu Desktop Commander agent once to reload its app list. A running agent keeps its previous permissions until restarted.",
+            "Saved. Close and reopen your existing Nabu Desktop Commander agent once to reload its permissions. A running agent keeps its previous permissions until restarted.",
             "ذخیره شد. برای اعمال تغییر، برنامهٔ قبلی Nabu Desktop Commander را یک‌بار ببند و دوباره باز کن. تا آن زمان دسترسی‌های قبلی برقرارند.",
         )
     )
 
 
-def review(setup=False):
+def review(setup=False, drawing=False):
     try:
-        manage(setup)
+        manage(setup, drawing)
     except Exception:
         inform(
             tr(
@@ -148,6 +181,33 @@ def review(setup=False):
 if __name__ == "__main__":
     app = QApplication(sys.argv)
     loc.setup(app)
+    from PySide6.QtCore import QLockFile
+    import models
+
+    models.CACHE.mkdir(mode=0o700, parents=True, exist_ok=True)
+    lock = QLockFile(str(models.CACHE / "panel.lock"))
+    lock.setStaleLockTime(0)
+    while not lock.tryLock(250):
+        if not ask(
+            tr(
+                "Another Pilot instance is running. Quit it from the system tray, then choose Yes to start the new version. Choose No to finish without starting it.",
+                "نسخهٔ قبلی هنوز باز است. از سینی ویندوز Quit را بزن و برای اجرای نسخهٔ تازه بله را انتخاب کن. خیر نصب را بدون اجرا تمام می‌کند.",
+            )
+        ):
+            sys.exit(11)
+    lock.unlock()
+    if models.bundled_tiny():
+        options = ["English / UI language", "فارسی  ·  TinyASR + Vosk"]
+        voice, ok = QInputDialog.getItem(
+            None,
+            "Nabu Pilot",
+            "Speech language  /  زبان گفتار",
+            options,
+            int(loc.persian_voice() or loc.LANG == "fa"),
+            False,
+        )
+        if ok:
+            loc.prefs().setValue("tinyPersian", voice == options[1])
     review(setup=True)
     if ask(
         tr(

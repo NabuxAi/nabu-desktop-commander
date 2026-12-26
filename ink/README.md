@@ -1,8 +1,41 @@
-# Nabu Ink & Pilot · 0.7.0-beta.6
+# Nabu Ink & Pilot · 0.7.0-beta.7
 
 Desktop companion for Nabu Desktop Commander. The three modes are pen, screen guidance, and supervised computer use. GUI-Owl 1.5 is a selectable local provider. The Nabu Pilot engine prepares the prompt, validates each proposed action and dispatches locally approved input. No proprietary model weights are included.
 
-## Windows beta 6 · open Pilot through Nabu Commander Cloud
+## Windows beta 7
+
+۱. از منوی کنار ساعت، نسخهٔ قبلی را با Quit ببند. کل فایل را از حالت فشرده خارج کن و Upgrade-Windows.cmd را اجرا کن. در بخش زبان گفتار، فارسی را انتخاب کن. زبان منو مستقل است.
+
+۲. روی نشان بالای صفحه راست‌کلیک کن. برای فرمان صوتی پیوسته گزینهٔ 24/7 را روشن کن. بعد از بوق بگو «نابو، یک دایره قرمز بکش». صداهای دیگر هم می‌توانند فرمان بدهند. با Esc متوقف کن.
+
+۳. در Full، فرمان‌های عادی ماوس و صفحه‌کلید می‌توانند بدون تأیید هر مرحله اجرا شوند. برای تشخیص صفحه ابتدا در تنظیم مدل، GUI-Owl را نصب کن. برای کارهای حساس Full را خاموش کن.
+
+۴. برای استفاده از MCP محلی، MCP drawing را روشن کن. Copy local MCP config را بزن و تنظیمات را در کلاینت محلی وارد کن. ارتباط ابری به پشتیبانی draw در سرویس و عامل ویندوز و مجوز جداگانه نیاز دارد.
+
+### Voice and desktop sessions
+
+- Setup offers Persian TinyASR independently of the UI language. The Windows x64 package includes the native engine, Persian weights, Silero VAD and the Vosk Persian command model. The first setup still needs internet access for Python packages and optional Whisper. A failed recognition can produce a wrong command. Try “نابو، یک دایره قرمز بکش” in continuous mode. Try “یه قلب قرمز بکش” instead of a single syllable.
+- Right-click the indicator. **24/7 · Say Nabu** listens locally in the visible session with a green dot. Say Nabu or نابو before each voice command. A wake phrase does not identify a speaker. Anyone nearby could trigger an action. The microphone pauses for desktop work. After successful completion it can resume. Press Esc or click the listening indicator to stop. Locking the Windows desktop, hiding Pilot or closing it ends the session. Use **Start with Windows** for a visible per-user startup shortcut. It does not restore Full or 24/7 after a restart. Disable it before uninstalling. **Listen when opened** is separate.
+- **YOLO · Move & scroll** enables pointer navigation for up to ten minutes with an amber dot. **Full · Desktop control** adds clicks, dragging, typing and navigation keys to the current session with a red dot. Full allows up to 40 steps per task. The user must enable local control. Review any change to an enrolled profile. Use **Local desktop permission** to revoke it. For arbitrary visual tasks install a compatible model from Model settings. The offline drawing engine and simple commands do not require GUI-Owl.
+- Full asks for review for certain key combinations and when labels, tasks or window titles suggest sensitive actions. These checks can miss risks. Keep it away from sensitive windows and untrusted content. Press Esc to stop pending actions. An already dispatched input cannot be recalled. Full never grants a cloud client shell, input or microphone access.
+- **MCP drawing** enables an overlay session with a blue dot. Use **Copy local MCP config** with a local stdio client. The bundled helper implements the ink-mcp subcommand and one tool, draw. Example arguments are {"shape":"star","color":"yellow","x":800,"y":200,"size":"medium"}. Use {"shape":"clear"} to clear remote marks only. The client receives success after an overlay acknowledgement. Cloud drawing separately needs a compatible agent, gateway and connector schema, and **Cloud drawing permission** in the device profile. Check that device_status lists draw before issuing a cloud request.
+
+### Building the native recognizer
+
+Source and licenses ship under tiny-fa/source. The upstream revision is [39021c5](https://github.com/dkaraush/tinyasr/tree/39021c5372df3d311c9968583c60331e03ab097b). The combined Pilot package with TinyASR is distributed under GPL-3.0-or-later. Retain the individual MIT, Apache-2.0 and font notices. For the Windows x64 runtime use Rust 1.101.0 with the Windows GNU standard library and MinGW-w64. In the source folder run the following command.
+
+```sh
+rustc --edition=2024 --crate-name tinyasr --crate-type cdylib --cfg 'feature="std"' --cfg 'feature="c-api"' -C opt-level=3 -C panic=abort src/lib.rs --target x86_64-pc-windows-gnu -C linker=x86_64-w64-mingw32-gcc-posix -C link-arg=-static-libgcc -o ../tinyasr.dll
+```
+
+Place fa.tzf.gz and silero_vad.onnx.gz from the pinned URLs in catalog.json next to the DLL. Check both model hashes. When rebuilding, verify your local DLL and update DLL_SHA in tiny_windows.py to match the trusted build. Recreate the package manifest for a new version. The Go helper and launcher source is included in CommanderSource in the Windows ZIP. To build from there use Go with GOOS=windows and GOARCH=amd64.
+
+```sh
+go build -trimpath -ldflags "-s -w -X main.version=0.7.0-beta.7" -o nabu-windows-amd64.exe .
+go build -trimpath -ldflags "-s -w -H=windowsgui" -o NabuPilot.exe ./cmd/pilot-launcher
+```
+
+## Open Pilot through Nabu Commander Cloud
 
 Extract the entire Windows x64 archive and close any older Pilot instance. Run `Upgrade-Windows.cmd` once as your ordinary Windows user. Keep the Pilot and Runtime folders beside the command. The bundled uv tool can obtain Python 3.12 if needed. Internet access is required for setup. This preview is unsigned. Follow your Windows trust policy.
 
@@ -24,11 +57,11 @@ The 180 ms cue sounds once after the speech model loads and the microphone suppl
 
 ## Compact voice control on Mac and Windows
 
-The 76 × 32 indicator appears at the top center of the display under the pointer. It stays clear of the system menu bar. Click to start or stop a voice session. Right-click to switch languages, type a command, open the panel, or enable **Listen when opened**. The microphone starts off by default. Each session lasts up to 60 seconds.
+The 76 × 32 indicator appears at the top center of the display under the pointer. It stays clear of the system menu bar. Click to start or stop a voice session. Right-click to switch languages, type a command, open the panel, or enable **Listen when opened**. The microphone starts off by default. Standard sessions last up to 60 seconds. Windows also offers explicit 24/7 listening.
 
 English is the initial language. The menu and speech selector also offer Persian, Arabic, Spanish, French, German, Turkish, Portuguese, Russian, Hindi, simplified Chinese, Japanese, Korean and Italian. Some advanced dialogs use English outside Persian. A language change ends the current listening session and is saved for the next launch. Persian and Arabic use right-to-left layout with a bundled Vazirmatn Arabic-script font under the SIL Open Font License in Vazirmatn-OFL.txt. Latin text uses system fallback fonts.
 
-The waveform reflects input volume. Moving dots indicate preparation or transcription, a spinner indicates an action, and amber bars mean approval is pending. A green dot marks an open microphone when the waveform is hidden. Right-click for error details. Use “Draw a red circle” or “Open calculator” for a first test. A screen-control action requires local permission and confirmation. Clicking the indicator never approves an action.
+The waveform reflects input volume. Moving dots indicate preparation or transcription, a spinner indicates an action, and amber bars mean approval is pending. A green dot marks an open microphone when the waveform is hidden. Right-click for error details. Use “Draw a red circle” or “Open calculator” for a first test. Screen controls require local permission and default to per-action review. Clicking the indicator never approves an action.
 
 ## نشان فرمان صوتی
 
@@ -90,7 +123,7 @@ After setup, speech is processed on the device. Audio is held in a bounded memor
 
 The picker estimates capacity from free RAM, CPU threads, Apple unified memory, free NVIDIA memory when available, and disk space. It offers GUI-Owl 1.5 Q4_K_M with matching Q8 projection at 2B, 4B, 8B and 32B subject to the estimate. The 2B pair is about 1.55 GB. Lower tiers or no vision are available when resources are limited. An estimate is not a guarantee of runtime compatibility.
 
-TinyASR Persian uses the optional Python bindings on macOS 14+ Apple Silicon and Linux x64 with Python 3.12 or later. Other supported targets can use faster-whisper tiny/base/small in CPU int8 mode. The optional Whisper fallback activates if TinyASR fails to load. The Persian pen defaults to Vosk. The installer downloads model files from Hugging Face, llama.cpp from GitHub and dependencies from PyPI. Model and runtime archives use pinned SHA-256 values in catalog.json. Files and settings are local under ~/.nabu-ink-models. Closing the app stops microphone input and cancels pending inference. The microphone has a 60-second session limit. Use only trusted custom GGUF files.
+TinyASR Persian uses the optional Python bindings on macOS 14+ Apple Silicon and Linux x64 with Python 3.12 or later. Other supported targets can use faster-whisper tiny/base/small in CPU int8 mode. The optional Whisper fallback activates if TinyASR fails to load. The Windows Persian option uses the bundled native TinyASR engine with a second Vosk recognition pass for short commands. The installer downloads model files from Hugging Face, llama.cpp from GitHub and dependencies from PyPI. Model and runtime archives use pinned SHA-256 values in catalog.json. Files and settings are local under ~/.nabu-ink-models. Closing the app stops microphone input and cancels pending inference. The standard microphone session lasts up to 60 seconds. Use only trusted custom GGUF files.
 
 Guide and control modes take primary-display snapshots with the toolbar hidden. An image and instruction are kept in a per-step temporary directory while llama.cpp runs and are removed on normal completion or cancellation. Optional guide follow-up samples the screen about every 850 ms for up to one minute and requests another inference on a substantial change. This is not a continuous video service. Analysis speed depends on the model and device. Results can be wrong. Stay present, avoid sensitive screens and inspect each target. A pixel-change check can miss small changes and does not guarantee the foreground window's identity. The assistant never executes model-proposed shell, program-launch or URL operations.
 

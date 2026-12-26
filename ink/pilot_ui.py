@@ -1,10 +1,11 @@
-"""Session controller. Guide never clicks. Every input requires a local button."""
+"""Session controller. Guide never clicks. Automatic actions require a visible locally armed session."""
 
 from desktop_locale import tr
 import ctypes
 import os
 import sys
 import models
+import pilot_modes as modes
 import time
 import numpy as np
 from PySide6.QtCore import Qt, QObject, QTimer, QBuffer, QIODevice
@@ -71,15 +72,15 @@ def simple_task(text, pointer):
 def description(a):
     kind = a["action"]
     names = {
-        "move": tr('حرکت نشانگر'),
-        "drag": tr('کشیدن'),
-        "click": tr('کلیک'),
-        "scroll": tr('پیمایش'),
-        "wait": tr('صبر'),
-        "type": tr('تایپ'),
-        "key": tr('کلید'),
-        "done": tr('پایان'),
-        "ask": tr('پرسش'),
+        "move": tr("حرکت نشانگر"),
+        "drag": tr("کشیدن"),
+        "click": tr("کلیک"),
+        "scroll": tr("پیمایش"),
+        "wait": tr("صبر"),
+        "type": tr("تایپ"),
+        "key": tr("کلید"),
+        "done": tr("پایان"),
+        "ask": tr("پرسش"),
     }
     label = names.get(kind, kind)
     if kind == "key":
@@ -121,19 +122,19 @@ class Session(QObject):
         self.generation = 0
         self.threads = set()
         self.mode = QComboBox()
-        self.mode.addItems([tr('نقاشی'), tr('راهنمای صفحه'), tr('کار با کامپیوتر')])
+        self.mode.addItems([tr("نقاشی"), tr("راهنمای صفحه"), tr("کار با کامپیوتر")])
         self.mode.setStyleSheet(
             "QComboBox{background:#243950;color:white;padding:6px;border-radius:7px;} "
             "QComboBox QAbstractItemView{background:#243950;color:white;}"
         )
-        self.approve = QPushButton(tr('اجرای گام'))
+        self.approve = QPushButton(tr("اجرای گام"))
         self.approve.setEnabled(False)
         self.approve.setStyleSheet(
             "QPushButton:enabled{background:#23745f;} QPushButton:disabled{color:#75859d;}"
         )
-        self.stop_btn = QPushButton(tr('توقف'))
+        self.stop_btn = QPushButton(tr("توقف"))
         self.stop_btn.setStyleSheet("background:#782c40;color:#fff")
-        self.setup = QPushButton(tr('تنظیم مدل'))
+        self.setup = QPushButton(tr("تنظیم مدل"))
         row = QHBoxLayout()
         for b in (self.mode, self.setup, self.approve, self.stop_btn):
             b.setFixedHeight(32)
@@ -148,9 +149,15 @@ class Session(QObject):
         self.info.hide()
         rows.addWidget(self.info)
         self.mode.currentIndexChanged.connect(self.change)
+        self.stop_btn.clicked.connect(self.disarm)
         self.stop_btn.clicked.connect(bar.escape)
         self.setup.clicked.connect(lambda: self.configure())
         self.approve.clicked.connect(self.confirm)
+        self.yolo_until = 0
+        self.full = False
+        self.checked_at = 0
+        self.focus = None
+        self.automatic = False
         self.prev = (False, False)
         self.last_esc = 0
         self.pending = self.job = self.dialog = None
@@ -169,11 +176,43 @@ class Session(QObject):
         if self.bar.mic.isChecked() and text and not self.pending:
             self.bar.tell(text[:80])
 
+    def armed(self):
+        return self.yolo_until > time.monotonic() and bool(
+            self.settings.get("allow_desktop_control")
+        )
+
+    def disarm(self):
+        if self.yolo_until:
+            self.yolo_until = 0
+            self.full = False
+            self.stop()
+
     def poll(self):
+        hud = getattr(self.bar.resident, "hud", None)
+        listening = getattr(hud, "standby", False)
+        if (self.yolo_until or listening) and time.monotonic() > self.checked_at:
+            self.checked_at = time.monotonic() + 0.4
+            if not modes.interactive():
+                self.disarm()
+                if hud:
+                    hud.transfer = None
+                    hud.stop()
+                    if self.bar.cloud.isChecked():
+                        self.bar.cloud.click()
+                self.bar.escape()
+                return
+        if self.yolo_until and not self.armed():
+            self.disarm()
         if QApplication.activeModalWidget():
             return
         esc, toggle = shortcut_state()
         if esc and not self.prev[0]:
+            if self.yolo_until or listening:
+                self.disarm()
+                if hud:
+                    hud.transfer = None
+                    hud.stop()
+                self.bar.escape()
             now = time.monotonic()
             if now - self.last_esc < 1:
                 if self.bar.resident and self.bar.resident.hud.isVisible():
@@ -200,7 +239,7 @@ class Session(QObject):
                 self.bar.entry.setFocus()
         self.prev = (esc, toggle)
         if self.until and time.monotonic() >= self.until:
-            self.stop(tr('پیگیری صفحه تمام شد'))
+            self.stop(tr("پیگیری صفحه تمام شد"))
             return
         if (
             self.busy
@@ -212,13 +251,14 @@ class Session(QObject):
             if (
                 QCursor.pos() - self.origin
             ).manhattanLength() > 18 and not self.bar.underMouse():
-                self.stop(tr('حرکت ماوس، کار را متوقف کرد'))
+                self.stop(tr("حرکت ماوس، کار را متوقف کرد"))
         if self.pending and time.monotonic() > self.expires:
-            self.stop(tr('پیشنهاد منقضی شد. دوباره دستور بده.'))
+            self.stop(tr("پیشنهاد منقضی شد. دوباره دستور بده."))
 
     def show_info(self, text):
         self.info.setText(text[:320])
-        if self.compact():self.compact().notice=text[:220]
+        if self.compact():
+            self.compact().notice = text[:220]
         self.info.setToolTip(text)
         self.info.setVisible(bool(text))
         self.bar.adjustSize()
@@ -240,7 +280,7 @@ class Session(QObject):
             self.bar.voice.engine = (
                 settings["speech"] if self.mode.currentIndex() else "vosk"
             )
-        self.bar.tell(tr('مدل\u200cها آماده\u200cاند'))
+        self.bar.tell(tr("مدل\u200cها آماده\u200cاند"))
 
     def change(self, index):
         self.bar.escape()
@@ -249,19 +289,21 @@ class Session(QObject):
             return
         if index == 2 and not self.settings.get("allow_desktop_control"):
             self.mode.setCurrentIndex(0)
-            self.show_info(tr('در «تنظیم مدل» اجازهٔ کنترل محلی را فعال کن'))
+            self.show_info(tr("در «تنظیم مدل» اجازهٔ کنترل محلی را فعال کن"))
             return
-        if index:
+        if index and not (index == 2 and self.armed()):
             answer = QMessageBox.question(
                 self.bar,
                 "Nabu Pilot",
-                tr('برای این جلسه تصویر نمایشگر اصلی فقط روی دستگاه پردازش می\u200cشود. هر تصویر و متن فرمان در پوشهٔ موقت ذخیره و بعد از پردازش حذف می\u200cشود. ')
-                + (
-                    tr('اجرای هر کلیک، کلید یا تایپ نیاز به تأیید تو دارد. ')
-                    if index == 2
-                    else tr('در حالت راهنما کلیکی انجام نمی\u200cشود. ')
+                tr(
+                    "برای این جلسه تصویر نمایشگر اصلی فقط روی دستگاه پردازش می\u200cشود. هر تصویر و متن فرمان در پوشهٔ موقت ذخیره و بعد از پردازش حذف می\u200cشود. "
                 )
-                + tr('ادامه می\u200cدهی؟'),
+                + (
+                    tr("اجرای هر کلیک، کلید یا تایپ نیاز به تأیید تو دارد. ")
+                    if index == 2
+                    else tr("در حالت راهنما کلیکی انجام نمی\u200cشود. ")
+                )
+                + tr("ادامه می\u200cدهی؟"),
                 QMessageBox.Yes | QMessageBox.No,
                 QMessageBox.No,
             )
@@ -270,15 +312,17 @@ class Session(QObject):
                 return
         self.bar.voice.engine = self.settings["speech"] if index else "vosk"
         self.bar.entry.setPlaceholderText(
-            tr('کاری که می\u200cخواهی را بنویس و Enter بزن')
+            tr("کاری که می\u200cخواهی را بنویس و Enter بزن")
             if index
-            else tr('مثلاً «بالا سمت راست ستاره بکش»  ↵')
+            else tr("مثلاً «بالا سمت راست ستاره بکش»  ↵")
         )
         self.bar.tell(
-            tr('حالت نقاشی') if not index else tr('نمایشگر اصلی · ') + self.bar.voice.engine
+            tr("حالت نقاشی")
+            if not index
+            else tr("نمایشگر اصلی · ") + self.bar.voice.engine
         )
         self.show_info(
-            tr('برای تشخیص صفحه «تنظیم مدل» را باز کن')
+            tr("برای تشخیص صفحه «تنظیم مدل» را باز کن")
             if index and not self.settings.get("vision")
             else ""
         )
@@ -304,9 +348,10 @@ class Session(QObject):
         worker.deleteLater()
 
     def fail(self, error):
-        self.stop(tr('گام اجرا نشد'))
+        self.stop(tr("گام اجرا نشد"))
         self.show_info(error)
-        if self.compact(): self.compact().problem(error)
+        if self.compact():
+            self.compact().problem(error)
 
     def stop(self, why=""):
         self.watch.stop()
@@ -317,13 +362,15 @@ class Session(QObject):
             job.cancel.set()
         self.job = None
         self.pending = None
+        self.automatic = False
         self.executing = self.busy = False
         self.approve.setEnabled(False)
         self.restore()
         self.clear_hint()
         if self.compact():
             self.bar.hide()
-            if why: self.compact().notice=why
+            if why:
+                self.compact().notice = why
         if why or self.info.text():
             self.show_info(why)
 
@@ -337,8 +384,8 @@ class Session(QObject):
         QTimer.singleShot(ms, self, lambda: fn() if gen == self.generation else None)
 
     def compact(self):
-        hud=getattr(self.bar.resident,"hud",None)
-        return hud if getattr(hud,"in_pilot",False) else None
+        hud = getattr(self.bar.resident, "hud", None)
+        return hud if getattr(hud, "in_pilot", False) else None
 
     def hide(self):
         self.hidden = True
@@ -387,11 +434,11 @@ class Session(QObject):
     def observe(self):
         remaining = int(self.until - time.monotonic())
         if remaining <= 0:
-            self.stop(tr('پیگیری صفحه تمام شد'))
+            self.stop(tr("پیگیری صفحه تمام شد"))
             return
         if self.busy or self.hidden or QApplication.activeModalWidget():
             return
-        self.bar.tell((tr('پیگیری صفحه • ') + f'{remaining}' + tr(' ثانیه')))
+        self.bar.tell((tr("پیگیری صفحه • ") + f"{remaining}" + tr(" ثانیه")))
         try:
             image = self.frame()
         except Exception as err:
@@ -427,8 +474,11 @@ class Session(QObject):
             self.observed = scene
 
     def next(self):
-        if len(self.history) >= 10:
-            self.stop(tr('۱۰ گام تمام شد. ادامه را مشخص کن.'))
+        if self.full and len(self.history) >= 40:
+            self.stop("Full · 40 steps")
+            return
+        if not self.full and len(self.history) >= 10:
+            self.stop(tr("۱۰ گام تمام شد. ادامه را مشخص کن."))
             return
         self.busy = True
         self.origin = QCursor.pos()
@@ -443,19 +493,20 @@ class Session(QObject):
             QApplication.primaryScreen() != self.screen
             or self.screen.geometry() != self.geometry
         ):
-            raise RuntimeError(tr('نمایشگر تغییر کرده است'))
+            raise RuntimeError(tr("نمایشگر تغییر کرده است"))
         img = self.screen.grabWindow(0).toImage()
         if img.isNull():
-            raise RuntimeError(tr('مجوز ضبط صفحه را بررسی کن'))
+            raise RuntimeError(tr("مجوز ضبط صفحه را بررسی کن"))
         img = img.scaled(1280, 1024, Qt.KeepAspectRatio, Qt.SmoothTransformation)
         if sample(img).std() < 1.2:
-            raise RuntimeError(tr('تصویر خالی است. مجوز ضبط صفحه را بررسی کن.'))
+            raise RuntimeError(tr("تصویر خالی است. مجوز ضبط صفحه را بررسی کن."))
         return img
 
     def capture(self):
         try:
             image = self.frame()
             self.sample = sample(image)
+            self.focus = modes.foreground()
         except Exception as error:
             self.fail(str(error))
             return
@@ -473,7 +524,7 @@ class Session(QObject):
             self.proposal({"action": self.simple})
             return
         if not self.settings.get("vision"):
-            self.stop(tr('مدل بینایی نصب نشده. «تنظیم مدل» را باز کن.'))
+            self.stop(tr("مدل بینایی نصب نشده. «تنظیم مدل» را باز کن."))
             return
         data = QBuffer()
         data.open(QIODevice.WriteOnly)
@@ -481,7 +532,12 @@ class Session(QObject):
         png = bytes(data.data())
         data.close()
         self.show_info(
-            (tr('گام ') + f'{len(self.history) + 1}' + tr('  •  تحلیل محلی صفحه    |    ') + f'{self.task}')
+            (
+                tr("گام ")
+                + f"{len(self.history) + 1}"
+                + tr("  •  تحلیل محلی صفحه    |    ")
+                + f"{self.task}"
+            )
         )
         task, history, settings = self.task, list(self.history), dict(self.settings)
         self.worker(
@@ -501,9 +557,11 @@ class Session(QObject):
         )
         if kind in ("ask", "done"):
             if self.compact():
-                self.compact().notice=info
-                self.compact().show_state("done" if kind=="done" else "approval")
+                self.compact().notice = info
+                self.compact().show_state("done" if kind == "done" else "approval")
             self.stop(info)
+            if kind == "done" and self.compact():
+                self.compact().task_done()
             return
         if kind == "wait":
             self.show_info(info)
@@ -511,7 +569,7 @@ class Session(QObject):
             self.delayed(min(a["ms"], 3500), self.next)
             return
         if self.last_action == a:
-            self.stop(tr('مدل یک گام را تکرار کرد. دستور را اصلاح کن.'))
+            self.stop(tr("مدل یک گام را تکرار کرد. دستور را اصلاح کن."))
             return
         if "x" in a:
             b = self.bar.boards.get(self.screen)
@@ -523,12 +581,20 @@ class Session(QObject):
         if self.mode.currentIndex() == 2 and self.settings.get("allow_desktop_control"):
             self.pending = a
             self.expires = time.monotonic() + 40
+            self.automatic = self.armed() and modes.can_automate(
+                a, self.full, self.task, info
+            )
+            if self.automatic:
+                self.clear_hint()
+                self.hide()
+                self.delayed(230, self.check_and_act)
+                return
             self.approve.setEnabled(True)
             if self.compact():
                 # Only expand for explicit approval. A click on the mini icon
                 # never authorizes an action. Keep the target unobscured for capture.
                 self.bar.home()
-                self.bar.move(self.bar.x(),self.bar.y()+38)
+                self.bar.move(self.bar.x(), self.bar.y() + 38)
                 self.bar.show()
                 self.bar.raise_()
                 self.compact().sync()
@@ -538,7 +604,7 @@ class Session(QObject):
             if self.until > time.monotonic() and not self.simple:
                 self.observed = None
                 self.watch.start()
-                self.bar.tell(tr('پیگیری تغییر صفحه فعال است'))
+                self.bar.tell(tr("پیگیری تغییر صفحه فعال است"))
             else:
                 self.delayed(14000, self.clear_hint)
 
@@ -550,7 +616,7 @@ class Session(QObject):
         if a["action"] in ("type", "key", "drag"):
             box = QMessageBox(self.bar)
             box.setTextFormat(Qt.PlainText)
-            box.setText(tr('این گام در برنامهٔ مقصد اجرا شود؟\n') + description(a))
+            box.setText(tr("این گام در برنامهٔ مقصد اجرا شود؟\n") + description(a))
             box.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
             box.setDefaultButton(QMessageBox.No)
             if box.exec() != QMessageBox.Yes or self.pending is not a:
@@ -563,12 +629,23 @@ class Session(QObject):
 
     def check_and_act(self):
         a = self.pending
-        if not a:
+        if (
+            not a
+            or time.monotonic() > self.expires
+            or (self.automatic and not self.armed())
+        ):
             self.stop()
             return
         try:
+            if self.automatic and (
+                not self.focus
+                or self.focus != modes.foreground()
+                or not modes.interactive()
+            ):
+                self.stop(tr("صفحه تغییر کرد. فرمان قبلی اجرا نشد."))
+                return
             if different(self.sample, sample(self.frame()), a):
-                self.stop(tr('صفحه تغییر کرد. فرمان قبلی اجرا نشد.'))
+                self.stop(tr("صفحه تغییر کرد. فرمان قبلی اجرا نشد."))
                 return
         except Exception as err:
             self.fail(str(err))
@@ -584,9 +661,12 @@ class Session(QObject):
             self.apply(a)
 
     def glide(self, a, step):
+        if self.automatic and not self.armed():
+            self.stop()
+            return
         if (QCursor.pos() - self.pointer_start).manhattanLength() > 12:
             self.executing = False
-            self.stop(tr('تو کنترل را در دست گرفتی'))
+            self.stop(tr("تو کنترل را در دست گرفتی"))
             return
         if step >= 14:
             self.apply(a)
@@ -603,6 +683,16 @@ class Session(QObject):
         )
 
     def apply(self, a):
+        automatic = self.automatic
+        until = self.yolo_until
+        full = self.full
+        focus = self.focus
+        if automatic and (
+            not self.armed() or (not full and a["action"] not in ("move", "scroll"))
+        ):
+            self.stop()
+            return
+
         def send(cancel, _):
             if cancel.is_set():
                 return
@@ -613,6 +703,25 @@ class Session(QObject):
                 config = enrollment() or models.CACHE / "settings.json"
             if cancel.is_set():
                 return
+            if automatic:
+                if (
+                    time.monotonic() >= until
+                    or cancel.is_set()
+                    or not modes.interactive()
+                    or not focus
+                    or modes.foreground() != focus
+                ):
+                    return
+                if full:
+                    return pilot(
+                        dict(
+                            op="session",
+                            action=a,
+                            session_until_ms=int(time.time() * 1000) + 4500,
+                        ),
+                        config,
+                    )
+                return pilot(dict(op="navigate", action=a), config)
             return pilot(dict(op="apply", action=a, confirmed=True), config)
 
         self.worker(send, self.applied)
@@ -621,10 +730,14 @@ class Session(QObject):
         self.executing = False
         self.restore()
         if not result or not result.get("applied"):
-            self.stop(tr('گام تأیید نشد'))
+            self.stop(tr("گام تأیید نشد"))
             return
-        if self.compact(): self.compact().show_state("done")
+        if self.compact():
+            self.compact().show_state("done")
         self.history.append(description(self.last_action))
-        self.show_info(tr('گام اجرا شد    •    ') + self.history[-1])
+        self.show_info(tr("گام اجرا شد    •    ") + self.history[-1])
         if not self.simple:
             self.delayed(650, self.next)
+        elif self.compact() and (self.armed() or self.compact().standby):
+            self.automatic = False
+            self.compact().task_done()

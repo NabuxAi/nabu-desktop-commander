@@ -57,7 +57,7 @@ def build_helper():
             "build",
             "-trimpath",
             "-ldflags",
-            "-s -w -X main.version=0.7.0-beta.6",
+            "-s -w -X main.version=0.7.0-beta.7",
             "-o",
             str(exe),
             ".",
@@ -104,7 +104,7 @@ def setup():
     try:
         prepare_model()
     except Exception as error:
-        print("Speech unavailable. Drawing is still enabled.", error, flush=True)
+        print("Vosk unavailable. Other installed recognizers remain available.", error, flush=True)
     build_helper()
     return binary
 

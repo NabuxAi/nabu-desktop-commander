@@ -34,6 +34,22 @@ class LaunchGrantTests(unittest.TestCase):
         self.path.write_text(json.dumps(self.data), encoding="utf8")
         return self.path.read_bytes()
 
+    def test_drawing_and_local_control_are_independent(self):
+        raw = self.path.read_bytes()
+        access.update_drawing(self.path, raw, True)
+        current, cfg = access.read_config(self.path)
+        self.assertEqual(cfg, dict(self.data, allow_screen_draw=True))
+        with self.assertRaises(ValueError):
+            access.update_permission(self.path, raw, "allow_desktop_control", True)
+        with self.assertRaises(ValueError):
+            access.update_permission(self.path, current, "allow_exec", True)
+        access.update_permission(self.path, current, "allow_desktop_control", True)
+        access.update_drawing(self.path, self.path.read_bytes(), False)
+        self.assertEqual(
+            access.read_config(self.path)[1],
+            dict(self.data, allow_screen_draw=False, allow_desktop_control=True),
+        )
+
     def test_grant_is_narrow_and_reversible(self):
         raw = self.path.read_bytes()
         access.update(self.path, raw, self.launcher, True)
