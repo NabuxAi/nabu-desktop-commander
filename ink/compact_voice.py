@@ -15,6 +15,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QApplication, QWidget, QMenu, QInputDialog
 from PySide6.QtGui import QCursor
 import desktop_locale as loc
+import ready_cue
 from localized_commands import adapt
 from commands import parse
 from voice_hud import launch_approved, open_target
@@ -222,6 +223,11 @@ class CompactVoice(QWidget):
         auto.setCheckable(True)
         auto.setChecked(self.auto_start())
         auto.toggled.connect(lambda on: loc.prefs().setValue("voiceOnOpen", on))
+        if ready_cue.WINDOWS:
+            cue = menu.addAction(loc.label("ready_sound"))
+            cue.setCheckable(True)
+            cue.setChecked(ready_cue.enabled())
+            cue.toggled.connect(lambda on: loc.prefs().setValue("micReadySound", on))
         languages = menu.addMenu(
             loc.label("language") + "  ·  " + loc.LABELS[loc.LANG]["name"]
         )

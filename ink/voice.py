@@ -1,6 +1,7 @@
 """Local multilingual recognition. The microphone exists only inside run()."""
 
 import desktop_locale as loc
+import ready_cue
 from desktop_locale import tr
 import json
 import queue
@@ -80,10 +81,10 @@ class Voice(QThread):
         self.stop_requested.set()
 
     def run(self):
-        lang=loc.LANG
+        lang = loc.LANG
         engine = loc.engine(self.engine)
         if engine == "vosk" and not MODEL.joinpath("am/final.mdl").exists():
-            self.error.emit(tr('مدل فارسی پیدا نشد. راه\u200cانداز را دوباره اجرا کن.'))
+            self.error.emit(tr("مدل فارسی پیدا نشد. راه\u200cانداز را دوباره اجرا کن."))
             return
         try:
             import numpy as np
@@ -99,16 +100,17 @@ class Voice(QThread):
                     except Exception:
                         if not self.fallback or engine != "tinyasr":
                             raise
-                        self.status.emit(tr('انتقال به Whisper…'))
+                        self.status.emit(tr("انتقال به Whisper…"))
                         engine = self.fallback
                         self.engine = engine
                         self.asr = speech.load(engine)
                     self.loaded = engine
-                self.asr.language=lang
+                self.asr.language = lang
                 self.asr.begin()
             elif self.model is None:
                 import vosk
-                self.status.emit(tr('آماده\u200cسازی گفتار فارسی…'))
+
+                self.status.emit(tr("آماده\u200cسازی گفتار فارسی…"))
                 vosk.SetLogLevel(-1)
                 self.model = vosk.Model(str(MODEL))
             if self.stop_requested.is_set():
@@ -116,7 +118,7 @@ class Voice(QThread):
             dev = sd.query_devices(kind="input")
             rate = int(dev["default_samplerate"])
             if rate < 16000:
-                self.error.emit(tr('میکروفون با نرخ ۱۶ کیلوهرتز یا بیشتر انتخاب کن.'))
+                self.error.emit(tr("میکروفون با نرخ ۱۶ کیلوهرتز یا بیشتر انتخاب کن."))
                 return
             decoder = (
                 recognizer(self.model, rate, self.app_names)
@@ -124,9 +126,17 @@ class Voice(QThread):
                 else None
             )
             chunks = queue.Queue(maxsize=12)
+            playing = threading.Event()
+            play_cue = ready_cue.enabled()
 
             def receive(data, frames, clock, status):
-                if not self.stop_requested.is_set():
+                if (
+                    not self.stop_requested.is_set()
+                    and not playing.is_set()
+                    and frames > 0
+                    and len(data) == frames * 2
+                    and not status
+                ):
                     try:
                         chunks.put_nowait(bytes(data))
                     except queue.Full:
@@ -141,13 +151,43 @@ class Voice(QThread):
                 blocksize=rate // 10,
                 callback=receive,
             ):
-                self.active.emit()
+                # Opening an input stream can succeed before any valid data arrives.
+                first = True
+                deadline = time.monotonic() + 4
                 end = time.monotonic() + 60
                 while not self.stop_requested.is_set() and time.monotonic() < end:
                     try:
                         pcm = chunks.get(timeout=0.12)
                     except queue.Empty:
+                        if (
+                            time.monotonic() >= deadline
+                            and not self.stop_requested.is_set()
+                        ):
+                            raise OSError("Microphone stopped supplying audio")
                         continue
+                    if self.stop_requested.is_set():
+                        return
+                    deadline = time.monotonic() + 4
+                    if first:
+                        first = False
+                        self.active.emit()
+                        if play_cue and not self.stop_requested.is_set():
+                            # Drop the cue and any pre-cue speech, never feed it to ASR.
+                            playing.set()
+                            try:
+                                played = ready_cue.play()
+                                if played:
+                                    while True:
+                                        try:
+                                            chunks.get_nowait()
+                                        except queue.Empty:
+                                            break
+                            finally:
+                                playing.clear()
+                            if played:
+                                continue
+                        if self.stop_requested.is_set():
+                            return
                     samples = np.frombuffer(pcm, dtype="<i2").astype("float32")
                     if len(samples):
                         self.level.emit(
@@ -167,10 +207,14 @@ class Voice(QThread):
                                 self.partial.emit(part)
                     else:
                         try:
-                            text = self.asr.push(speech.resample(pcm, rate), self.partial.emit, self.decoding.emit)
+                            text = self.asr.push(
+                                speech.resample(pcm, rate),
+                                self.partial.emit,
+                                self.decoding.emit,
+                            )
                         finally:
-                            if getattr(self.asr,"processing",False):
-                                self.asr.processing=False
+                            if getattr(self.asr, "processing", False):
+                                self.asr.processing = False
                                 self.decoding.emit(False)
                         text = text.strip(" .؟!،؛:,")
                     if not text or self.stop_requested.is_set():
@@ -180,9 +224,9 @@ class Voice(QThread):
                     if command and command.kind == "stop":
                         break
         except (ImportError, OSError):
-            self.error.emit(tr('موتور صدا در دسترس نیست. راه\u200cانداز را بررسی کن.'))
+            self.error.emit(tr("موتور صدا در دسترس نیست. راه\u200cانداز را بررسی کن."))
         except Exception:
-            self.error.emit(tr('میکروفون یا مدل آماده نیست. مجوز صدا را بررسی کن.'))
+            self.error.emit(tr("میکروفون یا مدل آماده نیست. مجوز صدا را بررسی کن."))
         finally:
             if self.asr is not None:
                 self.asr.close()

@@ -113,7 +113,7 @@ class Panel(Sky):
                 )
             top.addWidget(b)
         top.addStretch()
-        top.addWidget(label("Nabu Desktop Commander   ·   0.7.0 β4"))
+        top.addWidget(label("Nabu Desktop Commander   ·   0.7.0 β5"))
         top.addStretch()
         top.addSpacing(62)
         self.views = QStackedWidget()
@@ -328,7 +328,7 @@ class Resident:
         self.app.applicationStateChanged.connect(self.reopened)
         self.away()
         if tray_available is None:
-            self.startup()
+            self.startup(listen_once=sys.platform == "win32" and "--listen-once" in self.app.arguments())
         else:
             self.present()
 
@@ -348,9 +348,9 @@ class Resident:
         ):
             self.present()
 
-    def startup(self):
+    def startup(self, listen_once=False):
         if loc.DESKTOP:
-            self.open_voice(self.hud.auto_start())
+            self.open_voice(listen_once or self.hud.auto_start())
         else:
             self.present()
 
@@ -488,6 +488,8 @@ def launch(app, bar):
         if lock.error() == QLockFile.LockFailedError:
             with wake.open("a"):
                 pass
+            if sys.platform == "win32" and "--listen-once" in app.arguments():
+                QMessageBox.information(None, "Nabu Pilot", loc.label("already_open"))
             return 0
         QMessageBox.warning(None, "Nabu", tr('پوشهٔ تنظیمات در دسترس نیست.'))
         return 1

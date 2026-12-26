@@ -76,6 +76,28 @@ class DesktopTest(unittest.TestCase):
         self.assertTrue(h.auto_start())
         m.deleteLater()
 
+    def test_windows_sound_and_one_session(self):
+        with (
+            patch("ready_cue.WINDOWS", True),
+            patch.object(self.b.voice, "start_session") as start,
+        ):
+            self.h.change_language("fa")
+            menu = self.h.make_menu()
+            sound = next(
+                item
+                for item in menu.actions()
+                if item.text() == loc.label("ready_sound")
+            )
+            self.assertTrue(sound.isChecked())
+            sound.trigger()
+            self.assertFalse(self.prefs.value("micReadySound", True, type=bool))
+            menu.deleteLater()
+            self.r.startup(listen_once=True)
+            start.assert_called_once()
+            self.assertFalse(self.h.auto_start())
+            self.h.stop()
+            self.b.voice.finished.emit()
+
     def test_real_levels_and_stop(self):
         v = self.b.voice
         with patch.object(v, "start_session") as start, patch.object(v, "stop") as stop:
