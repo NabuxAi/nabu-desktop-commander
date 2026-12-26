@@ -57,7 +57,7 @@ def build_helper():
             "build",
             "-trimpath",
             "-ldflags",
-            "-s -w -X main.version=0.7.0-beta.4",
+            "-s -w -X main.version=0.7.0-beta.5",
             "-o",
             str(exe),
             ".",
@@ -114,7 +114,7 @@ if __name__ == "__main__":
     if "--setup-only" not in sys.argv:
         gui = python.with_name("pythonw.exe") if os.name == "nt" else python
         subprocess.Popen(
-            [str(gui), str(ROOT / "nabu_ink.py")],
+            [str(gui), str(ROOT / "nabu_ink.py")] + (["--listen-once"] if sys.platform=="win32" and "--listen-once" in sys.argv[1:] else []),
             cwd=ROOT,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,

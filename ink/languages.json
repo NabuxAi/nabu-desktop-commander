@@ -38,7 +38,9 @@
       "muted": "Microphone off",
       "enter": "Enter command",
       "cancel": "Cancel",
-      "open": "Open"
+      "open": "Open",
+      "ready_sound": "Microphone ready sound",
+      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first."
     },
     "fa": {
       "name": "فارسی",
@@ -78,7 +80,9 @@
       "muted": "میکروفون خاموش",
       "enter": "نوشتن فرمان",
       "cancel": "لغو",
-      "open": "باز کردن"
+      "open": "باز کردن",
+      "ready_sound": "صدای آماده شدن میکروفون",
+      "already_open": "نابو باز است. روی نشان کلیک کن. برای ارتقا ابتدا از نسخهٔ قبلی خارج شو."
     },
     "ar": {
       "name": "العربية",
@@ -118,7 +122,9 @@
       "muted": "الميكروفون مغلق",
       "enter": "كتابة أمر",
       "cancel": "إلغاء",
-      "open": "فتح"
+      "open": "فتح",
+      "ready_sound": "صوت جاهزية الميكروفون",
+      "already_open": "نابو مفتوح. انقر على الأيقونة. للتحديث أغلق الإصدار السابق أولاً."
     },
     "es": {
       "name": "Español",
@@ -158,7 +164,9 @@
       "muted": "Micrófono apagado",
       "enter": "Escribir comando",
       "cancel": "Cancelar",
-      "open": "Abrir"
+      "open": "Abrir",
+      "ready_sound": "Sonido de micrófono listo",
+      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first."
     },
     "fr": {
       "name": "Français",
@@ -198,7 +206,9 @@
       "muted": "Micro coupé",
       "enter": "Saisir une commande",
       "cancel": "Annuler",
-      "open": "Ouvrir"
+      "open": "Ouvrir",
+      "ready_sound": "Son du micro prêt",
+      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first."
     },
     "de": {
       "name": "Deutsch",
@@ -238,7 +248,9 @@
       "muted": "Mikrofon aus",
       "enter": "Befehl eingeben",
       "cancel": "Abbrechen",
-      "open": "Öffnen"
+      "open": "Öffnen",
+      "ready_sound": "Ton bei Mikrofonbereitschaft",
+      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first."
     },
     "tr": {
       "name": "Türkçe",
@@ -278,7 +290,9 @@
       "muted": "Mikrofon kapalı",
       "enter": "Komut yaz",
       "cancel": "İptal",
-      "open": "Aç"
+      "open": "Aç",
+      "ready_sound": "Mikrofon hazır sesi",
+      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first."
     },
     "pt": {
       "name": "Português",
@@ -318,7 +332,9 @@
       "muted": "Microfone desligado",
       "enter": "Digitar comando",
       "cancel": "Cancelar",
-      "open": "Abrir"
+      "open": "Abrir",
+      "ready_sound": "Som de microfone pronto",
+      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first."
     },
     "ru": {
       "name": "Русский",
@@ -358,7 +374,9 @@
       "muted": "Микрофон выключен",
       "enter": "Ввести команду",
       "cancel": "Отмена",
-      "open": "Открыть"
+      "open": "Открыть",
+      "ready_sound": "Звук готовности микрофона",
+      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first."
     },
     "hi": {
       "name": "हिन्दी",
@@ -398,7 +416,9 @@
       "muted": "माइक बंद",
       "enter": "कमांड लिखें",
       "cancel": "रद्द करें",
-      "open": "खोलें"
+      "open": "खोलें",
+      "ready_sound": "माइक्रोफ़ोन तैयार होने की ध्वनि",
+      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first."
     },
     "zh": {
       "name": "简体中文",
@@ -438,7 +458,9 @@
       "muted": "麦克风已关闭",
       "enter": "输入命令",
       "cancel": "取消",
-      "open": "打开"
+      "open": "打开",
+      "ready_sound": "麦克风就绪提示音",
+      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first."
     },
     "ja": {
       "name": "日本語",
@@ -478,7 +500,9 @@
       "muted": "マイクオフ",
       "enter": "コマンド入力",
       "cancel": "キャンセル",
-      "open": "開く"
+      "open": "開く",
+      "ready_sound": "マイク準備完了音",
+      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first."
     },
     "ko": {
       "name": "한국어",
@@ -518,7 +542,9 @@
       "muted": "마이크 꺼짐",
       "enter": "명령 입력",
       "cancel": "취소",
-      "open": "열기"
+      "open": "열기",
+      "ready_sound": "마이크 준비 알림음",
+      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first."
     },
     "it": {
       "name": "Italiano",
@@ -558,7 +584,9 @@
       "muted": "Microfono spento",
       "enter": "Scrivi comando",
       "cancel": "Annulla",
-      "open": "Apri"
+      "open": "Apri",
+      "ready_sound": "Suono di microfono pronto",
+      "already_open": "Nabu is already open. Click its indicator to listen. To upgrade, quit the previous version first."
     }
   },
   "english": {

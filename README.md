@@ -2,6 +2,10 @@
 
 MIT-licensed self-hosted development connector for explicitly enrolled machines. Go 1.25+. Use a dedicated non-admin account and only authorized devices. No hidden installation, elevation or OS permission bypass.
 
+## [Nabu Pilot for Windows · 0.7.0-beta.5](ink/README.md)
+
+Run Listen-Windows.cmd after extracting the Windows package to start a single microphone session. The short ready sound follows the first valid microphone input. Right-click the indicator to turn off the sound.
+
 ## [Nabu Pilot for Mac and Windows · 0.7.0-beta.4](ink/README.md)
 
 The compact voice indicator sits at the top center of the display. Click to listen or stop. Right-click to choose a language, open settings, or show the full panel. English is the default. The voice menu supports 14 languages, including right-to-left Persian with the bundled Vazirmatn font. The initial setup uses the network to fetch local speech models.

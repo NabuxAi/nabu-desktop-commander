@@ -1,6 +1,14 @@
-# Nabu Ink & Pilot · 0.7.0-beta.4
+# Nabu Ink & Pilot · 0.7.0-beta.5
 
 Desktop companion for Nabu Desktop Commander. The three modes are pen, screen guidance, and supervised computer use. GUI-Owl 1.5 is a selectable local provider. The Nabu Pilot engine prepares the prompt, validates each proposed action and dispatches locally approved input. No proprietary model weights are included.
+
+## Windows beta 5 · microphone ready sound
+
+Extract the whole Windows ZIP. Quit an older Pilot instance first. Run Listen-Windows.cmd for one visible microphone session of up to 60 seconds. This option does not change the startup preference. First setup needs a network connection and 64-bit Python 3.12 or uv. For a Start menu shortcut run Install-Windows.cmd. The regular launcher respects your existing microphone setting.
+
+The 180 ms cue sounds once after the speech model loads and the microphone supplies a valid audio block. Wait for it to finish before speaking. While the cue plays, incoming audio is excluded from recognition. The right-click menu has a Microphone ready sound switch. The sound uses the Windows output volume. Check the moving waveform if your output is muted.
+
+در ویندوز ابتدا نسخهٔ قبلی را از کنار ساعت ببند. پوشه را کامل استخراج کن و برای یک نوبت شنیدن فایل Listen-Windows.cmd را باز کن. پس از صدای کوتاه صحبت کن. از منوی راست‌کلیک می‌توانی «صدای آماده شدن میکروفون» را خاموش کنی.
 
 ## Compact voice control on Mac and Windows
 
