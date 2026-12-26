@@ -723,7 +723,7 @@
     "دوباره": "Redo",
     "پاک کردن همهٔ علامت‌ها": "Clear all marks",
     "پذیرش موقت شکل از عامل نابو": "Temporarily allow drawing requests from Nabu",
-    "تا ۶۰ ثانیه گفتار فارسی، کلیک دوباره برای قطع": "Listen for up to 60 seconds. Click again to stop.",
+    "گوش دادن تا توقف دستی · برای قطع دوباره کلیک کن": "Listen until stopped · click again to stop",
     "بگو": "Speak",
     "مثلاً «بالا سمت راست ستاره بکش»  ↵": "Try “Draw a star at the top right”  ↵",
     "برای نقاشی قلم یا برای فرمان صوتی «بگو» را بزن": "Choose Pen to draw or Speak for a voice command",

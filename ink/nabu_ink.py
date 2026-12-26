@@ -75,7 +75,7 @@ class Grip(QLabel):
 class Toolbar(QWidget):
     def __init__(self):
         super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
-        self.setWindowTitle("Nabu Ink 0.7.0-beta.7 · Nabu Pilot")
+        self.setWindowTitle("Nabu Ink 0.7.0-beta.8 · Nabu Pilot")
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setStyleSheet(STYLE)
         self.boards, self.swatches = {}, {}
@@ -83,7 +83,7 @@ class Toolbar(QWidget):
         self.weight = 5
         self.last = None
         self.failed = False
-        self.remaining = 0
+        self.remaining = 0  # Compatibility with previous toolbar layouts.
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         panel = QFrame(objectName="bar")
@@ -101,6 +101,14 @@ class Toolbar(QWidget):
         top.addWidget(brand)
         self.timer_label = QLabel("", objectName="clock")
         top.addWidget(self.timer_label)
+        import models
+        if models.language_picker():
+            from tiny_languages import select_language
+            self.asr_button=QPushButton("ASR")
+            self.asr_button.setToolTip("TinyASR · Speech language / زبان گفتار")
+            self.asr_button.setFixedWidth(47)
+            self.asr_button.clicked.connect(lambda:select_language(self))
+            top.addWidget(self.asr_button)
         self.note = QLabel()
         self.note.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self.note.setMinimumWidth(0)
@@ -148,7 +156,7 @@ class Toolbar(QWidget):
         self.mic = self.button(
             bottom,
             "mic",
-            tr('تا ۶۰ ثانیه گفتار فارسی، کلیک دوباره برای قطع'),
+            tr("گوش دادن تا توقف دستی · برای قطع دوباره کلیک کن"),
             self.toggle_voice,
             tr('بگو'),
             82,
@@ -170,7 +178,7 @@ class Toolbar(QWidget):
         self.voice.phrase.connect(self.spoken)
         self.voice.finished.connect(self.stopped)
         self.countdown = QTimer(self, interval=1000)
-        self.countdown.timeout.connect(self.tick)
+        self.last_transcript=""
         self.bridge = Bridge(self, self.receive)
         self.bridge.lost.connect(self.disconnected)
         self.select("red")
@@ -341,21 +349,10 @@ class Toolbar(QWidget):
             self.voice.stop()
 
     def listening(self):
+        self.countdown.stop()
         if self.mic.isChecked():
-            if self.voice.continuous.is_set():
-                self.timer_label.setText("● 24/7")
-                self.countdown.stop()
-                return
-            self.remaining = 61
-            self.tick()
-            self.countdown.start()
-            self.tell(tr('گوش می\u200cدم    •    ') + self.voice.engine)
-
-    def tick(self):
-        self.remaining = max(0, self.remaining - 1)
-        self.timer_label.setText("● " + str(self.remaining))
-        if not self.remaining:
-            self.voice.stop()
+            self.timer_label.setText("● 24/7" if self.voice.continuous.is_set() else "● ∞")
+            self.tell(tr("گوش می‌دم    •    ") + self.voice.engine)
 
     def spoken(self, text):
         if self.mic.isChecked():
@@ -366,11 +363,27 @@ class Toolbar(QWidget):
                     text=wake_command(text)
                     if not text:
                         return
-                hud.dispatch(text)
+                if loc.DESKTOP:
+                    hud.dispatch(text, spoken=True)
+                else:
+                    hud.dispatch(text)
             else:
                 if loc.DESKTOP:
                     from localized_commands import adapt
+                    from chrome_link import voice_command
+                    raw=text.strip()
+                    if not self.entry.isModified() and self.entry.text() in ("",self.last_transcript):
+                        self.entry.setText(raw)
+                        self.last_transcript=raw
                     text = adapt(text,loc.speech_language())
+                    if text:
+                        chrome=voice_command(text)
+                        if chrome and self.resident:
+                            self.resident.hud.chrome_command(chrome)
+                            return
+                        if self.session.mode.currentIndex() and text in ("stop","توقف","گوش نده"):
+                            self.escape()
+                            return
                 if text: self.command(text)
 
     def voice_error(self, message):

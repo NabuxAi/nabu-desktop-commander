@@ -57,6 +57,126 @@ class DesktopTest(unittest.TestCase):
             w.deleteLater()
         app.processEvents()
 
+    def test_compact_consent_is_scoped_to_task_mode_and_visibility(self):
+        s = self.b.session
+        s.settings.update(allow_desktop_control=True, vision="fixture")
+        with (
+            patch.object(QMessageBox, "question", return_value=QMessageBox.Yes) as ask,
+            patch.object(s, "next") as capture,
+        ):
+            for intent in (0, 1, 2):
+                self.h.intent = intent
+                self.h.dispatch("این فقط یک مکالمه است", spoken=True)
+                self.assertFalse(self.h.in_pilot)
+            ask.assert_not_called()
+            capture.assert_not_called()
+            for _ in range(2):
+                self.h.dispatch("click", spoken=True)
+                self.assertTrue(self.h.in_pilot)
+                s.stop()
+                self.h.task_done()
+            self.assertEqual(ask.call_count, 1)
+            self.assertEqual(capture.call_count, 2)
+            self.h.intent = 1
+            self.h.dispatch("guide here", spoken=True)
+            self.assertEqual(ask.call_count, 2)
+            self.r.park()
+            self.assertFalse(s.screen_grants)
+            self.assertFalse(s.screen_declined)
+
+    def test_decline_does_not_repeat_or_capture(self):
+        s = self.b.session
+        s.settings.update(allow_desktop_control=True)
+        with (
+            patch.object(QMessageBox, "question", return_value=QMessageBox.No) as ask,
+            patch.object(s, "next") as capture,
+        ):
+            for _ in range(3):
+                self.h.dispatch("click", spoken=True)
+            ask.assert_called_once()
+            capture.assert_not_called()
+            s.reset_screen_consent()
+            self.h.dispatch("click", spoken=True)
+            self.assertEqual(ask.call_count, 2)
+
+    def test_resume_on_completion_and_abort_on_hide(self):
+        h = self.h
+        s = self.b.session
+        s.settings.update(allow_desktop_control=True)
+        with (
+            patch.object(self.b.voice, "start_session") as start,
+            patch.object(s, "next"),
+            patch.object(QMessageBox, "question", return_value=QMessageBox.Yes),
+        ):
+            h.start()
+            self.b.voice.active.emit()
+            with patch.object(self.b.voice, "isRunning", return_value=True):
+                h.dispatch("click", spoken=True)
+            self.b.voice.finished.emit()
+            self.assertTrue(h.in_pilot and h.resume_requested)
+            h.task_done()
+            QTest.qWait(275)
+            self.assertEqual(start.call_count, 2)
+            self.assertTrue(self.b.mic.isChecked())
+            h.stop()
+            self.b.voice.finished.emit()
+            h.resume_requested = True
+            h.task_done()
+            self.r.park()
+            QTest.qWait(260)
+            self.assertEqual(start.call_count, 2)
+
+    def test_toolbar_live_and_stop_on_lock(self):
+        b = self.b
+        self.r.open_mode(0)
+        with (
+            patch.object(b.voice, "start_session"),
+            patch("pilot_modes.interactive", return_value=False),
+        ):
+            b.mic.click()
+            b.voice.active.emit()
+            self.assertIn("∞", b.timer_label.text())
+            self.assertFalse(b.countdown.isActive())
+            b.entry.setText("my draft")
+            b.voice.phrase.emit("hello")
+            self.assertEqual(b.entry.text(), "my draft")
+            b.session.checked_at = 0
+            b.session.poll()
+            self.assertFalse(b.mic.isChecked())
+            b.voice.finished.emit()
+
+    def test_packs_and_language_selection(self):
+        import tiny_languages as tl
+
+        self.assertEqual(len(tl.CHOICE), 94)
+        self.assertEqual(len(tl.PACKS), 38)
+        self.assertEqual(set(tl.CHOICE), set(tl.LABELS))
+        with patch.object(loc.sys, "platform", "win32"):
+            for code in tl.LABELS:
+                loc.set_tiny(code)
+                self.assertEqual(loc.tiny_code(), code)
+                self.assertEqual(loc.engine("whisper-tiny"), "tinyasr")
+            loc.set_tiny("ar-Gulf")
+            self.assertEqual(loc.speech_language(), "ar")
+            self.assertEqual(loc.LANG, "en")
+            self.h.make_menu().deleteLater()
+            with self.assertRaises(ValueError):
+                loc.set_tiny("unknown")
+            loc.set_tiny("")
+            self.assertEqual(loc.engine("vosk"), "whisper-tiny")
+
+    def test_voice_chrome_never_routes_to_desktop(self):
+        with (
+            patch.object(self.h, "chrome_command") as chrome,
+            patch.object(QMessageBox, "question") as ask,
+        ):
+            self.h.dispatch("کروم برو پایین", spoken=True)
+            chrome.assert_called_once_with({"op": "down"})
+            self.h.dispatch("Chrome, scroll up", spoken=True)
+            chrome.assert_called_with({"op": "up"})
+            ask.assert_not_called()
+            self.assertFalse(self.h.in_pilot)
+
     def test_position_and_opt_in(self):
         h = self.h
         self.assertEqual(loc.LANG, "en")

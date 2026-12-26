@@ -43,6 +43,11 @@ class Commands(unittest.TestCase):
         ]:
             self.assertIsNone(parse(phrase), phrase)
 
+    def test_alien(self):
+        self.assertEqual(parse("یک ادم فضایی").kind,"alien")
+        self.assertEqual(parse("یه آدم فضایی سبز بکش").color,"green")
+        self.assertIsNone(parse("آدم فضایی نکش"))
+
     def test_remote(self):
         for name in SHAPES:
             c = remote(name + " white 800 200 medium")

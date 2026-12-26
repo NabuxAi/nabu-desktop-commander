@@ -24,13 +24,21 @@ class Tiny:
         import tinyasr
 
         files = models.model_files(name)
+        import desktop_locale as loc
+        self.code=loc.tiny_code() or "fa"
+        path=files[0]
+        if models.language_picker():
+            from tiny_languages import path_for,CHOICE,present
+            name=CHOICE[self.code]
+            if not present(name) or not models.present(models.packages(name="tinyasr")[1]):raise ValueError("TinyASR files need repair")
+            path=path_for(name)
         self.engine = tinyasr.Model(
-            files[0], vad=files[1], offline=True, threads=min(4, os.cpu_count() or 2)
+            path, vad=files[1], offline=True, threads=min(4, os.cpu_count() or 2)
         )
         self.stream = None
 
     def begin(self):
-        self.stream = self.engine.stream(language="fa")
+        self.stream = self.engine.stream(language=self.code)
         self.stream.__enter__()
 
     def push(self, audio, partial, decoding=None):

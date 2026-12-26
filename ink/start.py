@@ -57,7 +57,7 @@ def build_helper():
             "build",
             "-trimpath",
             "-ldflags",
-            "-s -w -X main.version=0.7.0-beta.7",
+            "-s -w -X main.version=0.7.0-beta.8",
             "-o",
             str(exe),
             ".",
@@ -95,6 +95,12 @@ def setup():
             check=True,
         )
         stamp.write_text(expected)
+    if sys.platform=="darwin" and (ROOT/"tiny-fa").is_dir() and platform.machine().lower()=="arm64" and sys.version_info>=(3,12) and int(platform.mac_ver()[0].split(".")[0] or 0)>=14:
+        try:
+            subprocess.run([str(binary),"-c","import tinyasr"],check=True,stderr=subprocess.DEVNULL)
+        except subprocess.CalledProcessError:
+            try:subprocess.run([str(binary),"-m","pip","install","--only-binary=:all:","tinyasr==0.2.0"],check=True)
+            except subprocess.CalledProcessError:print("TinyASR unavailable. Continue with Whisper.",flush=True)
     if sys.platform in ("win32","darwin"):
         print("Preparing multilingual speech recognition (Whisper Tiny, 75 MiB)…",flush=True)
         try:

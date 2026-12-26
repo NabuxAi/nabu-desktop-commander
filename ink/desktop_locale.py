@@ -53,14 +53,32 @@ def persian_voice():
     return DESKTOP and sys.platform=="win32" and prefs().value("tinyPersian",False,type=bool)
 
 
+def tiny_code():
+    if DESKTOP and sys.platform in ("win32","darwin"):
+        from tiny_languages import LABELS as languages
+        code=prefs().value("tinyLanguage","")
+        if code in languages:return code
+    return ""
+
+def set_tiny(code):
+    if code:
+        from tiny_languages import LABELS as languages
+        if code not in languages:raise ValueError("Unknown TinyASR language")
+    settings=prefs()
+    settings.setValue("tinyLanguage",code)
+    settings.setValue("tinyPersian",code=="fa")
+    settings.sync()
+
 def speech_language():
+    code=tiny_code()
+    if code:return code.replace("_","-").split("-")[0]
     return "fa" if persian_voice() else LANG
 
 
 def engine(preferred):
     if not DESKTOP:
         return preferred
-    if persian_voice():
+    if tiny_code() or persian_voice():
         return "tinyasr"
     if preferred in ("tinyasr", "vosk") and LANG != "fa":
         return "whisper-tiny"
@@ -112,9 +130,9 @@ def switch(code, ctl):
         return
     before = LANG
     ctl.hud.stop()
-    if sys.platform=="win32":
+    if sys.platform in ("win32","darwin"):
         import models
-        prefs().setValue("tinyPersian",code=="fa" and models.bundled_tiny())
+        set_tiny("fa" if code=="fa" and models.language_picker() else "")
     prefs().setValue("pilotLanguage", code)
     setup(ctl.app, code)
     # Only translate strings from the static resource catalog. Never edit a

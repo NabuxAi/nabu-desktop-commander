@@ -16,7 +16,7 @@ func inkTool() map[string]any {
 	choice := func(names ...string) any { return map[string]any{"type": "string", "enum": names} }
 	coord := map[string]any{"type": "integer", "minimum": 0, "maximum": 1000, "default": 500}
 	props := map[string]any{
-		"shape": choice("circle", "box", "arrow", "line", "heart", "star", "house", "sun", "flower", "tree", "smile", "clear"),
+		"shape": choice("circle", "box", "arrow", "line", "heart", "star", "house", "sun", "flower", "tree", "smile", "alien", "clear"),
 		"color": choice("red", "blue", "green", "yellow", "purple", "white"), "x": coord, "y": coord,
 		"size": choice("small", "medium", "large"),
 	}

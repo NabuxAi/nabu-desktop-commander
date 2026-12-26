@@ -113,7 +113,7 @@ class Panel(Sky):
                 )
             top.addWidget(b)
         top.addStretch()
-        top.addWidget(label("Nabu Desktop Commander   ·   0.7.0 β7"))
+        top.addWidget(label("Nabu Desktop Commander   ·   0.7.0 β8"))
         top.addStretch()
         top.addSpacing(62)
         self.views = QStackedWidget()
@@ -387,6 +387,7 @@ class Resident:
         self.hud.show_center(listen, mode)
 
     def away(self):
+        self.bar.session.reset_screen_consent()
         self.bar.session.disarm()
         if loc.DESKTOP:
             self.hud.in_capture=False

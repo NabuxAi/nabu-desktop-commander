@@ -108,7 +108,10 @@ class Voice(QThread):
             import speech
 
             if engine != "vosk":
-                if self.loaded != engine:
+                if self.loaded != engine or (
+                    engine == "tinyasr"
+                    and getattr(self.asr, "code", "fa") != (loc.tiny_code() or "fa")
+                ):
                     self.loaded = ""
                     self.asr = None
                     try:
@@ -171,10 +174,8 @@ class Voice(QThread):
                 # Opening an input stream can succeed before any valid data arrives.
                 first = True
                 deadline = time.monotonic() + 4
-                end = time.monotonic() + 60
-                while not self.stop_requested.is_set() and (
-                    self.continuous.is_set() or time.monotonic() < end
-                ):
+                # The wake-word setting changes filtering, never the session duration.
+                while not self.stop_requested.is_set():
                     try:
                         pcm = chunks.get(timeout=0.12)
                     except queue.Empty:

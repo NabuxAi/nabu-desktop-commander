@@ -135,8 +135,14 @@ def bundled_tiny():
     )
 
 
+def language_picker():
+    if bundled_tiny():return True
+    if sys.platform!="darwin" or sys.version_info<(3,12) or platform.machine().lower() not in ("arm64","aarch64"):return False
+    import importlib.util
+    return importlib.util.find_spec("tinyasr") is not None and all((HERE/"tiny-fa"/row["file"]).is_file() for row in packages("tinyasr"))
+
 def model_path(row):
-    if row["tier"]=="tinyasr" and bundled_tiny():
+    if row["tier"]=="tinyasr" and language_picker():
         return HERE/"tiny-fa"/row["file"]
     return CACHE / row["tier"] / row["file"]
 

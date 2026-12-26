@@ -13,7 +13,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.7.0-beta.7"
+VERSION = "0.7.0-beta.8"
 NAME = "Nabu Pilot " + VERSION
 
 
@@ -86,7 +86,7 @@ def mac_app(dst, apps):
             CFBundleIconFile="commander.icns",
             CFBundleIdentifier="com.nabuxai.nabupilot.desktop",
             CFBundleShortVersionString="0.7.0",
-            CFBundleVersion="704",
+            CFBundleVersion="708",
             NSMicrophoneUsageDescription="Recognize spoken commands locally while the microphone is enabled.",
             NSHighResolutionCapable=True,
         )
@@ -165,6 +165,8 @@ def install():
     arch = "arm64" if platform.machine().lower() in ("arm64", "aarch64") else "amd64"
     if sys.platform == "darwin":
         (dst / "bin" / ("nabu-darwin-" + arch)).chmod(0o755)
+        chrome=dst/"bin"/("nabuchrome-"+arch)
+        if chrome.is_file():chrome.chmod(0o755)
     elif sys.platform == "linux":
         if platform.machine().lower() not in ("amd64", "x86_64"):
             raise RuntimeError("Linux x86-64 required")

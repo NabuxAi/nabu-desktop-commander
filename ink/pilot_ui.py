@@ -149,10 +149,13 @@ class Session(QObject):
         self.info.hide()
         rows.addWidget(self.info)
         self.mode.currentIndexChanged.connect(self.change)
+        self.stop_btn.clicked.connect(self.reset_screen_consent)
         self.stop_btn.clicked.connect(self.disarm)
         self.stop_btn.clicked.connect(bar.escape)
         self.setup.clicked.connect(lambda: self.configure())
         self.approve.clicked.connect(self.confirm)
+        self.screen_grants = set()
+        self.screen_declined = set()
         self.yolo_until = 0
         self.full = False
         self.checked_at = 0
@@ -187,12 +190,23 @@ class Session(QObject):
             self.full = False
             self.stop()
 
+    def reset_screen_consent(self):
+        self.screen_grants.clear()
+        self.screen_declined.clear()
+
     def poll(self):
         hud = getattr(self.bar.resident, "hud", None)
-        listening = getattr(hud, "standby", False)
-        if (self.yolo_until or listening) and time.monotonic() > self.checked_at:
+        listening = (
+            self.bar.mic.isChecked()
+            or getattr(hud, "resume_requested", False)
+            or getattr(hud, "standby", False)
+        )
+        if (
+            self.yolo_until or listening or self.screen_grants
+        ) and time.monotonic() > self.checked_at:
             self.checked_at = time.monotonic() + 0.4
             if not modes.interactive():
+                self.reset_screen_consent()
                 self.disarm()
                 if hud:
                     hud.transfer = None
@@ -207,7 +221,13 @@ class Session(QObject):
             return
         esc, toggle = shortcut_state()
         if esc and not self.prev[0]:
-            if self.yolo_until or listening:
+            if (
+                self.yolo_until
+                or listening
+                or self.screen_grants
+                or self.screen_declined
+            ):
+                self.reset_screen_consent()
                 self.disarm()
                 if hud:
                     hud.transfer = None
@@ -240,6 +260,10 @@ class Session(QObject):
         self.prev = (esc, toggle)
         if self.until and time.monotonic() >= self.until:
             self.stop(tr("پیگیری صفحه تمام شد"))
+            if self.compact() and (
+                self.compact().resume_requested or self.compact().standby
+            ):
+                self.compact().task_done()
             return
         if (
             self.busy
@@ -274,6 +298,7 @@ class Session(QObject):
         self.dialog = None
 
     def configured(self, settings):
+        self.reset_screen_consent()
         self.settings = settings
         self.mode.setCurrentIndex(0)
         if not self.bar.voice.isRunning():
@@ -291,7 +316,13 @@ class Session(QObject):
             self.mode.setCurrentIndex(0)
             self.show_info(tr("در «تنظیم مدل» اجازهٔ کنترل محلی را فعال کن"))
             return
-        if index and not (index == 2 and self.armed()):
+        # Reuse a local decision only within this visible compact session.
+        compact = self.compact()
+        remembered = compact and index in self.screen_grants
+        if index and not remembered and not (index == 2 and self.armed()):
+            if compact and index in self.screen_declined:
+                self.mode.setCurrentIndex(0)
+                return
             answer = QMessageBox.question(
                 self.bar,
                 "Nabu Pilot",
@@ -308,8 +339,12 @@ class Session(QObject):
                 QMessageBox.No,
             )
             if answer != QMessageBox.Yes:
+                if compact:
+                    self.screen_declined.add(index)
                 self.mode.setCurrentIndex(0)
                 return
+            if compact:
+                self.screen_grants.add(index)
         self.bar.voice.engine = self.settings["speech"] if index else "vosk"
         self.bar.entry.setPlaceholderText(
             tr("کاری که می\u200cخواهی را بنویس و Enter بزن")
@@ -435,6 +470,10 @@ class Session(QObject):
         remaining = int(self.until - time.monotonic())
         if remaining <= 0:
             self.stop(tr("پیگیری صفحه تمام شد"))
+            if self.compact() and (
+                self.compact().resume_requested or self.compact().standby
+            ):
+                self.compact().task_done()
             return
         if self.busy or self.hidden or QApplication.activeModalWidget():
             return
@@ -606,7 +645,12 @@ class Session(QObject):
                 self.watch.start()
                 self.bar.tell(tr("پیگیری تغییر صفحه فعال است"))
             else:
-                self.delayed(14000, self.clear_hint)
+                if self.compact() and (
+                    self.compact().resume_requested or self.compact().standby
+                ):
+                    self.delayed(2400, self.compact().task_done)
+                else:
+                    self.delayed(14000, self.clear_hint)
 
     def confirm(self):
         a = self.pending
@@ -738,6 +782,8 @@ class Session(QObject):
         self.show_info(tr("گام اجرا شد    •    ") + self.history[-1])
         if not self.simple:
             self.delayed(650, self.next)
-        elif self.compact() and (self.armed() or self.compact().standby):
+        elif self.compact() and (
+            self.armed() or self.compact().standby or self.compact().resume_requested
+        ):
             self.automatic = False
             self.compact().task_done()

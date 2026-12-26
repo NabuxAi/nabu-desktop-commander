@@ -22,9 +22,10 @@ SHAPES = dict(
     flower="گل",
     tree="درخت",
     smile="لبخند خنده صورت شکلک",
+    alien="فضایی فرازمینی",
 )
 REMOTE = re.compile(
-    r"(circle|box|arrow|line|heart|star|house|sun|flower|tree|smile) "
+    r"(circle|box|arrow|line|heart|star|house|sun|flower|tree|smile|alien) "
     r"(red|blue|green|yellow|purple|white) (1000|0|[1-9][0-9]{0,2}) "
     r"(1000|0|[1-9][0-9]{0,2}) (small|medium|large)"
 )
@@ -146,6 +147,8 @@ def vocabulary():
 
 def grammar():
     phrases = [
+        "یک آدم فضایی بکش",
+        "آدم فضایی",
         "پاک کن",
         "همه رو پاک کن",
         "همه را پاک کن",

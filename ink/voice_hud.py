@@ -267,7 +267,7 @@ class VoiceHUD(Sky):
         self.toggle.setEnabled(b.mic.isEnabled())
         self.toggle.setText("قطع صدا" if listening else "شروع شنیدن")
         self.timer.setText(
-            ("●  " + str(b.remaining) + " s" if b.countdown.isActive() else "آماده‌سازی")
+            (b.timer_label.text() or "آماده‌سازی")
             if listening
             else "خاموش"
         )

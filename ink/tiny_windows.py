@@ -1,4 +1,4 @@
-"""Offline native TinyASR Persian C API. Only decode a bounded utterance at a time."""
+"""Offline native TinyASR multilingual C API. Only decode a bounded utterance at a time."""
 
 import ctypes as c
 import gzip
@@ -14,7 +14,7 @@ from speech import Whisper
 
 ASSETS = Path(__file__).resolve().parent / "tiny-fa"
 DLL_SHA = "4e076212104a52c1ba5c46bfb1e9cb85017bff344c95f3dce76a80a50c73b162"
-BIAS = "دایره ستاره مستطیل مربع فلش پیکان مثلث خط قلب خورشید گل درخت خانه لبخند قرمز آبی سبز سفید زرد بنفش راست چپ بالا پایین بکش پاک کن برگرد توقف نشانگر ماوس ماشین حساب نابو"
+BIAS = "دایره ستاره مستطیل مربع فلش پیکان مثلث خط قلب خورشید گل درخت خانه لبخند آدم فضایی قرمز آبی سبز سفید زرد بنفش راست چپ بالا پایین بکش پاک کن برگرد توقف نشانگر ماوس ماشین حساب نابو"
 
 
 def choose(text, constrained):
@@ -40,12 +40,24 @@ def choose(text, constrained):
         return text
     if (
         text.lower().startswith(
-            ("تایپ کن ", "بنویس ", "type ", "اجرا کن ", "کنترل کن ", "open ")
+            (
+                "chrome ",
+                "کروم ",
+                "گوگل کروم ",
+                "تایپ کن ",
+                "بنویس ",
+                "type ",
+                "اجرا کن ",
+                "کنترل کن ",
+                "open ",
+            )
         )
         or "باز کن" in text
         or "کلیک" in text
         or "اسکرول" in text
     ):
+        return text
+    if primary and primary.kind == "alien":
         return text
     if hint and hint.kind in SHAPES and "[unk]" not in constrained:
         if (
@@ -81,14 +93,21 @@ def bind(path):
 class TinyWindows(Whisper):
     language = "fa"
 
-    def __init__(self, folder=ASSETS):
+    def __init__(self, folder=ASSETS, code=None):
+        from tiny_languages import CHOICE, path_for, PACKS
+        import desktop_locale as loc
+
+        self.code = code or loc.tiny_code() or "fa"
+        name = CHOICE[self.code]
         path = folder / "tinyasr.dll"
         if models.digest(path) != DLL_SHA:
             raise ValueError("Unexpected TinyASR runtime")
         self.dll = bind(path)
         args = []
-        for row in models.packages("tinyasr"):
-            file = folder / row["file"]
+        for file, row in (
+            (path_for(name, folder), PACKS[name]),
+            (folder / "silero_vad.onnx.gz", models.packages("tinyasr")[1]),
+        ):
             if (
                 file.stat().st_size != row["size"]
                 or models.digest(file) != row["sha256"]
@@ -105,7 +124,7 @@ class TinyWindows(Whisper):
         self.grammar = None
         import voice
 
-        if (voice.MODEL / "am/final.mdl").is_file():
+        if self.code == "fa" and (voice.MODEL / "am/final.mdl").is_file():
             try:
                 import vosk
 
@@ -116,11 +135,14 @@ class TinyWindows(Whisper):
 
     def decode(self, wav):
         dll = self.dll
-        stream = dll.tinyasr_file_new(self.handle, b"fa", 3, self.err, len(self.err))
+        stream = dll.tinyasr_file_new(
+            self.handle, self.code.encode(), 3, self.err, len(self.err)
+        )
         if not stream:
             raise RuntimeError(self.err.value.decode(errors="replace"))
         try:
-            dll.tinyasr_file_set_context(stream, None, BIAS.encode(), None, 1.5)
+            if self.code == "fa":
+                dll.tinyasr_file_set_context(stream, None, BIAS.encode(), None, 1.5)
             wav = np.ascontiguousarray(wav, dtype=np.float32)
             dll.tinyasr_file_push(stream, wav.ctypes.data, wav.size)
             dll.tinyasr_file_finish(stream)

@@ -49,6 +49,19 @@ def shape_path(name):
         path.addEllipse(QPointF(), 28, 28)
         for a in range(0, 360, 30):
             line(radial(a, 37), radial(a, 48))
+    elif name == "alien":
+        path.moveTo(0, -33)
+        path.cubicTo(58,-33,40,10,13,35)
+        path.quadTo(0,48,-13,35)
+        path.cubicTo(-40,10,-58,-33,0,-33)
+        for side in (-1,1):
+            line((side*18,-30),(side*26,-42))
+            path.addEllipse(QPointF(side*28,-45),3,3)
+            path.moveTo(side*7,13)
+            path.quadTo(side*7,-4,side*27,-7)
+            path.quadTo(side*25,11,side*7,13)
+        path.moveTo(-6,25)
+        path.quadTo(0,29,6,25)
     elif name == "smile":
         path.addEllipse(QPointF(), 47, 47)
         for x in (-16, 16):

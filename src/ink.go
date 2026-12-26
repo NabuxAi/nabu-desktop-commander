@@ -15,9 +15,9 @@ import (
 )
 
 const inkTTL = 20 * time.Second
-const inkHelp = "For draw use 'shape color x y size', e.g. 'circle red 800 200 medium'. Shapes: circle, box, arrow, line, heart, star, house, sun, flower, tree, smile. Colors: red, blue, green, yellow, purple, white. x and y are integers 0-1000 from top left on the primary display, at the shape center or arrow tip. Size: small, medium, large. 'clear' removes remote marks only. Marks expire after 60 seconds. Requires draw in device_status and a local Ink session."
+const inkHelp = "For draw use 'shape color x y size', e.g. 'circle red 800 200 medium'. Shapes: circle, box, arrow, line, heart, star, house, sun, flower, tree, smile, alien. Colors: red, blue, green, yellow, purple, white. x and y are integers 0-1000 from top left on the primary display, at the shape center or arrow tip. Size: small, medium, large. 'clear' removes remote marks only. Marks expire after 60 seconds. Requires draw in device_status and a local Ink session."
 
-var inkPattern = regexp.MustCompile("^(clear|(circle|box|arrow|line|heart|star|house|sun|flower|tree|smile) (red|blue|green|yellow|purple|white) (0|[1-9][0-9]{0,2}|1000) (0|[1-9][0-9]{0,2}|1000) (small|medium|large))$")
+var inkPattern = regexp.MustCompile("^(clear|(circle|box|arrow|line|heart|star|house|sun|flower|tree|smile|alien) (red|blue|green|yellow|purple|white) (0|[1-9][0-9]{0,2}|1000) (0|[1-9][0-9]{0,2}|1000) (small|medium|large))$")
 var inkNonce = regexp.MustCompile("^[a-f0-9]{32}$")
 var errInk = errors.New("open Nabu Ink and enable the cloud button on this computer")
 

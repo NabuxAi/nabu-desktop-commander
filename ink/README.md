@@ -1,8 +1,18 @@
-# Nabu Ink & Pilot · 0.7.0-beta.7
+# Nabu Ink & Pilot · 0.7.0-beta.8
 
 Desktop companion for Nabu Desktop Commander. The three modes are pen, screen guidance, and supervised computer use. GUI-Owl 1.5 is a selectable local provider. The Nabu Pilot engine prepares the prompt, validates each proposed action and dispatches locally approved input. No proprietary model weights are included.
 
-## Windows beta 7
+## Windows and Mac beta 8
+
+**Speak** keeps listening until you stop or hide the app. Press the microphone button or Esc to stop. Desktop tasks can pause audio while Pilot works. The Windows session ends at screen lock. Keep the microphone visible, and remember that anyone nearby can issue commands. **24/7** in the Windows menu adds a wake phrase. The choice of speech language is separate from the menu language.
+
+Use **ASR** on the drawing toolbar or right-click the small indicator and select **TinyASR languages**. Choose one speech language or regional variant at a time. A check mark indicates local files. Selecting a language stops the microphone. Click Speak after selecting. **Download all** caches 38 models for 94 language, dialect and writing-system options. It does not enable simultaneous recognition. The drawing toolbar displays the last recognized phrase when the input has no unsent edit. Drawing and computer commands use a smaller set of translated phrases. An unsupported voice command does not start screen capture in ordinary compact mode. Explicit desktop tasks still require screen consent. Reset it from the indicator menu.
+
+Windows x64 and Apple Silicon packages contain the Persian, English/Russian/Ukrainian and Arabic models. On Mac, install with Python 3.12 or 3.13 on macOS 14+ Apple Silicon to enable the TinyASR picker. Intel Mac uses Whisper. Additional models download over HTTPS only after you choose them. Sizes and SHA-256 hashes are in tiny-packs.json. The cache is under ~/.nabu-ink-models/tiny-languages.
+
+**Chrome** is optional. On Windows, enable the local bridge in setup. On Mac run Install-Mac.command, then right-click the indicator and choose Chrome bridge settings → Enable. Load the extracted Chrome folder as an unpacked extension in Developer mode at chrome://extensions. Keep the folder on disk. Click Nabu Pilot on a regular website to use its controls. Connect Pilot shares visible page text and controls with local clients for up to 15 minutes. Only connect on trusted pages. Clicks, form edits and navigation from MCP require review. Switch tabs or press Disconnect to end access. Use the menu to remove host registration. Try “Chrome scroll down” or “کروم برو پایین”. For local stdio clients use Copy Chrome MCP config. The cloud connector does not gain browser permissions.
+
+در نوار نقاشی، ASR را بزن، زبان را انتخاب کن و بعد Speak را بزن. برای فعال ماندن میکروفون نیازی به گفتن «نابو» نیست مگر اینکه حالت 24/7 را فعال کرده باشی. فرمان «یک آدم فضایی سبز بکش» را هم امتحان کن. زبان گفتار را جداگانه انتخاب کن. گزینهٔ دانلود همه، مدل‌ها را روی دستگاه نگه می‌دارد و نیازی به اجرای هم‌زمان آن‌ها ندارد.
 
 ۱. از منوی کنار ساعت، نسخهٔ قبلی را با Quit ببند. کل فایل را از حالت فشرده خارج کن و Upgrade-Windows.cmd را اجرا کن. در بخش زبان گفتار، فارسی را انتخاب کن. زبان منو مستقل است.
 
@@ -31,7 +41,8 @@ rustc --edition=2024 --crate-name tinyasr --crate-type cdylib --cfg 'feature="st
 Place fa.tzf.gz and silero_vad.onnx.gz from the pinned URLs in catalog.json next to the DLL. Check both model hashes. When rebuilding, verify your local DLL and update DLL_SHA in tiny_windows.py to match the trusted build. Recreate the package manifest for a new version. The Go helper and launcher source is included in CommanderSource in the Windows ZIP. To build from there use Go with GOOS=windows and GOARCH=amd64.
 
 ```sh
-go build -trimpath -ldflags "-s -w -X main.version=0.7.0-beta.7" -o nabu-windows-amd64.exe .
+go build -trimpath -ldflags "-s -w -X main.version=0.7.0-beta.8" -o nabu-windows-amd64.exe .
+go build -trimpath -ldflags "-s -w" -o NabuChrome.exe ./cmd/chrome-pilot
 go build -trimpath -ldflags "-s -w -H=windowsgui" -o NabuPilot.exe ./cmd/pilot-launcher
 ```
 
@@ -49,7 +60,7 @@ The separate setup prompt can start one visible 60-second voice session. Later c
 
 ## Windows beta 5 · microphone ready sound
 
-Extract the whole Windows ZIP. Quit an older Pilot instance first. Run Listen-Windows.cmd for one visible microphone session of up to 60 seconds. This option does not change the startup preference. First setup needs a network connection and 64-bit Python 3.12 or uv. For a Start menu shortcut run Install-Windows.cmd. The regular launcher respects your existing microphone setting.
+Extract the whole Windows ZIP. Quit an older Pilot instance first. Run Listen-Windows.cmd for one visible microphone session until stopped. This option does not change the startup preference. First setup needs a network connection and 64-bit Python 3.12 or uv. For a Start menu shortcut run Install-Windows.cmd. The regular launcher respects your existing microphone setting.
 
 The 180 ms cue sounds once after the speech model loads and the microphone supplies a valid audio block. Wait for it to finish before speaking. While the cue plays, incoming audio is excluded from recognition. The right-click menu has a Microphone ready sound switch. The sound uses the Windows output volume. Check the moving waveform if your output is muted.
 
@@ -57,7 +68,7 @@ The 180 ms cue sounds once after the speech model loads and the microphone suppl
 
 ## Compact voice control on Mac and Windows
 
-The 76 × 32 indicator appears at the top center of the display under the pointer. It stays clear of the system menu bar. Click to start or stop a voice session. Right-click to switch languages, type a command, open the panel, or enable **Listen when opened**. The microphone starts off by default. Standard sessions last up to 60 seconds. Windows also offers explicit 24/7 listening.
+The 76 × 32 indicator appears at the top center of the display under the pointer. It stays clear of the system menu bar. Click to start or stop a voice session. Right-click to switch languages, type a command, open the panel, or enable **Listen when opened**. The microphone starts off by default. Windows also offers a wake phrase.
 
 English is the initial language. The menu and speech selector also offer Persian, Arabic, Spanish, French, German, Turkish, Portuguese, Russian, Hindi, simplified Chinese, Japanese, Korean and Italian. Some advanced dialogs use English outside Persian. A language change ends the current listening session and is saved for the next launch. Persian and Arabic use right-to-left layout with a bundled Vazirmatn Arabic-script font under the SIL Open Font License in Vazirmatn-OFL.txt. Latin text uses system fallback fonts.
 
@@ -65,7 +76,7 @@ The waveform reflects input volume. Moving dots indicate preparation or transcri
 
 ## نشان فرمان صوتی
 
-در مک و ویندوز نشان کوچک بالای صفحه و وسط نمایشگر قرار می‌گیرد. برای فارسی روی نشان راست‌کلیک کن و از منوی Language گزینهٔ «فارسی» را انتخاب کن. با یک کلیک شنیدن شروع می‌شود و کلیک بعدی آن را متوقف می‌کند. برای اجرای خودکار هنگام باز کردن برنامه گزینهٔ «با باز کردن برنامه گوش بده» را فعال کن. میان‌بر Ctrl + Shift + Space تا ۶۰ ثانیه شنیدن را فعال می‌کند. دسترسی میکروفون را سیستم‌عامل کنترل می‌کند.
+در مک و ویندوز نشان کوچک بالای صفحه و وسط نمایشگر قرار می‌گیرد. برای فارسی روی نشان راست‌کلیک کن و از منوی Language گزینهٔ «فارسی» را انتخاب کن. با یک کلیک شنیدن شروع می‌شود و کلیک بعدی آن را متوقف می‌کند. برای اجرای خودکار هنگام باز کردن برنامه گزینهٔ «با باز کردن برنامه گوش بده» را فعال کن. میان‌بر Ctrl + Shift + Space شنیدن را فعال می‌کند. دسترسی میکروفون را سیستم‌عامل کنترل می‌کند.
 
 - هنگام گوش دادن، موج صدا دیده می‌شود. سه نقطهٔ متحرک یعنی فرمان در حال پردازش است. برای جزئیات خطا یا باز کردن پنل، روی نشان راست‌کلیک کن.
 - فرمان‌های «دایره قرمز»، «بالا سمت راست ستاره بکش»، «برگرد» و «گوش نده» با مدل فارسی کار می‌کنند. برای جمله‌های آزاد مثل «تایپ کن سلام» از بخش تنظیم مدل، TinyASR یا Whisper را راه‌اندازی کن.
@@ -123,7 +134,7 @@ After setup, speech is processed on the device. Audio is held in a bounded memor
 
 The picker estimates capacity from free RAM, CPU threads, Apple unified memory, free NVIDIA memory when available, and disk space. It offers GUI-Owl 1.5 Q4_K_M with matching Q8 projection at 2B, 4B, 8B and 32B subject to the estimate. The 2B pair is about 1.55 GB. Lower tiers or no vision are available when resources are limited. An estimate is not a guarantee of runtime compatibility.
 
-TinyASR Persian uses the optional Python bindings on macOS 14+ Apple Silicon and Linux x64 with Python 3.12 or later. Other supported targets can use faster-whisper tiny/base/small in CPU int8 mode. The optional Whisper fallback activates if TinyASR fails to load. The Windows Persian option uses the bundled native TinyASR engine with a second Vosk recognition pass for short commands. The installer downloads model files from Hugging Face, llama.cpp from GitHub and dependencies from PyPI. Model and runtime archives use pinned SHA-256 values in catalog.json. Files and settings are local under ~/.nabu-ink-models. Closing the app stops microphone input and cancels pending inference. The standard microphone session lasts up to 60 seconds. Use only trusted custom GGUF files.
+TinyASR Persian uses the optional Python bindings on macOS 14+ Apple Silicon and Linux x64 with Python 3.12 or later. Other supported targets can use faster-whisper tiny/base/small in CPU int8 mode. The optional Whisper fallback activates if TinyASR fails to load. The Windows Persian option uses the bundled native TinyASR engine with a second Vosk recognition pass for short commands. The installer downloads model files from Hugging Face, llama.cpp from GitHub and dependencies from PyPI. Model and runtime archives use pinned SHA-256 values in catalog.json. Files and settings are local under ~/.nabu-ink-models. Closing the app stops microphone input and cancels pending inference. To stop listening, click the microphone again. Use only trusted custom GGUF files.
 
 Guide and control modes take primary-display snapshots with the toolbar hidden. An image and instruction are kept in a per-step temporary directory while llama.cpp runs and are removed on normal completion or cancellation. Optional guide follow-up samples the screen about every 850 ms for up to one minute and requests another inference on a substantial change. This is not a continuous video service. Analysis speed depends on the model and device. Results can be wrong. Stay present, avoid sensitive screens and inspect each target. A pixel-change check can miss small changes and does not guarantee the foreground window's identity. The assistant never executes model-proposed shell, program-launch or URL operations.
 
@@ -137,7 +148,7 @@ The new `draw` operation needs a compatible gateway in public cloud MCP mode and
 2. In the chosen agent's private JSON file set `"allow_screen_draw": true` and restart the agent. This is independent of navigation, terminal, input, audio and screenshot permissions. Keep the default false on other profiles.
 3. In the same OS account start Ink and toggle the cloud icon on. Wait for the next device heartbeat (normally up to 15 seconds). The device must list `draw` in its enabled desktop actions. The icon allows active, opted-in agents in this OS account to deliver marks. Switch it off to revoke the session and remove remote drawings.
 4. An authorized client may call `desktop_action` with a selected device ID, `operation` set to `draw`, and `path` set to a literal such as `star yellow 800 200 medium`. Read `request_result` for the completion status. Gateway request history and normal quota rules apply. The tool never activates the mic.
-5. Shapes are `circle box arrow line heart star house sun flower tree smile`. Colors are `red blue green yellow purple white`. X and Y are integers from 0 to 1000 from the top left of the primary display, indicating the center or arrow tip. Sizes are `small medium large`. Remote marks disappear after 60 seconds. The literal `clear` removes remote marks only.
+5. Shapes are `circle box arrow line heart star house sun flower tree smile alien`. Colors are `red blue green yellow purple white`. X and Y are integers from 0 to 1000 from the top left of the primary display, indicating the center or arrow tip. Sizes are `small medium large`. Remote marks disappear after 60 seconds. The literal `clear` removes remote marks only.
 
 The helper polls a session-specific inbox in the user's private ~/.nabu-ink folder only while enabled. No socket server runs. A fresh session nonce prevents delivery to a later session. Keep the agent and gateway clocks synchronized. Jobs older than 20 seconds are rejected. A successful job means the overlay accepted the shape. It does not confirm that the user saw it.
 

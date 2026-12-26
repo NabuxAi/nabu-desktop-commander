@@ -1,6 +1,7 @@
 """A small, text-free voice control for macOS and Windows."""
 
 import math
+import sys
 import json
 import models
 import pilot_modes as modes
@@ -47,6 +48,7 @@ class CompactVoice(QWidget):
         self.setWindowIcon(ctl.icon)
         self.ctl = ctl
         self.bar = ctl.bar
+        self.chrome_busy = False
         self.standby = False
         self.intent = 0
         self.transfer = None
@@ -57,6 +59,7 @@ class CompactVoice(QWidget):
         self.flash = ""
         self.connected_screen = None
         self.microphone_open = False
+        self.resume_requested = False
         self.decoding = False
         self.preparing = False
         self.in_pilot = False
@@ -111,8 +114,11 @@ class CompactVoice(QWidget):
         if self.in_pilot:
             if b.session.pending or b.session.busy or b.session.hidden:
                 return
-            self.ctl.open_voice(True, self.intent)
-            return
+            if b.session.executing:
+                return
+            self.task_done()
+            if self.standby:
+                return
         if not self.isVisible() or b.voice.isRunning() or not b.mic.isEnabled():
             return
         self.notice = ""
@@ -123,12 +129,14 @@ class CompactVoice(QWidget):
             b.voice.continuous.set()
         else:
             b.voice.continuous.clear()
+        self.resume_requested = False
         self.preparing = True
         b.mic.click()
         self.sync()
 
     def stop(self):
         if self.transfer is None:
+            self.resume_requested = False
             self.standby = False
             self.bar.voice.continuous.clear()
         if self.bar.mic.isChecked():
@@ -180,6 +188,8 @@ class CompactVoice(QWidget):
         session = self.bar.session
         if self.in_pilot and session.executing:
             state = "working"
+        elif self.chrome_busy:
+            state = "working"
         elif self.in_pilot and session.pending:
             state = "approval"
         elif (
@@ -218,7 +228,8 @@ class CompactVoice(QWidget):
     def use_persian(self, on):
         if self.bar.mic.isChecked():
             self.stop()
-        loc.prefs().setValue("tinyPersian", on)
+        self.bar.session.reset_screen_consent()
+        loc.set_tiny("fa" if on else "")
         self.notice = "فارسی · TinyASR" if on else loc.LABELS[loc.LANG]["name"]
         self.sync()
 
@@ -228,6 +239,45 @@ class CompactVoice(QWidget):
         if on and not self.bar.cloud.isChecked():
             self.problem("MCP offline")
         self.update()
+
+    def chrome_command(self, command):
+        from chrome_link import invoke
+        from assistant_engine import Worker
+
+        if self.chrome_busy:
+            return
+        self.chrome_busy = True
+        session = self.bar.session
+        worker = Worker(session, lambda cancel, _: invoke(command, cancel))
+        session.threads.add(worker)
+
+        def complete(result):
+            if self.bar.isVisible() and not worker.cancel.is_set():
+                self.bar.tell(
+                    "Chrome ✓" if result.get("ok") else result.get("error", "Chrome")
+                )
+            elif self.isVisible() and not worker.cancel.is_set():
+                if result.get("ok"):
+                    self.show_state("done")
+                else:
+                    self.problem(result.get("error", "Chrome"))
+
+        def finished():
+            self.chrome_busy = False
+            session.cleanup(worker)
+
+        worker.success.connect(complete)
+        worker.failure.connect(lambda err: self.problem(str(err)))
+        worker.finished.connect(finished)
+        worker.start()
+
+    def copy_chrome(self):
+        from chrome_link import config
+
+        QApplication.clipboard().setText(
+            json.dumps(config(), indent=2, ensure_ascii=False)
+        )
+        self.show_state("done")
 
     def copy_mcp(self):
         from assistant_engine import binary
@@ -249,13 +299,13 @@ class CompactVoice(QWidget):
         self.bar.session.mode.setCurrentIndex(0)
         self.bar.hide()
         self.sync()
-        if self.standby:
+        if self.standby or self.resume_requested:
             QTimer.singleShot(
                 200,
                 self,
                 lambda: (
                     self.start()
-                    if self.standby
+                    if (self.standby or self.resume_requested)
                     and self.isVisible()
                     and not self.in_pilot
                     and modes.interactive()
@@ -436,6 +486,20 @@ class CompactVoice(QWidget):
             cue.setChecked(ready_cue.enabled())
             cue.toggled.connect(lambda on: loc.prefs().setValue("micReadySound", on))
         fa = loc.LANG == "fa"
+        if models.language_picker():
+            from tiny_languages import select_language
+
+            menu.addAction(
+                "زبان‌های TinyASR" if fa else "TinyASR languages",
+                lambda: select_language(self.bar),
+            ).setEnabled(not self.in_pilot)
+        if sys.platform in ("win32", "darwin"):
+            from launch_settings import chrome_setup
+
+            menu.addAction(
+                "اتصال کروم" if fa else "Chrome bridge settings",
+                lambda: chrome_setup(False),
+            )
         if models.bundled_tiny():
             tiny = menu.addAction("فارسی  ·  TinyASR")
             tiny.setCheckable(True)
@@ -444,7 +508,12 @@ class CompactVoice(QWidget):
             tiny.setEnabled(not self.in_pilot)
         engine = loc.engine(self.bar.session.settings.get("speech", "vosk"))
         menu.addAction(
-            loc.LABELS[loc.speech_language()]["name"]
+            (
+                loc.tiny_code()
+                or loc.LABELS.get(
+                    loc.speech_language(), {"name": loc.speech_language()}
+                )["name"]
+            )
             + "  ·  "
             + ("TinyASR" if engine == "tinyasr" else engine)
         ).setEnabled(False)
@@ -462,6 +531,14 @@ class CompactVoice(QWidget):
             menu.addAction(
                 "مجوز رسم ابری" if fa else "Cloud drawing permission",
                 lambda: review(drawing=True),
+            )
+        menu.addAction(
+            "کپی تنظیمات MCP کروم" if fa else "Copy Chrome MCP config", self.copy_chrome
+        )
+        if self.bar.session.screen_grants or self.bar.session.screen_declined:
+            menu.addAction(
+                "بازنشانی مجوز صفحه" if fa else "Reset screen consent",
+                self.bar.session.reset_screen_consent,
             )
         auto_nav = menu.addAction(
             "YOLO  ·  حرکت و اسکرول" if fa else "YOLO  ·  Move & scroll"
@@ -522,6 +599,7 @@ class CompactVoice(QWidget):
             return
         was_on = self.bar.mic.isChecked()
         self.transfer = None
+        self.bar.session.reset_screen_consent()
         loc.switch(code, self.ctl)
         if self.in_pilot:
             self.ctl.open_voice(False, 0)
@@ -539,7 +617,7 @@ class CompactVoice(QWidget):
         if self.bar.session.busy or self.bar.session.pending:
             return
         if self.in_pilot:
-            self.ctl.open_voice(False, self.intent)
+            self.task_done()
         self.stop()
         dialog = QInputDialog(self)
         dialog.setWindowTitle("Nabu Pilot")
@@ -552,7 +630,7 @@ class CompactVoice(QWidget):
             self.dispatch(dialog.textValue().strip()[:500])
         dialog.deleteLater()
 
-    def dispatch(self, raw):
+    def dispatch(self, raw, spoken=False):
         if not self.isVisible() or self.transfer or self.in_pilot:
             return
         if not raw.strip() or "[unk]" in raw:
@@ -564,8 +642,15 @@ class CompactVoice(QWidget):
             return
         cmd = parse(text)
         if cmd and cmd.kind == "stop":
+            self.bar.session.reset_screen_consent()
             self.bar.session.disarm()
             self.stop()
+            return
+        from chrome_link import voice_command
+
+        chrome = voice_command(text)
+        if chrome:
+            self.chrome_command(chrome)
             return
         target = open_target(text, self.ctl.panel.cloud.apps)
         if target:
@@ -592,11 +677,26 @@ class CompactVoice(QWidget):
         if text.lower().startswith("open ") or "باز کن" in text:
             self.problem(loc.label("connection"))
             return
+        explicit = text.casefold().startswith(
+            (
+                "اجرا کن ",
+                "کنترل کن ",
+                "راهنمایی کن ",
+                "صفحه رو ",
+                "control ",
+                "guide ",
+                "show me ",
+            )
+        )
+        # A low-confidence transcript is never an implicit request for capture.
+        if spoken and not direct and not explicit and not self.bar.session.full:
+            self.show_state("idle")
+            return
         mode = self.intent or (
             2
             if direct
             or self.bar.session.full
-            or text.startswith(("اجرا کن ", "کنترل کن "))
+            or text.casefold().startswith(("اجرا کن ", "کنترل کن ", "control "))
             else 1
         )
         settings = self.bar.session.settings
@@ -605,10 +705,19 @@ class CompactVoice(QWidget):
         ):
             self.problem(loc.label("models"))
             return
+        if mode in self.bar.session.screen_declined and not self.bar.session.armed():
+            self.notice = (
+                "برای درخواست دوباره، از منو مجوز صفحه را بازنشانی کن."
+                if loc.LANG == "fa"
+                else "Use Reset screen consent to ask again."
+            )
+            self.show_state("idle")
+            return
         self.handoff(mode, text)
 
     def handoff(self, mode, text):
         if self.bar.voice.isRunning():
+            self.resume_requested = bool(mode and self.bar.mic.isChecked())
             self.transfer = (mode, text)
             self.stop()
             return
@@ -617,11 +726,12 @@ class CompactVoice(QWidget):
             self.bar.command(text)
             return
         if self.ctl.blocked():
+            self.resume_requested = False
             return
         self.in_pilot = True
         self.bar.session.mode.setCurrentIndex(mode)
         if self.bar.session.mode.currentIndex() != mode:
-            self.in_pilot = False
+            self.task_done()
             self.show_state("idle")
             return
         self.bar.command(text)

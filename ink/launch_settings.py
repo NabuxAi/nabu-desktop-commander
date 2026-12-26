@@ -166,6 +166,22 @@ def restart(path):
     )
 
 
+def chrome_setup(installation=False):
+    from chrome_link import register
+    if installation:
+        if not ask(tr("Enable the local Nabu Chrome bridge for this Windows user? Load the Chrome folder from the extracted package in Chrome. You choose when to connect each tab.","اتصال محلی کروم برای این کاربر ویندوز فعال شود؟ پوشهٔ Chrome را از بستهٔ استخراج‌شده در کروم بارگذاری کن. هر تب با انتخاب خودت وصل می‌شود.")):return
+        enable=True
+    else:
+        choices=[tr("Enable","فعال‌سازی"),tr("Remove registration","حذف اتصال")]
+        choice,ok=QInputDialog.getItem(None,"Nabu Chrome",tr("Local Chrome bridge","اتصال محلی کروم"),choices,0,False)
+        if not ok:return
+        enable=choice==choices[0]
+    try:
+        register(enable)
+        if not installation:inform(tr("Enabled. Connect a tab from the Nabu icon.","فعال شد. از آیکون نابو تب را وصل کن.") if enable else tr("Removed. Disconnect any existing tab from the extension.","حذف شد. اتصال تب فعلی را از افزونه قطع کن."))
+    except (OSError,ValueError,KeyError):
+        inform(tr("Chrome bridge setup failed. Reinstall Pilot and retry from the menu.","اتصال کروم برقرار نشد. برنامه را دوباره نصب کن و از منو تلاش کن."))
+
 def review(setup=False, drawing=False):
     try:
         manage(setup, drawing)
@@ -197,22 +213,27 @@ if __name__ == "__main__":
             sys.exit(11)
     lock.unlock()
     if models.bundled_tiny():
-        options = ["English / UI language", "فارسی  ·  TinyASR + Vosk"]
+        from tiny_languages import LABELS
+        codes=["en","fa","ar","ar-Gulf",""]
+        current=loc.tiny_code() or ("fa" if loc.persian_voice() or loc.LANG=="fa" else "en")
+        if current not in codes:codes.append(current)
+        options=[LABELS[c]+" · TinyASR" if c else "Follow UI language" for c in codes]
         voice, ok = QInputDialog.getItem(
             None,
             "Nabu Pilot",
             "Speech language  /  زبان گفتار",
             options,
-            int(loc.persian_voice() or loc.LANG == "fa"),
+            codes.index(current),
             False,
         )
         if ok:
-            loc.prefs().setValue("tinyPersian", voice == options[1])
+            loc.set_tiny(codes[options.index(voice)])
+        chrome_setup(True)
     review(setup=True)
     if ask(
         tr(
-            "Start listening locally now for up to 60 seconds? Wait for the short ready sound before speaking.",
-            "الان برای حداکثر ۶۰ ثانیه گوش بدهم؟ بعد از صدای کوتاه صحبت کن.",
+            "Listen locally until stopped, hidden or locked? Others nearby can trigger commands. Wait for the short ready sound before speaking.",
+            "تا توقف، مخفی شدن یا قفل ویندوز گوش بدهم؟ صدای افراد نزدیک هم می‌تواند فرمان بدهد. بعد از صدای کوتاه صحبت کن.",
         )
     ):
         sys.exit(10)
