@@ -1,0 +1,61 @@
+"""First-use installer and launcher for the optional Nabu Ink companion."""
+import hashlib
+from pathlib import Path
+import os
+import platform
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.request
+import venv
+import zipfile
+
+ROOT = Path(__file__).resolve().parent
+MODEL = "vosk-model-small-fa-0.42"
+DIGEST = "977cb5faa538f3a835ccfd35f5f6d8284b5c450b89c700b9bd4736b66536ad46"
+
+
+def prepare_model():
+    if (ROOT / MODEL / "am/final.mdl").is_file():
+        return
+    print("Downloading the Persian speech model (53 MB) …", flush=True)
+    with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        archive = Path(tmp) / "speech.zip"
+        with urllib.request.urlopen("https://alphacephei.com/vosk/models/" + MODEL + ".zip",
+                                    timeout=90) as response, archive.open("wb") as out:
+            shutil.copyfileobj(response, out)
+        if hashlib.sha256(archive.read_bytes()).hexdigest() != DIGEST:
+            raise RuntimeError("Unexpected model archive. Please retry later.")
+        with zipfile.ZipFile(archive) as z:
+            z.extractall(tmp)
+        (Path(tmp) / MODEL).rename(ROOT / MODEL)
+
+
+def setup():
+    if not (3, 9) <= sys.version_info[:2] <= (3, 13):
+        raise SystemExit("Install Python 3.12 (64-bit) or uv, then reopen this launcher.")
+    if sys.maxsize < 2**32:
+        raise SystemExit("Use 64-bit Python.")
+    env = ROOT / ".venv"
+    binary = env / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    req = ROOT / "requirements.txt"
+    stamp = env / "ink-version"
+    expected = hashlib.sha256(req.read_bytes()).hexdigest() + platform.machine()
+    if not binary.is_file() or not stamp.is_file() or stamp.read_text() != expected:
+        print("Nabu Ink · Setting up a private Python environment …", flush=True)
+        venv.EnvBuilder(with_pip=True).create(env)
+        subprocess.run([str(binary), "-m", "pip", "install", "--disable-pip-version-check",
+                        "-r", str(req)], check=True)
+        stamp.write_text(expected)
+    try:
+        prepare_model()
+    except Exception as error:
+        print("Speech unavailable. Drawing is still enabled.", error, flush=True)
+    return binary
+
+
+if __name__ == "__main__":
+    python = setup()
+    if "--setup-only" not in sys.argv:
+        raise SystemExit(subprocess.call([str(python), str(ROOT / "nabu_ink.py")], cwd=ROOT))

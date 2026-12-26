@@ -229,6 +229,21 @@ struct CommanderProfile: Codable, Identifiable {
             deviceStatus = "Not connected"
         }
     }
+    func openInk() {
+        let panel = NSOpenPanel()
+        panel.title = "Select Start-Mac.command in your Nabu Ink folder"
+        panel.message = "Open only your trusted Nabu Ink launcher. First use installs Python packages in that folder. Use the microphone button to start offline Persian recognition."
+        panel.prompt = "Open launcher"
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        if url.lastPathComponent != "Start-Mac.command" || !NSWorkspace.shared.open(url) {
+            let alert = NSAlert()
+            alert.messageText = "Could not open Nabu Ink"
+            alert.informativeText = "Choose Start-Mac.command inside the extracted Nabu Ink folder."
+            alert.runModal()
+        }
+    }
     func checkUpdate(download: Bool = false, install: Bool = false) {
         guard !updateBusy, let executable = Bundle.main.url(forAuxiliaryExecutable: "nabu-commander") else { return }
         if install {
@@ -592,9 +607,10 @@ struct MainView: View {
             }.disabled(model.updateBusy)
             Text("Packages are verified before installation. The previous version is retained for recovery.").font(.caption).foregroundStyle(.secondary)
             Divider()
-            Text("Voice models").font(.headline)
-            Text("TinyASR · Qwen / LM Studio · Cilla").foregroundStyle(mint)
-            Text("Provider integration is not implemented in this build. No microphone recording or audio uploads occur.").foregroundStyle(.secondary)
+            Text("Nabu Ink").font(.headline)
+            Text("Screen drawing · Offline Persian voice commands").foregroundStyle(mint)
+            Text("Open the separate Ink companion and tap its mic to listen for up to 60 seconds. The companion may request its own microphone permission.").foregroundStyle(.secondary)
+            Button("Open Nabu Ink…") { model.openInk() }
         }
     }
 }
@@ -616,6 +632,7 @@ struct MainView: View {
                 Label(model.gatewayStatus,systemImage:"cloud").font(.caption)
                 Button("Open command center") { model.openDashboard() }.buttonStyle(AuroraButton()).disabled(model.profileBusy)
                 Button("Check connection") { Task { await model.checkGateway() } }
+                Button("Open Nabu Ink…") { model.openInk() }
                 Button("Refresh permissions") { model.refresh() }
                 Divider()
                 Button("Quit") { NSApplication.shared.terminate(nil) }
