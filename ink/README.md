@@ -1,6 +1,18 @@
-# Nabu Ink & Pilot · 0.7.0-beta.5
+# Nabu Ink & Pilot · 0.7.0-beta.6
 
 Desktop companion for Nabu Desktop Commander. The three modes are pen, screen guidance, and supervised computer use. GUI-Owl 1.5 is a selectable local provider. The Nabu Pilot engine prepares the prompt, validates each proposed action and dispatches locally approved input. No proprietary model weights are included.
+
+## Windows beta 6 · open Pilot through Nabu Commander Cloud
+
+Extract the entire Windows x64 archive and close any older Pilot instance. Run `Upgrade-Windows.cmd` once as your ordinary Windows user. Keep the Pilot and Runtime folders beside the command. The bundled uv tool can obtain Python 3.12 if needed. Internet access is required for setup. This preview is unsigned. Follow your Windows trust policy.
+
+Setup offers to add only the installed NabuPilot.exe under the name `Nabu Pilot` on an existing, verified Nabu profile with desktop navigation enabled. No terminal, file, input or remote audio permissions are added. If several profiles are present, select the matching device. The program refuses conflicting aliases, edited configurations, and profiles using a different gateway. It does not register a new agent or change sign-in behavior.
+
+The existing Commander agent reads its application list at startup. For a matching standard per-user Task Scheduler installation, a local confirmation offers to restart the running task. In other cases, close and reopen the existing Nabu Desktop Commander agent once. Wait for the next heartbeat and check for `open_app` and the exact name `Nabu Pilot` on the selected device. An accepted request confirms the handoff only. It does not confirm microphone readiness.
+
+The separate setup prompt can start one visible 60-second voice session. Later cloud launches only reveal Pilot. Click the indicator locally to listen. Use the installed indicator’s right-click menu → Cloud launch settings to review or remove this grant. Restart the existing agent after a change. Remove the grant before uninstalling.
+
+در ویندوز نسخهٔ قبلی پایلوت را ببند و کل فایل فشرده را استخراج کن. فایل Upgrade-Windows.cmd را اجرا کن. اجازهٔ باز شدن برنامه و شروع شنیدن دو انتخاب جدا هستند. اگر درخواست راه‌اندازی دوبارهٔ عامل را ندیدی، برنامهٔ قبلی Nabu Desktop Commander را یک بار ببند و باز کن. برای برداشتن مجوز روی نشان نصب‌شده راست‌کلیک کن و «تنظیمات اجرای ابری» را بزن.
 
 ## Windows beta 5 · microphone ready sound
 
@@ -104,7 +116,7 @@ Call desktop_action with operation find_model and path set to exactly pilot, gui
 
 ## Resident panel and pairing
 
-The panel opens an existing enrollment only after a local request. The Windows lookup covers both roaming AppData and the per-user installer in LocalAppData. macOS uses Application Support. Only the Nabu HTTPS origin is accepted for account checks. For a missing enrollment, confirm the browser pairing through the bundled verify action. Then start a session from the Cloud page. A confirmed start uses the restricted agent --panel mode. The panel does not edit the enrollment or silently take over an online agent. End the session from the cloud page or fully quit the panel. Other installed agents run independently.
+The panel opens an existing enrollment only after a local request. The Windows lookup covers both roaming AppData and the per-user installer in LocalAppData. macOS uses Application Support. Only the Nabu HTTPS origin is accepted for account checks. For a missing enrollment, confirm the browser pairing through the bundled verify action. Then start a session from the Cloud page. A confirmed start uses the restricted agent --panel mode. Session grants stay in memory. The separate Windows Cloud launch settings can update the one approved application after local confirmation. End the session from the cloud page or fully quit the panel. Other installed agents run independently.
 
 Its in-memory grants are limited to navigation and selected local application names, an optional Finder/Explorer folder, chosen model folders and an optional drawing session. The panel process owns the permission pipe. Closing it cancels polling. These grants do not enable command execution, file transfer, desktop input, microphone or screenshots. The gateway tool schema still determines what a connected client can request. Selecting a navigation folder alone never enables reading or writing its files. Existing full agents may use desktop_folder_root separately from file_root.
 

@@ -2,6 +2,10 @@
 
 MIT-licensed self-hosted development connector for explicitly enrolled machines. Go 1.25+. Use a dedicated non-admin account and only authorized devices. No hidden installation, elevation or OS permission bypass.
 
+## [Nabu Pilot for Windows · 0.7.0-beta.6](ink/README.md)
+
+Run Upgrade-Windows.cmd from the extracted Windows x64 package. Local review can allow Nabu Commander Cloud to open the installed Pilot through the existing open_app operation. After the enrolled agent restarts, check that its app list contains Nabu Pilot. A cloud launch leaves the microphone off. Click the indicator to listen.
+
 ## [Nabu Pilot for Windows · 0.7.0-beta.5](ink/README.md)
 
 Run Listen-Windows.cmd after extracting the Windows package to start a single microphone session. The short ready sound follows the first valid microphone input. Right-click the indicator to turn off the sound.

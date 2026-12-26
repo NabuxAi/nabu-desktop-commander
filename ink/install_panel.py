@@ -1,4 +1,4 @@
-"""Per-user, versioned companion installation. No agent, login item or policy changes."""
+"""Per-user installation. Optional Windows app grant requires a local review."""
 
 import hashlib
 import json
@@ -13,7 +13,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.7.0-beta.5"
+VERSION = "0.7.0-beta.6"
 NAME = "Nabu Pilot " + VERSION
 
 
@@ -109,7 +109,11 @@ def windows_link(dst):
     $base=$env:NABU_PILOT_FOLDER
     $shell=New-Object -ComObject WScript.Shell
     $path=Join-Path ([Environment]::GetFolderPath('Programs')) ($env:NABU_PILOT_LABEL+'.lnk')
-    if(Test-Path -LiteralPath $path){throw "Already installed. Open Nabu Pilot from the Start menu."}
+    if(Test-Path -LiteralPath $path){
+        $old=$shell.CreateShortcut($path)
+        if ($old.TargetPath -eq (Join-Path $base '.venv\Scripts\pythonw.exe') -and $old.Arguments -eq ('"'+(Join-Path $base 'nabu_ink.py')+'"')) {exit 0}
+        throw "A different Start menu shortcut already has this name."
+    }
     $link=$shell.CreateShortcut($path)
     $link.TargetPath=Join-Path $base '.venv\Scripts\pythonw.exe'
     $link.Arguments='"'+(Join-Path $base 'nabu_ink.py')+'"'
@@ -179,8 +183,17 @@ def install():
             print("Use an X11 session for the screen overlay and desktop control.")
     else:
         windows_link(dst)
+        arguments=[]
+        if "--review-cloud" in sys.argv[1:]:
+            result = subprocess.run(
+                [str(dst / ".venv/Scripts/python.exe"), "-E", "-s", str(dst / "launch_settings.py")],
+                cwd=dst,
+            )
+            if result.returncode not in (0,10):
+                raise RuntimeError("The local access dialog failed to launch.")
+            arguments=["--listen-once"] if result.returncode==10 else ["--cloud-open"]
         subprocess.Popen(
-            [str(dst / ".venv/Scripts/pythonw.exe"), str(dst / "nabu_ink.py")],
+            [str(dst / ".venv/Scripts/pythonw.exe"), str(dst / "nabu_ink.py"), *arguments],
             cwd=dst,
             creationflags=subprocess.CREATE_NO_WINDOW,
         )

@@ -98,6 +98,18 @@ class DesktopTest(unittest.TestCase):
             self.h.stop()
             self.b.voice.finished.emit()
 
+    def test_cloud_open_never_activates_the_microphone(self):
+        self.prefs.setValue("voiceOnOpen", True)
+        self.r.away()
+        self.r.panel.hide()
+        with patch.object(self.b.voice, "start_session") as start:
+            self.r.cloud_open()
+            self.assertTrue(self.h.isVisible())
+            self.assertFalse(self.b.mic.isChecked())
+            self.r.cloud_open()
+            start.assert_not_called()
+        self.assertTrue(self.h.auto_start())
+
     def test_real_levels_and_stop(self):
         v = self.b.voice
         with patch.object(v, "start_session") as start, patch.object(v, "stop") as stop:
