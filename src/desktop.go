@@ -22,6 +22,14 @@ func isDesktopOperation(operation string) bool {
 	return false
 }
 
+// An Explorer/Finder grant must not enable the file transfer APIs.
+func navigationRoot(cfg Config) string {
+	if cfg.DesktopFolderRoot != "" {
+		return cfg.DesktopFolderRoot
+	}
+	return cfg.FileRoot
+}
+
 func desktopCapabilities(cfg Config) ([]string, []string) {
 	if !cfg.AllowDesktopNavigation || !slices.Contains([]string{"darwin", "windows", "linux"}, runtime.GOOS) {
 		return nil, nil
@@ -30,7 +38,7 @@ func desktopCapabilities(cfg Config) ([]string, []string) {
 		return nil, nil
 	}
 	actions := []string{"open_url", "search_web"}
-	if cfg.FileRoot != "" {
+	if navigationRoot(cfg) != "" {
 		actions = append(actions, "open_folder")
 	}
 	var apps []string
@@ -93,7 +101,7 @@ func desktopCommand(ctx context.Context, job *Job, cfg Config) (*exec.Cmd, error
 		u := url.URL{Scheme: "https", Host: "www.google.com", Path: "/search", RawQuery: url.Values{"q": {target}}.Encode()}
 		target = u.String()
 	case "open_folder":
-		path, err := withinRoot(cfg.FileRoot, target)
+		path, err := withinRoot(navigationRoot(cfg), target)
 		if err != nil {
 			return nil, err
 		}

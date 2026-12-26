@@ -1,8 +1,16 @@
-# Nabu Ink & Pilot · 0.7.0-beta.1
+# Nabu Ink & Pilot · 0.7.0-beta.2
 
 Desktop companion for Nabu Desktop Commander. The three modes are pen, screen guidance, and supervised computer use. GUI-Owl 1.5 is a selectable local provider. The Nabu Pilot engine prepares the prompt, validates each proposed action and dispatches locally approved input. No proprietary model weights are included.
 
-## راه‌اندازی
+## نصب و پنل
+
+- برای نصب از بستهٔ بتا، همهٔ فایل‌ها را استخراج کن و از پوشهٔ استخراج‌شده در ویندوز x64 فایل `Install-Windows.cmd` و در مک Apple Silicon یا Intel فایل `Install-Mac.command` را اجرا کن. پایتون ۳٫۱۲ نسخهٔ ۶۴ بیتی یا uv و اینترنت برای راه‌اندازی اول لازم است. برنامه امضای تجاری ندارد. سیاست امنیتی سیستم را رعایت کن.
+- روی مک میان‌بر برنامه در Applications حساب خودت و روی ویندوز در منوی Start قرار می‌گیرد. فایل‌های برنامه داخل پوشهٔ NabuPilot کاربر با شماره نسخه نصب می‌شوند. اطلاعات ورود عامل قبلی تغییری نمی‌کند. نصب، برنامه را برای ورود بعدی به سیستم به‌صورت خودکار فعال نمی‌کند.
+- بعد از اجرا، پنل از آیکون ستاره در نوار منوی مک یا ناحیهٔ اعلان ویندوز در دسترس است. بستن پنل با × میکروفون، نقاشی از ابر و پیشنهادهای در انتظار را متوقف می‌کند. برای بازگشت روی آیکون بزن. اگر ناحیهٔ اعلان در دسترس نباشد، پنجره کوچک می‌شود. «خروج کامل» اتصال خود پنل را هم می‌بندد.
+- در «میز کار» حالت را انتخاب کن و «شروع» را بزن. «فرمان صوتی» از حالت انتخابی استفاده می‌کند. «جست‌وجوی مدل» فهرست محلی را باز می‌کند. برای مدل‌های بینایی و گفتار به «تنظیم مدل» برو.
+- در «اتصال به نابو» دکمهٔ «بررسی اتصال» فقط وضعیت را می‌خواند. اگر عامل دیگری آنلاین باشد، پنل جای آن را نمی‌گیرد. برای شروع اتصال جدید با مجوزهای انتخابی پنل باید ابتدا عامل قبلی را روی همان دستگاه متوقف کنی و منتظر آفلاین شدنش بمانی. دسترسی به برنامه‌ها و پوشه‌ها فقط برای همین اتصال باقی می‌ماند.
+
+## اجرای مستقیم بدون نصب
 
 پوشه را کامل از حالت فشرده خارج کن. برای اجرای اول، اینترنت و پایتون ۶۴ بیتی نسخهٔ ۳٫۹ تا ۳٫۱۳ یا uv لازم است. پایتون ۳٫۱۲ پیشنهاد می‌شود. روی مک فایل `Start-Mac.command` و روی ویندوز فایل `Start-Windows.cmd` را باز کن. اگر در مک از ترمینال استفاده می‌کنی، در همین پوشه `python3 start.py` را اجرا کن. نصب در پوشهٔ محلی انجام می‌شود.
 
@@ -35,7 +43,7 @@ python3 start.py --setup-only
 python3 start.py
 ```
 
-After setup, speech is processed on the device. Audio is held in a bounded memory queue and discarded. The toolbar indicates listening and can stop the session. No audio, transcripts or screenshots are sent to the gateway by Ink. Typed input supports short English instructions as well, for example `draw a blue arrow here`. Input recognition is best effort. Use the on-screen controls if a phrase is misunderstood. There is no background startup, permanent drawing storage or automatic screen access. Closing Ink removes all marks. When pen mode is off the transparent canvas lets input through. Exclusive full-screen apps, separate macOS Spaces, permission prompts and some compositors may prevent overlays.
+After setup, speech is processed on the device. Audio is held in a bounded memory queue and discarded. The toolbar indicates listening and can stop the session. No audio, transcripts or screenshots are sent to the gateway by Ink. Typed input supports short English instructions as well, for example `draw a blue arrow here`. Input recognition is best effort. Use the on-screen controls if a phrase is misunderstood. There is no background startup, permanent drawing storage or automatic screen access. Exiting Ink removes all marks. Closing the toolbar hides local marks until the next drawing session. When pen mode is off the transparent canvas lets input through. Exclusive full-screen apps, separate macOS Spaces, permission prompts and some compositors may prevent overlays.
 
 ## Model selection and privacy
 
@@ -49,7 +57,7 @@ With an existing local Commander agent, allow_desktop_control must also be enabl
 
 ## Optional ChatGPT integration
 
-The new `draw` operation needs a compatible gateway in public cloud MCP mode and an updated desktop agent. The original hosted deployment can continue to provide its existing tools while local Ink runs separately. No server is contacted by the standalone drawing app.
+The new `draw` operation needs a compatible gateway in public cloud MCP mode and an updated desktop agent. The original hosted deployment can continue to provide its existing tools while local Ink runs separately. Local drawing does not require cloud access. Only explicit cloud actions check pairing or start a connection.
 
 1. Use the current branch for both gateway and agent. Keep existing OAuth configuration and per-device enrollment. Refresh the MCP tool schema in the client after gateway rollout.
 2. In the chosen agent's private JSON file set `"allow_screen_draw": true` and restart the agent. This is independent of navigation, terminal, input, audio and screenshot permissions. Keep the default false on other profiles.
@@ -64,6 +72,14 @@ The helper polls a session-specific inbox in the user's private ~/.nabu-ink fold
 An updated agent can advertise find_model if its private agent JSON includes a nonempty model_search_roots array of absolute directories specifically approved for this purpose. Defaults are empty. Use only model folders, never an entire drive. Restart the agent after an approved change. The gateway and OAuth tool schema must also support this operation.
 
 Call desktop_action with operation find_model and path set to exactly pilot, gui-owl, tinyasr or whisper. Read request_result. The action reads matching filenames in configured roots and returns a root number and relative path. Paths are visible in the account request results. It does not return file contents. The scan skips hidden subdirectories and symlinks, with bounds of 40 results, 60,000 entries and 10 seconds. An empty, partial or inaccessible search is not proof that the machine lacks a model.
+
+## Resident panel and pairing
+
+The panel opens an existing enrollment only after a local request. The Windows lookup covers both roaming AppData and the per-user installer in LocalAppData. macOS uses Application Support. Only the Nabu HTTPS origin is accepted for account checks. For a missing enrollment, confirm the browser pairing through the bundled verify action. Then start a session from the Cloud page. A confirmed start uses the restricted agent --panel mode. The panel does not edit the enrollment or silently take over an online agent. End the session from the cloud page or fully quit the panel. Other installed agents run independently.
+
+Its in-memory grants are limited to navigation and selected local application names, an optional Finder/Explorer folder, chosen model folders and an optional drawing session. The panel process owns the permission pipe. Closing it cancels polling. These grants do not enable command execution, file transfer, desktop input, microphone or screenshots. The gateway tool schema still determines what a connected client can request. Selecting a navigation folder alone never enables reading or writing its files. Existing full agents may use desktop_folder_root separately from file_root.
+
+The install launchers use the distributed bundle.json inventory. For a source checkout use the Start launchers instead. A local bundle hash detects incomplete or damaged copies and is not a signature. To remove this beta, use full exit, then remove its versioned shortcut and the matching NabuPilot/0.7.0-beta.2 directory from the user's local application data. Model caches and Commander enrollment are separate.
 
 ## Testing
 

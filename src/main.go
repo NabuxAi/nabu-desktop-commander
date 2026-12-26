@@ -118,6 +118,7 @@ type Config struct {
  BrowserAllowedHosts []string `json:"browser_allowed_hosts,omitempty"`
  AllowRemoteInput bool `json:"allow_remote_input"`
 	AllowRemoteAudio bool `json:"allow_remote_audio"`
+	DesktopFolderRoot string `json:"desktop_folder_root,omitempty"`
 	ModelSearchRoots []string `json:"model_search_roots,omitempty"`
 	AllowScreenDraw bool `json:"allow_screen_draw,omitempty"`
 	AllowDesktopNavigation bool              `json:"allow_desktop_navigation"`
@@ -878,6 +879,7 @@ func sleep(ctx context.Context, d time.Duration) bool {
 }
 func agent(args []string) error {
 	f := flag.NewFlagSet("agent", flag.ContinueOnError)
+	panel := f.Bool("panel", false, "restricted local desktop session over stdin")
 	path := f.String("config", "agent.json", "configuration file")
 	if e := f.Parse(args); e != nil {
 		return e
@@ -899,6 +901,12 @@ func agent(args []string) error {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
+	if *panel {
+		cfg, e = readPanelGrant(cfg, os.Stdin, cancel)
+		if e != nil {
+			return e
+		}
+	}
  defer closeBrowser()
 	host, _ := os.Hostname()
 	hb := Heartbeat{Host: host, OS: runtime.GOOS, Arch: runtime.GOARCH, ExecEnabled: cfg.AllowExec, FileEnabled: cfg.FileRoot != ""}

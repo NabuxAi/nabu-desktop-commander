@@ -57,7 +57,7 @@ def build_helper():
             "build",
             "-trimpath",
             "-ldflags",
-            "-s -w -X main.version=0.7.0-beta.1",
+            "-s -w -X main.version=0.7.0-beta.2",
             "-o",
             str(exe),
             ".",
@@ -69,7 +69,9 @@ def build_helper():
 
 def setup():
     if not (3, 9) <= sys.version_info[:2] <= (3, 13):
-        raise SystemExit("Install Python 3.12 (64-bit) or uv, then reopen this launcher.")
+        raise SystemExit(
+            "Install Python 3.12 (64-bit) or uv, then reopen this launcher."
+        )
     if sys.maxsize < 2**32:
         raise SystemExit("Use 64-bit Python.")
     env = ROOT / ".venv"
@@ -81,7 +83,15 @@ def setup():
         print("Nabu Ink · Setting up a private Python environment …", flush=True)
         venv.EnvBuilder(with_pip=True).create(env)
         subprocess.run(
-            [str(binary), "-m", "pip", "install", "--disable-pip-version-check", "-r", str(req)],
+            [
+                str(binary),
+                "-m",
+                "pip",
+                "install",
+                "--disable-pip-version-check",
+                "-r",
+                str(req),
+            ],
             check=True,
         )
         stamp.write_text(expected)
@@ -96,4 +106,13 @@ def setup():
 if __name__ == "__main__":
     python = setup()
     if "--setup-only" not in sys.argv:
-        raise SystemExit(subprocess.call([str(python), str(ROOT / "nabu_ink.py")], cwd=ROOT))
+        gui = python.with_name("pythonw.exe") if os.name == "nt" else python
+        subprocess.Popen(
+            [str(gui), str(ROOT / "nabu_ink.py")],
+            cwd=ROOT,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=os.name != "nt",
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )

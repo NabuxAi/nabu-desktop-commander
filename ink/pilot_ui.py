@@ -5,11 +5,17 @@ import os
 import sys
 import models
 import time
-from pathlib import Path
 import numpy as np
 from PySide6.QtCore import Qt, QObject, QTimer, QBuffer, QIODevice
 from PySide6.QtGui import QCursor, QImage
-from PySide6.QtWidgets import QApplication, QComboBox, QHBoxLayout, QLabel, QPushButton, QMessageBox
+from PySide6.QtWidgets import (
+    QApplication,
+    QComboBox,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QMessageBox,
+)
 from commands import Command, normalize
 from assistant_engine import infer, pilot, Worker
 from setup_panel import Setup, load_settings
@@ -35,7 +41,14 @@ def different(a, b, action):
 def simple_task(text, pointer):
     t = normalize(text)
     x, y = pointer
-    if t in ("اسکرول پایین", "برو پایین", "scroll down", "اسکرول بالا", "برو بالا", "scroll up"):
+    if t in (
+        "اسکرول پایین",
+        "برو پایین",
+        "scroll down",
+        "اسکرول بالا",
+        "برو بالا",
+        "scroll up",
+    ):
         dy = -3 if "بالا" in t or "up" in t else 3
         return dict(action="scroll", x=x, y=y, dy=dy)
     if t in ("کلیک کن", "اینجا کلیک کن", "دوبار کلیک کن", "راست کلیک کن", "click"):
@@ -135,7 +148,7 @@ class Session(QObject):
         rows.addWidget(self.info)
         self.mode.currentIndexChanged.connect(self.change)
         self.stop_btn.clicked.connect(bar.escape)
-        self.setup.clicked.connect(self.configure)
+        self.setup.clicked.connect(lambda: self.configure())
         self.approve.clicked.connect(self.confirm)
         self.prev = (False, False)
         self.last_esc = 0
@@ -167,6 +180,8 @@ class Session(QObject):
         if toggle and not self.prev[1] and self.settings.get("shortcut", True):
             if self.busy or self.pending or self.bar.mic.isChecked():
                 self.bar.escape()
+            elif self.bar.resident:
+                self.bar.resident.open_mode(self.mode.currentIndex())
             else:
                 self.bar.show()
                 self.bar.raise_()
@@ -176,8 +191,16 @@ class Session(QObject):
         if self.until and time.monotonic() >= self.until:
             self.stop("پیگیری صفحه تمام شد")
             return
-        if self.busy and not self.hidden and not self.executing and self.job and not self.until:
-            if (QCursor.pos() - self.origin).manhattanLength() > 18 and not self.bar.underMouse():
+        if (
+            self.busy
+            and not self.hidden
+            and not self.executing
+            and self.job
+            and not self.until
+        ):
+            if (
+                QCursor.pos() - self.origin
+            ).manhattanLength() > 18 and not self.bar.underMouse():
                 self.stop("حرکت ماوس، کار را متوقف کرد")
         if self.pending and time.monotonic() > self.expires:
             self.stop("پیشنهاد منقضی شد. دوباره دستور بده.")
@@ -188,9 +211,11 @@ class Session(QObject):
         self.info.setVisible(bool(text))
         self.bar.adjustSize()
 
-    def configure(self):
+    def configure(self, owner=None, search=False):
         self.bar.escape()
-        self.dialog = Setup(self.bar)
+        self.dialog = Setup(owner or self.bar)
+        if search:
+            QTimer.singleShot(0, self.dialog, self.dialog.search)
         self.dialog.acceptedSettings.connect(self.configured)
         self.dialog.exec()
         self.dialog.deleteLater()
@@ -200,7 +225,9 @@ class Session(QObject):
         self.settings = settings
         self.mode.setCurrentIndex(0)
         if not self.bar.voice.isRunning():
-            self.bar.voice.engine = settings["speech"] if self.mode.currentIndex() else "vosk"
+            self.bar.voice.engine = (
+                settings["speech"] if self.mode.currentIndex() else "vosk"
+            )
         self.bar.tell("مدل‌ها آماده‌اند")
 
     def change(self, index):
@@ -232,11 +259,17 @@ class Session(QObject):
                 return
         self.bar.voice.engine = self.settings["speech"] if index else "vosk"
         self.bar.entry.setPlaceholderText(
-            "کاری که می‌خواهی را بنویس و Enter بزن" if index else "مثلاً «بالا سمت راست ستاره بکش»  ↵"
+            "کاری که می‌خواهی را بنویس و Enter بزن"
+            if index
+            else "مثلاً «بالا سمت راست ستاره بکش»  ↵"
         )
-        self.bar.tell("حالت نقاشی" if not index else "نمایشگر اصلی · " + self.bar.voice.engine)
+        self.bar.tell(
+            "حالت نقاشی" if not index else "نمایشگر اصلی · " + self.bar.voice.engine
+        )
         self.show_info(
-            "برای تشخیص صفحه «تنظیم مدل» را باز کن" if index and not self.settings.get("vision") else ""
+            "برای تشخیص صفحه «تنظیم مدل» را باز کن"
+            if index and not self.settings.get("vision")
+            else ""
         )
 
     def worker(self, fn, on_success):
@@ -244,8 +277,12 @@ class Session(QObject):
         self.threads.add(worker)
         gen = self.generation
         self.job = worker
-        worker.success.connect(lambda result: on_success(result) if self.generation == gen else None)
-        worker.failure.connect(lambda err: self.fail(err) if self.generation == gen else None)
+        worker.success.connect(
+            lambda result: on_success(result) if self.generation == gen else None
+        )
+        worker.failure.connect(
+            lambda err: self.fail(err) if self.generation == gen else None
+        )
         worker.finished.connect(lambda: self.cleanup(worker))
         worker.start()
 
@@ -299,7 +336,15 @@ class Session(QObject):
             self.bar.raise_()
 
     def request(self, text):
-        if normalize(text) in {"توقف", "بس کن", "بایست", "لغو", "stop", "گوش نده", "میکروفون خاموش"}:
+        if normalize(text) in {
+            "توقف",
+            "بس کن",
+            "بایست",
+            "لغو",
+            "stop",
+            "گوش نده",
+            "میکروفون خاموش",
+        }:
             self.bar.escape()
             return True
         if not text or self.executing:
@@ -332,10 +377,24 @@ class Session(QObject):
         # Ignore toolbar and countdown changes in this display fingerprint.
         rect = self.bar.frameGeometry().intersected(self.geometry)
         if not rect.isEmpty():
-            left = max(0, int((rect.left() - self.geometry.left()) * 128 / self.geometry.width()) - 2)
-            top = max(0, int((rect.top() - self.geometry.top()) * 80 / self.geometry.height()) - 2)
-            right = int((rect.right() - self.geometry.left()) * 128 / self.geometry.width()) + 3
-            bottom = int((rect.bottom() - self.geometry.top()) * 80 / self.geometry.height()) + 3
+            left = max(
+                0,
+                int((rect.left() - self.geometry.left()) * 128 / self.geometry.width())
+                - 2,
+            )
+            top = max(
+                0,
+                int((rect.top() - self.geometry.top()) * 80 / self.geometry.height())
+                - 2,
+            )
+            right = (
+                int((rect.right() - self.geometry.left()) * 128 / self.geometry.width())
+                + 3
+            )
+            bottom = (
+                int((rect.bottom() - self.geometry.top()) * 80 / self.geometry.height())
+                + 3
+            )
             scene[top:bottom, left:right] = 0
         if self.observed is not None and different(self.observed, scene, {}):
             self.observed = None
@@ -356,7 +415,10 @@ class Session(QObject):
         self.delayed(190, self.capture)
 
     def frame(self):
-        if QApplication.primaryScreen() != self.screen or self.screen.geometry() != self.geometry:
+        if (
+            QApplication.primaryScreen() != self.screen
+            or self.screen.geometry() != self.geometry
+        ):
             raise RuntimeError("نمایشگر تغییر کرده است")
         img = self.screen.grabWindow(0).toImage()
         if img.isNull():
@@ -377,7 +439,10 @@ class Session(QObject):
         pos = self.origin - self.geometry.topLeft()
         pointer = [
             max(0, min(1000, round(v * 1000 / max(1, lim - 1))))
-            for v, lim in ((pos.x(), self.geometry.width()), (pos.y(), self.geometry.height()))
+            for v, lim in (
+                (pos.x(), self.geometry.width()),
+                (pos.y(), self.geometry.height()),
+            )
         ]
         self.simple = simple_task(self.task, pointer)
         if self.simple:
@@ -391,10 +456,13 @@ class Session(QObject):
         image.save(data, "PNG")
         png = bytes(data.data())
         data.close()
-        self.show_info(f"گام {len(self.history) + 1}  •  تحلیل محلی صفحه    |    {self.task}")
+        self.show_info(
+            f"گام {len(self.history) + 1}  •  تحلیل محلی صفحه    |    {self.task}"
+        )
         task, history, settings = self.task, list(self.history), dict(self.settings)
         self.worker(
-            lambda cancel, _: infer(task, png, pointer, history, settings, cancel), self.proposal
+            lambda cancel, _: infer(task, png, pointer, history, settings, cancel),
+            self.proposal,
         )
 
     def proposal(self, reply):
@@ -402,7 +470,10 @@ class Session(QObject):
         a = reply["action"]
         kind = a["action"]
         info = "\n".join(
-            filter(None, [reply.get("observation", ""), reply.get("label", ""), description(a)])
+            filter(
+                None,
+                [reply.get("observation", ""), reply.get("label", ""), description(a)],
+            )
         )
         if kind in ("ask", "done"):
             self.stop(info)
@@ -418,7 +489,9 @@ class Session(QObject):
         if "x" in a:
             b = self.bar.boards.get(self.screen)
             if b:
-                b.mark(Command("arrow", "yellow", a["x"] / 1000, a["y"] / 1000, "small"))
+                b.mark(
+                    Command("arrow", "yellow", a["x"] / 1000, a["y"] / 1000, "small")
+                )
         self.show_info(self.task + "\n" + info)
         if self.mode.currentIndex() == 2 and self.settings.get("allow_desktop_control"):
             self.pending = a
@@ -487,7 +560,10 @@ class Session(QObject):
         target.setY(g.top() + round((g.height() - 1) * a["y"] / 1000))
         self.pointer_start += (target - self.pointer_start) / (14 - step)
         QCursor.setPos(self.pointer_start)
-        self.delayed(max(10, self.settings.get("speed", 650) // 14), lambda: self.glide(a, step + 1))
+        self.delayed(
+            max(10, self.settings.get("speed", 650) // 14),
+            lambda: self.glide(a, step + 1),
+        )
 
     def apply(self, a):
         def send(cancel, _):
@@ -495,14 +571,9 @@ class Session(QObject):
                 return
             config = os.environ.get("NABU_INK_AGENT_CONFIG")
             if not config:
-                if sys.platform == "win32":
-                    base = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "NabuCommander"
-                else:
-                    base = Path.home() / "Library/Application Support/NabuCommander"
-                config = next(
-                    (base / n for n in ("agent-central.json", "agent.json") if (base / n).is_file()),
-                    models.CACHE / "settings.json",
-                )
+                from cloud_panel import enrollment
+
+                config = enrollment() or models.CACHE / "settings.json"
             if cancel.is_set():
                 return
             return pilot(dict(op="apply", action=a, confirmed=True), config)

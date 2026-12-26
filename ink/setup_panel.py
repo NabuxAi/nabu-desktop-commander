@@ -52,14 +52,14 @@ class Setup(QDialog):
         self.setWindowTitle("Nabu Pilot · مدل‌های محلی")
         self.setMinimumWidth(484)
         self.setStyleSheet("""
-            QDialog{background:#111d2d;color:white;}
+            QDialog{background:#21113d;color:white;}
             QLabel,QCheckBox{color:#d7e5f5;font-size:14px;}
             QCheckBox{spacing:9px;}
-            QLabel#title{color:#86ebc8;font-size:21px;font-weight:700;}
-            QComboBox,QPushButton{background:#233751;color:#eff7ff;padding:9px;border-radius:8px;}
-            QComboBox QAbstractItemView{background:#22324a;color:white;}
-            QPushButton#go{background:#17745f;font-weight:700;}
-            QPushButton:hover{background:#33536f;}
+            QLabel#title{color:#dcc1ff;font-size:21px;font-weight:700;}
+            QComboBox,QPushButton{background:#422970;color:#eff7ff;padding:9px;border-radius:8px;}
+            QComboBox QAbstractItemView{background:#321d5c;color:white;}
+            QPushButton#go{background:#7940c8;font-weight:700;}
+            QPushButton:hover{background:#563991;}
             QPushButton:disabled{color:#8495a5;}
         """)
         self.worker = None

@@ -33,17 +33,17 @@ ICONS = {
     "width": '<path d="M4 17 18 3q4-1 3 3L7 20q-6 3-3-3Z" fill="currentColor"/>',
 }
 STYLE = """
-QFrame#bar {background:#121d2c;border:1px solid #33475d;border-radius:20px;}
+QFrame#bar {background:#201341;border:1px solid #794b9c;border-radius:20px;}
 QLabel {color:#aabfd5;font-size:13px;background:transparent;}
-QLabel#brand {font-size:16px;font-weight:700;color:#82f4cf;}
+QLabel#brand {font-size:16px;font-weight:700;color:#ceb6ff;}
 QLabel#clock {color:#ff9f9f;font-weight:700;}
 QPushButton {border:0;border-radius:10px;color:#dae5f6;background:transparent;
               font-size:13px;font-weight:600;padding:0;}
 QPushButton:hover {background:#2a3c51;}
 QPushButton:checked {background:#28564f;color:#91ffdd;}
-QPushButton#mic {background:#256455;color:white;}
+QPushButton#mic {background:#6e37b5;color:white;}
 QPushButton#mic:checked {background:#b92d4b;}
-QLineEdit {background:#1f2d40;border:1px solid #314660;border-radius:10px;
+QLineEdit {background:#332057;border:1px solid #573982;border-radius:10px;
            color:#f4faff;selection-background-color:#29745e;padding:3px 10px;font-size:14px;}
 QLineEdit:focus {border:1px solid #78ddc0;}
 QToolTip {background:#162236;color:white;padding:6px;border:1px solid #66928e;}
@@ -73,7 +73,7 @@ class Grip(QLabel):
 class Toolbar(QWidget):
     def __init__(self):
         super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
-        self.setWindowTitle("Nabu Ink 0.7.0-beta.1 · Nabu Pilot")
+        self.setWindowTitle("Nabu Ink 0.7.0-beta.2 · Nabu Pilot")
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setStyleSheet(STYLE)
         self.boards, self.swatches = {}, {}
@@ -104,15 +104,22 @@ class Toolbar(QWidget):
         self.note.setMinimumWidth(0)
         self.note.setTextFormat(Qt.PlainText)
         top.addWidget(self.note, 1)
-        self.button(top, "close", "بستن و قطع صدا", self.close)
-        self.pen = self.button(tools, "pen", "نقاشی با ماوس", self.toggle_pen, "قلم", 66, True)
+        self.resident = None
+        self.panel_button = self.button(
+            top, "cursor", "پنل نابو", lambda: self.resident.present(), "پنل", 58
+        )
+        self.panel_button.hide()
+        self.button(top, "close", "بستن نوار و قطع صدا", self.close)
+        self.pen = self.button(
+            tools, "pen", "نقاشی با ماوس", self.toggle_pen, "قلم", 66, True
+        )
         for name, hexcode in COLORS.items():
             b = QPushButton()
             b.setFixedSize(26, 26)
             b.setAccessibleName(name)
             b.setCursor(Qt.PointingHandCursor)
             b.setStyleSheet(
-                "QPushButton{background:" + hexcode + ";border:4px solid #121d2c;"
+                "QPushButton{background:" + hexcode + ";border:4px solid #201341;"
                 "border-radius:13px;} QPushButton:checked{border:3px solid #65839e;}"
                 "QPushButton:hover{border:2px solid #dae4f0;}"
             )
@@ -120,13 +127,21 @@ class Toolbar(QWidget):
             b.clicked.connect(lambda _, n=name: self.select(n))
             self.swatches[name] = b
             tools.addWidget(b)
-        self.width_button = self.button(tools, "width", "ضخامت قلم", self.cycle_width, "5", 46)
+        self.width_button = self.button(
+            tools, "width", "ضخامت قلم", self.cycle_width, "5", 46
+        )
         tools.addStretch()
         self.back = self.button(tools, "undo", "برگرد", self.undo)
         self.forward = self.button(tools, "redo", "دوباره", lambda: self.undo(True))
         self.button(tools, "clear", "پاک کردن همهٔ علامت‌ها", self.clear_all)
         self.cloud = self.button(
-            tools, "cloud", "پذیرش موقت شکل از عامل نابو", self.cloud_changed, "", 34, True
+            tools,
+            "cloud",
+            "پذیرش موقت شکل از عامل نابو",
+            self.cloud_changed,
+            "",
+            34,
+            True,
         )
         self.mic = self.button(
             bottom,
@@ -170,6 +185,7 @@ class Toolbar(QWidget):
             QShortcut(QKeySequence(combo), self, activated=action)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.session = Session(self, rows)
+        self.session.mode.setMinimumWidth(130)
         self.entry.textEdited.connect(self.steer)
         self.history()
         self.adjustSize()
@@ -213,7 +229,9 @@ class Toolbar(QWidget):
             self.home()
 
     def tell(self, message):
-        self.note.setText(self.note.fontMetrics().elidedText(message, Qt.ElideLeft, 270))
+        self.note.setText(
+            self.note.fontMetrics().elidedText(message, Qt.ElideLeft, 270)
+        )
         self.note.setToolTip(message)
 
     def select(self, name):
@@ -381,6 +399,10 @@ class Toolbar(QWidget):
         return True
 
     def closeEvent(self, event):
+        if self.resident and not self.resident.quitting:
+            event.ignore()
+            self.resident.park()
+            return
         self.session.stop()
         self.bridge.disable()
         self.voice.stop()
@@ -395,8 +417,14 @@ class Toolbar(QWidget):
 
 
 if __name__ == "__main__":
+    if sys.platform == "win32":
+        import ctypes
+
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
+            "NabuxAi.Pilot.Desktop"
+        )
     app = QApplication(sys.argv)
-    app.setApplicationName("Nabu Ink")
-    window = Toolbar()
-    window.show()
-    sys.exit(app.exec())
+    from resident import launch
+
+    app.setApplicationName("Nabu Desktop Commander")
+    sys.exit(launch(app, Toolbar))
