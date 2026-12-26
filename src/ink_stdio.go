@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 )
 
@@ -15,12 +16,13 @@ import (
 func inkTool() map[string]any {
 	choice := func(names ...string) any { return map[string]any{"type": "string", "enum": names} }
 	coord := map[string]any{"type": "integer", "minimum": 0, "maximum": 1000, "default": 500}
+	colors := choice("red", "blue", "green", "yellow", "purple", "white", "orange", "pink", "teal", "black", "brown", "gray")
 	props := map[string]any{
 		"shape": choice("circle", "box", "arrow", "line", "heart", "star", "house", "sun", "flower", "tree", "smile", "alien", "clear"),
-		"color": choice("red", "blue", "green", "yellow", "purple", "white"), "x": coord, "y": coord,
+		"color": colors, "fill": colors, "x": coord, "y": coord,
 		"size": choice("small", "medium", "large"),
 	}
-	return map[string]any{"name": "draw", "description": "Draw a temporary mark on the primary screen with Nabu Pilot MCP drawing enabled locally. Coordinates 0 to 1000 from top left. Defaults to red, centered, medium. Clear only removes remote marks.", "inputSchema": map[string]any{"type": "object", "properties": props, "required": []string{"shape"}, "additionalProperties": false}}
+	return map[string]any{"name": "draw", "description": "Draw a temporary mark on the primary screen with Nabu Pilot MCP drawing enabled locally. Coordinates 0 to 1000 from top left. Defaults to a red outline, centered, medium. Set fill to an interior color for a closed shape. Clear only removes remote marks.", "inputSchema": map[string]any{"type": "object", "properties": props, "required": []string{"shape"}, "additionalProperties": false}}
 }
 
 func parseInkTool(raw json.RawMessage) (string, error) {
@@ -28,16 +30,21 @@ func parseInkTool(raw json.RawMessage) (string, error) {
 		Name      string
 		Arguments map[string]json.RawMessage
 	}
-	invalid := errors.New("expected draw with one valid shape, optional color, x, y and size")
+	invalid := errors.New("expected draw with one valid shape, optional color, x, y, size and fill")
 	if json.Unmarshal(raw, &params) != nil || params.Name != "draw" {
 		return "", invalid
 	}
-	var shape string
+	var shape, fill string
 	color, size, x, y := "red", "medium", 500, 500
-	args := map[string]any{"shape": &shape, "color": &color, "size": &size, "x": &x, "y": &y}
+	args := map[string]any{"shape": &shape, "fill": &fill, "color": &color, "size": &size, "x": &x, "y": &y}
 	for k, v := range params.Arguments {
 		ptr, ok := args[k]
 		if !ok || string(v) == "null" || json.Unmarshal(v, ptr) != nil {
+			return "", invalid
+		}
+	}
+	for _, field := range []string{shape, color, size, fill} {
+		if strings.ContainsAny(field, " \t\r\n") {
 			return "", invalid
 		}
 	}
@@ -45,6 +52,12 @@ func parseInkTool(raw json.RawMessage) (string, error) {
 		return "clear", nil
 	}
 	command := fmt.Sprintf("%s %s %d %d %s", shape, color, x, y, size)
+	if _, exists := params.Arguments["fill"]; exists {
+		if fill == "" {
+			return "", invalid
+		}
+		command += " " + fill
+	}
 	if !inkPattern.MatchString(command) {
 		return "", invalid
 	}

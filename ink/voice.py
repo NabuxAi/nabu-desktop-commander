@@ -17,7 +17,11 @@ MODEL = Path(__file__).resolve().parent / "vosk-model-small-fa-0.42"
 def recognizer(model, rate, apps=None, wake=False):
     from vosk import KaldiRecognizer
 
-    words = grammar()
+    if apps is None:
+        words=grammar()
+    else:
+        from commands import context_grammar, paint_grammar
+        words=list(dict.fromkeys(context_grammar()+paint_grammar()))
     if wake:
         from commands import SHAPES
 

@@ -119,4 +119,9 @@ def load(name):
     if name=="tinyasr" and sys.platform=="win32":
         from tiny_windows import TinyWindows
         return TinyWindows()
-    return Tiny(name) if name == "tinyasr" else Whisper(name)
+    if name != "tinyasr":return Whisper(name)
+    tiny = Tiny(name)
+    if tiny.code == "fa" and sys.platform == "darwin":
+        from tiny_windows import TinyPersian
+        return TinyPersian(tiny.engine)
+    return tiny

@@ -2,6 +2,7 @@
 
 from desktop_locale import tr
 import ctypes
+import re
 import os
 import sys
 import models
@@ -43,6 +44,15 @@ def different(a, b, action):
 def simple_task(text, pointer):
     t = normalize(text)
     x, y = pointer
+    # Use an explicit pair of percentages. Do not silently fall back to the
+    # current cursor on missing or out-of-range coordinates.
+    location=re.fullmatch(r"(?:click at|کلیک کن روی|کلیک روی)\s+(\d{1,3})\s*(?:%|٪|درصد)[,،\s]+(\d{1,3})\s*(?:%|٪|درصد)",text.strip(),re.IGNORECASE)
+    if location:
+        px,py=map(int,location.groups())
+        if max(px,py)>100:return None
+        return dict(action="click",x=px*10,y=py*10,count=1,button="left")
+    if ("کلیک" in t or "click" in t) and re.search(r"\d",text) and not t.startswith(("تایپ کن ","بنویس ","type ")):
+        return None
     if t in (
         "اسکرول پایین",
         "برو پایین",
@@ -456,6 +466,7 @@ class Session(QObject):
         if not text or self.executing:
             return False
         self.stop()
+        if self.bar.bucket.isChecked():self.bar.bucket.click()
         if self.bar.pen.isChecked():
             self.bar.pen.click()
         if self.mode.currentIndex() == 1 and self.settings.get("follow"):
@@ -620,7 +631,7 @@ class Session(QObject):
         if self.mode.currentIndex() == 2 and self.settings.get("allow_desktop_control"):
             self.pending = a
             self.expires = time.monotonic() + 40
-            self.automatic = self.armed() and modes.can_automate(
+            self.automatic = not (a["action"]=="click" and re.search(r"\d",self.task)) and self.armed() and modes.can_automate(
                 a, self.full, self.task, info
             )
             if self.automatic:

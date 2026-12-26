@@ -279,6 +279,20 @@ class CompactVoice(QWidget):
         )
         self.show_state("done")
 
+    def copy_checks(self):
+        from windows_checks import config
+        try:setup=config(loc.LANG=="fa")
+        except OSError as err:
+            self.problem(str(err))
+            return
+        QApplication.clipboard().setText(json.dumps(setup,indent=2,ensure_ascii=False))
+        self.show_state("done")
+
+    def run_check(self,name):
+        from windows_checks import Review,Approval
+        self.bar.session.disarm()
+        Review(name,Approval(),fa=loc.LANG=="fa",local=True,parent=self).exec()
+
     def copy_mcp(self):
         from assistant_engine import binary
 
@@ -527,6 +541,12 @@ class CompactVoice(QWidget):
         )
         if ready_cue.WINDOWS:
             from launch_settings import review
+            from windows_checks import CHECKS
+            checks=menu.addMenu("بررسی ویندوز با PowerShell" if fa else "Windows checks · PowerShell")
+            for name,labels in CHECKS.items():
+                checks.addAction(labels[int(fa)],lambda checked=False,key=name:self.run_check(key))
+            checks.addSeparator()
+            checks.addAction("کپی تنظیمات MCP بررسی ویندوز" if fa else "Copy Windows checks MCP config",self.copy_checks)
 
             menu.addAction(
                 "مجوز رسم ابری" if fa else "Cloud drawing permission",

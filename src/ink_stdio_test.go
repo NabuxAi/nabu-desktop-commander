@@ -36,7 +36,10 @@ func TestInkArgs(t *testing.T) {
 	if check(`{"shape":"circle"}`) != "circle red 500 500 medium" || check(`{"shape":"clear"}`) != "clear" {
 		t.Fatal("valid commands rejected")
 	}
-	for _, arg := range []string{"{}", `{"shape":"shell"}`, `{"shape":"star","x":1001}`, `{"shape":"box","color":null}`, `{"shape":"clear","text":"a"}`, `{"shape":"tree","x":0.5}`} {
+	if check(`{"shape":"star","color":"orange","fill":"teal"}`) != "star orange 500 500 medium teal" {
+		t.Fatal("filled star rejected")
+	}
+	for _, arg := range []string{`{"shape":"line","fill":"green"}`, `{"shape":"arrow","fill":"pink"}`, `{"shape":"star","fill":""}`, `{"shape":"star","fill":null}`, `{"shape":"box","size":"small blue"}`, `{"shape":"clear","fill":"black"}`, `{"shape":"circle","fill":"other"}`, "{}", `{"shape":"shell"}`, `{"shape":"star","x":1001}`, `{"shape":"box","color":null}`, `{"shape":"clear","text":"a"}`, `{"shape":"tree","x":0.5}`} {
 		if check(arg) != "" {
 			t.Fatal(arg)
 		}

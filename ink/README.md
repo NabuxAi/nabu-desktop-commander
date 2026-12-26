@@ -1,8 +1,28 @@
-# Nabu Ink & Pilot · 0.7.0-beta.8
+# Nabu Ink & Pilot · 0.7.0-beta.9
 
 Desktop companion for Nabu Desktop Commander. The three modes are pen, screen guidance, and supervised computer use. GUI-Owl 1.5 is a selectable local provider. The Nabu Pilot engine prepares the prompt, validates each proposed action and dispatches locally approved input. No proprietary model weights are included.
 
-## Windows and Mac beta 8
+## Windows and Mac beta 9
+
+### Follow a drawing across commands
+
+In Draw, say or type “Draw a star on the left”, “Draw a star on the right”, “Draw a circle”, “Fill the last star yellow”, then “Draw an arrow to it”. The arrow points to the last edited star even though the circle is newer. You can also select the first, second or third shape, name a side or connect a circle to a star. References use the marks in this local drawing session. Clearing them also clears their context. A crowded or overlapping pair can leave too little room for a connector.
+
+Choose the paint bucket to fill by clicking. The menu beside it offers solid or gradient paint, outline, removal and three opacity levels. The plus button opens more colors. Right-click to release the mouse. Undo restores previous fills and arrows. Open **Art** to draw an alpine sunset, a butterfly garden or a space scene. These are layered vector drawings. Change a part by clicking it or asking, for example, “Make the wings purple”. PNG export saves only the local drawing on the last edited screen, with transparency. Desktop pixels and remote marks stay out of the image.
+
+در حالت Draw بگو «آخرین ستاره رو رنگ کن» و بعد «حالا فلش بکش به سمتش». مثال‌های دیگر «ستارهٔ اول رو آبی کن»، «از دایره به ستاره فلش بکش»، «یه منظره بکش»، «سقف خونه رو قرمز کن» و «بال پروانه رو بنفش کن». اگر میکروفون کلمه‌ای را اشتباه شنید، فرمان را در نوار بنویس. انتخاب سطل رنگ و کلیک روی بخشی از طرح هم همان قسمت را رنگ می‌کند.
+
+### Local Windows checks
+
+Right-click the indicator and open **Windows checks · PowerShell** for a local run. You can preview the exact check and save its output as text. To use a compatible Windows stdio client, choose **Copy Windows checks MCP config**, merge the copied server entry into the client's local configuration and reconnect. Copy it again after changing install folders. This server is separate from cloud drawing and has no network listener. A cloud ChatGPT connection does not automatically gain this tool.
+
+The tool **windows_check** accepts a single **check** name. Available names are **powershell_version**, **windows_version**, **local_time**, **system_disk_free_gib** and **os_64_bit**. Each maps to a fixed, read-only PowerShell expression. No command text, script path, destination, file contents or extra arguments are accepted. The returned value is checked against the expected format.
+
+Click **Run** to see the output locally. **Save** writes a text file to a location you choose. **Share result** returns the displayed value to the calling MCP client, which may pass it to a cloud model. Cancel or close to withhold it. Before running PowerShell version, local time or the 64-bit check you can opt in to automatically run and return that same result type up to ten more times in ten minutes. Each repeat includes a four-second cancel window. Cancel or disconnect the local server to end repeat access. No approval survives a server restart.
+
+Desktop input stays in Pilot's supervised control mode. For a specific point use “click at 25% 70%” or «کلیک کن روی ۲۵٪ ۷۰٪» on the primary monitor. The first percentage is measured from the left, the second from the top. Review the proposed step before execution. For text use “type Hello” or «تایپ کن سلام».
+
+### Speech and setup
 
 **Speak** keeps listening until you stop or hide the app. Press the microphone button or Esc to stop. Desktop tasks can pause audio while Pilot works. The Windows session ends at screen lock. Keep the microphone visible, and remember that anyone nearby can issue commands. **24/7** in the Windows menu adds a wake phrase. The choice of speech language is separate from the menu language.
 
@@ -28,7 +48,7 @@ Windows x64 and Apple Silicon packages contain the Persian, English/Russian/Ukra
 - Right-click the indicator. **24/7 · Say Nabu** listens locally in the visible session with a green dot. Say Nabu or نابو before each voice command. A wake phrase does not identify a speaker. Anyone nearby could trigger an action. The microphone pauses for desktop work. After successful completion it can resume. Press Esc or click the listening indicator to stop. Locking the Windows desktop, hiding Pilot or closing it ends the session. Use **Start with Windows** for a visible per-user startup shortcut. It does not restore Full or 24/7 after a restart. Disable it before uninstalling. **Listen when opened** is separate.
 - **YOLO · Move & scroll** enables pointer navigation for up to ten minutes with an amber dot. **Full · Desktop control** adds clicks, dragging, typing and navigation keys to the current session with a red dot. Full allows up to 40 steps per task. The user must enable local control. Review any change to an enrolled profile. Use **Local desktop permission** to revoke it. For arbitrary visual tasks install a compatible model from Model settings. The offline drawing engine and simple commands do not require GUI-Owl.
 - Full asks for review for certain key combinations and when labels, tasks or window titles suggest sensitive actions. These checks can miss risks. Keep it away from sensitive windows and untrusted content. Press Esc to stop pending actions. An already dispatched input cannot be recalled. Full never grants a cloud client shell, input or microphone access.
-- **MCP drawing** enables an overlay session with a blue dot. Use **Copy local MCP config** with a local stdio client. The bundled helper implements the ink-mcp subcommand and one tool, draw. Example arguments are {"shape":"star","color":"yellow","x":800,"y":200,"size":"medium"}. Use {"shape":"clear"} to clear remote marks only. The client receives success after an overlay acknowledgement. Cloud drawing separately needs a compatible agent, gateway and connector schema, and **Cloud drawing permission** in the device profile. Check that device_status lists draw before issuing a cloud request.
+- **MCP drawing** enables an overlay session with a blue dot. Use **Copy local MCP config** with a local stdio client. The bundled helper implements the ink-mcp subcommand and one tool, draw. Example arguments are {"shape":"star","color":"yellow","fill":"orange","x":800,"y":200,"size":"medium"}. Use {"shape":"clear"} to clear remote marks only. The client receives success after an overlay acknowledgement. Cloud drawing separately needs a compatible agent, gateway and connector schema, and **Cloud drawing permission** in the device profile. Check that device_status lists draw before issuing a cloud request.
 
 ### Building the native recognizer
 
@@ -41,7 +61,7 @@ rustc --edition=2024 --crate-name tinyasr --crate-type cdylib --cfg 'feature="st
 Place fa.tzf.gz and silero_vad.onnx.gz from the pinned URLs in catalog.json next to the DLL. Check both model hashes. When rebuilding, verify your local DLL and update DLL_SHA in tiny_windows.py to match the trusted build. Recreate the package manifest for a new version. The Go helper and launcher source is included in CommanderSource in the Windows ZIP. To build from there use Go with GOOS=windows and GOARCH=amd64.
 
 ```sh
-go build -trimpath -ldflags "-s -w -X main.version=0.7.0-beta.8" -o nabu-windows-amd64.exe .
+go build -trimpath -ldflags "-s -w -X main.version=0.7.0-beta.9" -o nabu-windows-amd64.exe .
 go build -trimpath -ldflags "-s -w" -o NabuChrome.exe ./cmd/chrome-pilot
 go build -trimpath -ldflags "-s -w -H=windowsgui" -o NabuPilot.exe ./cmd/pilot-launcher
 ```
