@@ -52,7 +52,7 @@ def probe():
         except (ValueError, OSError, subprocess.SubprocessError):
             pass
     mem = psutil.virtual_memory()
-    native = (system == "Linux" and arch == "x86_64") or (
+    native = (system == "Windows" and arch in ("amd64", "x86_64") and bundled_tiny()) or (system == "Linux" and arch == "x86_64") or (
         system == "Darwin" and arm and int(platform.mac_ver()[0].split(".")[0] or 0) >= 14
     )
     return Hardware(
@@ -129,8 +129,26 @@ def digest(path):
     return h.hexdigest()
 
 
+def bundled_tiny():
+    return sys.platform=="win32" and (HERE/"tiny-fa/tinyasr.dll").is_file() and all(
+        (HERE/"tiny-fa"/row["file"]).is_file() for row in packages("tinyasr")
+    )
+
+
+def language_picker():
+    if bundled_tiny():return True
+    if sys.platform!="darwin" or sys.version_info<(3,12) or platform.machine().lower() not in ("arm64","aarch64"):return False
+    import importlib.util
+    return importlib.util.find_spec("tinyasr") is not None and all((HERE/"tiny-fa"/row["file"]).is_file() for row in packages("tinyasr"))
+
+def model_path(row):
+    if row["tier"]=="tinyasr" and language_picker():
+        return HERE/"tiny-fa"/row["file"]
+    return CACHE / row["tier"] / row["file"]
+
+
 def present(row, check=True):
-    path = CACHE / row["tier"] / row["file"]
+    path = model_path(row)
     return (
         path.is_file()
         and path.stat().st_size == row["size"]
@@ -139,10 +157,12 @@ def present(row, check=True):
 
 
 def fetch(row, report, cancel):
-    dest = CACHE / row["tier"] / row["file"]
+    dest = model_path(row)
     dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     if present(row):
         return dest
+    if row["tier"]=="tinyasr" and bundled_tiny():
+        raise ValueError("Damaged Persian model. Reinstall Nabu Pilot.")
     if not row["url"].startswith(
         ("https://github.com/ggml-org/llama.cpp/releases/", "https://huggingface.co/")
     ):
@@ -243,4 +263,4 @@ def install(names, report, cancel):
 def model_files(name):
     if not packages(name) or not all(present(row, check=False) for row in packages(name)):
         raise FileNotFoundError(name)
-    return [CACHE / name / row["file"] for row in packages(name)]
+    return [model_path(row) for row in packages(name)]

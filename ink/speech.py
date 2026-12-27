@@ -2,6 +2,7 @@
 
 from collections import deque
 import os
+import sys
 import numpy as np
 import models
 
@@ -23,13 +24,21 @@ class Tiny:
         import tinyasr
 
         files = models.model_files(name)
+        import desktop_locale as loc
+        self.code=loc.tiny_code() or "fa"
+        path=files[0]
+        if models.language_picker():
+            from tiny_languages import path_for,CHOICE,present
+            name=CHOICE[self.code]
+            if not present(name) or not models.present(models.packages(name="tinyasr")[1]):raise ValueError("TinyASR files need repair")
+            path=path_for(name)
         self.engine = tinyasr.Model(
-            files[0], vad=files[1], offline=True, threads=min(4, os.cpu_count() or 2)
+            path, vad=files[1], offline=True, threads=min(4, os.cpu_count() or 2)
         )
         self.stream = None
 
     def begin(self):
-        self.stream = self.engine.stream(language="fa")
+        self.stream = self.engine.stream(language=self.code)
         self.stream.__enter__()
 
     def push(self, audio, partial, decoding=None):
@@ -89,6 +98,9 @@ class Whisper:
         if decoding:
             self.processing=True
             decoding(True)
+        return self.transcribe(wav)
+
+    def transcribe(self,wav):
         segments, _ = self.model.transcribe(
             wav,
             language=getattr(self,"language","fa"),
@@ -104,4 +116,12 @@ class Whisper:
 
 
 def load(name):
-    return Tiny(name) if name == "tinyasr" else Whisper(name)
+    if name=="tinyasr" and sys.platform=="win32":
+        from tiny_windows import TinyWindows
+        return TinyWindows()
+    if name != "tinyasr":return Whisper(name)
+    tiny = Tiny(name)
+    if tiny.code == "fa" and sys.platform == "darwin":
+        from tiny_windows import TinyPersian
+        return TinyPersian(tiny.engine)
+    return tiny

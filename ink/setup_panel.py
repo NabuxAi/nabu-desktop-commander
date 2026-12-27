@@ -84,7 +84,7 @@ class Setup(QDialog):
         self.asr, self.vision, self.speed = QComboBox(), QComboBox(), QComboBox()
         self.asr.addItem(tr('Vosk · فرمان\u200cهای رسم'), "vosk")
         if h.tiny:
-            self.asr.addItem(tr('TinyASR · فارسی'), "tinyasr")
+            self.asr.addItem(("TinyASR · "+(loc.tiny_code() or "fa")) if models.language_picker() else tr("TinyASR · فارسی"), "tinyasr")
         for size in ("tiny", "base", "small"):
             self.asr.addItem("Whisper " + size.title(), "whisper-" + size)
         self.vision.addItem(tr('بدون مدل بینایی'), "")
@@ -125,7 +125,7 @@ class Setup(QDialog):
             self.keys.setText(tr('در لینوکس از منوی پنل استفاده کنید'))
         main.addWidget(self.alt)
         main.addWidget(self.keys)
-        self.control = QCheckBox(tr('اجازهٔ کنترل محلی با تأیید هر گام'))
+        self.control = QCheckBox(tr('اجازهٔ کنترل محلی با تأیید هر گام') if not models.bundled_tiny() else ('کنترل محلی دسکتاپ' if loc.LANG=='fa' else 'Local desktop permission'))
         self.control.setChecked(self.saved.get("allow_desktop_control", False))
         main.addWidget(self.control)
         self.follow = QCheckBox(tr('پیگیری تغییر صفحه در حالت راهنما · ۶۰ ثانیه'))
@@ -158,7 +158,9 @@ class Setup(QDialog):
                 self.vision.setCurrentIndex(current)
             self.custom = self.saved.get("custom")
             self.alt.setChecked(bool(self.saved.get("fallback")))
-        if loc.DESKTOP and loc.LANG!="fa":
+        if loc.tiny_code() or loc.persian_voice():
+            self.asr.setCurrentIndex(max(0,self.asr.findData("tinyasr")))
+        if loc.DESKTOP and loc.speech_language()!="fa" and not models.language_picker():
             if self.asr.currentData() in ("tinyasr","vosk"):
                 self.asr.setCurrentIndex(self.asr.findData("whisper-tiny"))
             for name in ("tinyasr","vosk"):
@@ -279,6 +281,8 @@ class Setup(QDialog):
             return
         try:
             save_settings(settings)
+            if models.language_picker():
+                loc.set_tiny((loc.tiny_code() or "fa") if settings["speech"]=="tinyasr" else "")
         except OSError:
             self.status.setText(tr('تنظیمات روی دیسک ذخیره نشد'))
             return

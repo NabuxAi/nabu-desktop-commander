@@ -324,13 +324,20 @@ class Cloud(QWidget):
         opts.setSpacing(9)
         self.web = QCheckBox(tr('باز کردن سایت، جست\u200cوجوی وب و مقصدهای انتخابی'))
         self.web.setChecked(True)
+        from media_inbox import MediaInbox
+        from voice_hud import media_text
+        self.media_receiver=None
+        self.media_bridge=MediaInbox(self,lambda command: bool(self.media_receiver and self.media_receiver(command)))
+        self.media_bridge.lost.connect(self.stop)
+        self.media=QCheckBox(media_text("Media · dim, mute, volume and local music","رسانه · نور، صدا و پخش موسیقی محلی","السطوع والصوت والموسيقى المحلية"))
+        self.media.setVisible(loc.DESKTOP)
         self.draw = QCheckBox(tr('دریافت شکل با روشن کردن دکمهٔ ابر روی نوار قلم'))
         self.checks = QCheckBox(monitor_text(
             "Allow fixed system, disk and process checks",
             "اجازهٔ بررسی سیستم، دیسک و پردازش‌ها با فرمان‌های ثابت",
             "السماح بفحوصات النظام والقرص والعمليات المحددة"))
         self.checks.setChecked(True)
-        for b in (self.web, self.draw, self.checks):
+        for b in (self.web, self.draw, self.checks, self.media):
             opts.addWidget(b)
         if sys.platform == "win32":
             self.brightness = QCheckBox(monitor_text(
@@ -488,8 +495,9 @@ class Cloud(QWidget):
                 "other": tr('این پروفایل به سرور دیگری متصل است.'),
             }[state]
         )
-        if (self.launch and state == "online" and self.brightness is not None
-                and (self.brightness.isChecked() or self.display_off.isChecked()) and not self.proc):
+        if (self.launch and state == "online" and not self.proc
+                and any(box is not None and box.isChecked()
+                        for box in (self.media, self.brightness, self.display_off))):
             self.message.setText(monitor_text(
                 "An agent is already connected. End that session before starting this one.",
                 "یک عامل دیگر متصل است. ابتدا اتصال قبلی را در این کامپیوتر قطع کن.",
@@ -526,6 +534,12 @@ class Cloud(QWidget):
                 ]
             )
         )
+        allow_media=not pair and bool(self.media_receiver) and self.media.isChecked()
+        if allow_media:
+            from voice_hud import media_text
+            summary+="\n"+media_text("Allow online dimming, mute, volume (0–80) and playing tracks by title from the music folder until panel disconnect, without asking again?",
+               "تا قطع اتصال پنل، تنظیم نور، میوت، صدا تا ۸۰ و پخش آهنگ با نام از پوشهٔ موسیقی از راه اینترنت بدون پرسش تکراری مجاز باشد؟",
+               "السماح بالتحكم عن بعد بالسطوع والصوت والموسيقى حتى قطع الاتصال؟")
         dialog = QMessageBox(self)
         dialog.setWindowTitle("Nabu Commander Cloud")
         dialog.setTextFormat(Qt.PlainText)
@@ -535,6 +549,8 @@ class Cloud(QWidget):
         if dialog.exec() != QMessageBox.Yes:
             return
         try:
+            if allow_media:
+                grant["media"]=self.media_bridge.enable()
             self.proc = run_local(
                 ["verify"]
                 if pair
@@ -542,6 +558,7 @@ class Cloud(QWidget):
                 None if pair else grant,
             )
         except OSError:
+            self.media_bridge.disable()
             self.failed()
             return
         self.pairing = pair
@@ -566,6 +583,8 @@ class Cloud(QWidget):
         )
 
     def stop(self):
+        self.media_bridge.disable()
+        self.media.setChecked(False)
         if self.brightness is not None:
             self.brightness.setChecked(False)
             self.display_off.setChecked(False)

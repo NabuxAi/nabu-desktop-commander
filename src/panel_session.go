@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 )
 
 // The resident panel starts a separate, bounded session after local review.
@@ -17,14 +18,15 @@ import (
 // audio, screenshot, pilot or remote input permissions from a full agent.
 type panelGrant struct {
 	Checks     bool              `json:"checks"`
+	DisplayOff bool              `json:"display_off"`
+	Brightness bool              `json:"brightness"`
+	Media      string            `json:"media"`
 	Device     string            `json:"device"`
 	Navigate   bool              `json:"navigate"`
 	Apps       map[string]string `json:"apps"`
 	Folder     string            `json:"folder"`
 	Models     []string          `json:"models"`
 	Draw       bool              `json:"draw"`
-	Brightness bool              `json:"brightness"`
-	DisplayOff bool              `json:"display_off"`
 }
 
 func panelConfig(base Config, raw []byte) (Config, error) {
@@ -64,6 +66,13 @@ func panelConfig(base Config, raw []byte) (Config, error) {
 		cfg.AllowExec = true
 		cfg.ExecutionPolicy = "diagnostics"
 		cfg.AllowedExecutables = []string{checkAlias}
+	}
+	if g.Media != "" {
+		if !inkNonce.MatchString(g.Media) {
+			return Config{}, bad
+		}
+		cfg.panelMedia = g.Media
+		cfg.mediaSince = time.Now()
 	}
 	return cfg, nil
 }

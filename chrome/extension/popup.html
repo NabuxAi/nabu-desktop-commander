@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Nabu Chrome Pilot</title>
+    <link rel="stylesheet" href="popup.css" />
+    <script type="module" src="popup.js"></script>
+  </head>
+  <body>
+    <header>
+      <img src="icons/nabu-48.png" width="32" height="32" alt="" />
+      <div>
+        <h1>Nabu Pilot</h1>
+        <div id="site" dir="ltr">Chrome</div>
+      </div>
+      <button id="lang">فارسی</button>
+    </header>
+    <main>
+      <details id="setup">
+        <summary data-i="trouble"></summary>
+        <p data-i="installed"></p>
+        <p data-i="local"></p>
+        <p id="installStatus" dir="ltr" aria-live="polite"></p>
+      </details>
+      <section id="pair">
+        <div class="line">
+          <strong id="state" aria-live="polite"></strong
+          ><button id="connect" class="primary" disabled></button>
+        </div>
+        <p id="scope"></p>
+      </section>
+      <section id="review" hidden>
+        <strong data-i="review"></strong>
+        <p id="action" dir="auto"></p>
+        <div class="line">
+          <button id="reject" data-i="deny"></button
+          ><button class="primary" id="approve" data-i="allow"></button>
+        </div>
+      </section>
+      <nav class="line">
+        <button id="pageView" data-i="page" aria-pressed="true"></button>
+        <button id="tabView" data-i="allTabs" aria-pressed="false"></button>
+      </nav>
+      <div id="manager" hidden>
+        <section id="welcome">
+          <strong data-i="allTabs"></strong>
+          <p data-i="permission"></p>
+          <button id="enable" class="primary" data-i="enable"></button>
+        </section>
+        <div id="workspace" hidden>
+          <div class="line">
+            <input id="filter" dir="auto" type="search" /><button
+              id="refresh"
+              data-i="refresh"
+            ></button>
+          </div>
+          <div class="line summary">
+            <label
+              ><input type="checkbox" id="all" /><span
+                data-i="matches"
+              ></span></label
+            ><span id="count"></span>
+          </div>
+          <div id="rows"></div>
+          <div class="line batch">
+            <select id="operation"></select
+            ><button class="primary" id="batch" data-i="run"></button>
+          </div>
+          <button id="disable" data-i="disable"></button>
+        </div>
+      </div>
+      <fieldset id="commands" disabled>
+        <legend id="legend" data-i="nav"></legend>
+        <div class="grid">
+          <button data-op="back" data-i="back"></button
+          ><button data-op="reload" data-i="reload"></button
+          ><button data-op="forward" data-i="forward"></button>
+          <button data-op="up" data-i="up"></button
+          ><button data-op="down" data-i="down"></button
+          ><button data-op="top" data-i="top"></button>
+          <button data-op="zoom_out" aria-label="Zoom out">−</button
+          ><button data-op="reset_zoom">100%</button
+          ><button data-op="zoom_in" aria-label="Zoom in">+</button>
+        </div>
+        <form id="search" class="line">
+          <input id="query" required maxlength="100" dir="auto" /><button
+            data-i="find"
+          ></button>
+        </form>
+        <div class="line">
+          <button id="list" data-i="controls"></button
+          ><button data-op="clear" data-i="clear"></button>
+        </div>
+        <div id="choices" hidden>
+          <select id="targets" dir="auto"></select
+          ><input id="value" hidden maxlength="500" dir="auto" /><select
+            id="options"
+            hidden
+            dir="auto"
+          ></select>
+          <div class="line">
+            <button id="mark" data-i="mark"></button
+            ><button id="apply" class="primary"></button>
+          </div>
+        </div>
+      </fieldset>
+      <output id="log" role="status" dir="auto"></output>
+    </main>
+  </body>
+</html>

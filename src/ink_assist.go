@@ -15,14 +15,15 @@ import (
 // It deliberately has neither shell/URL launching nor file or network access
 // from model output. The app sends tasks via stdin, never process arguments.
 type inkAssistInput struct {
-	Op        string   `json:"op"`
-	Task      string   `json:"task"`
-	History   []string `json:"history"`
-	Output    string   `json:"output"`
-	Pointer   [2]int   `json:"pointer"`
-	Observe   bool     `json:"observe"`
-	Action    Action   `json:"action"`
-	Confirmed bool     `json:"confirmed"`
+	Op           string   `json:"op"`
+	Task         string   `json:"task"`
+	History      []string `json:"history"`
+	Output       string   `json:"output"`
+	Pointer      [2]int   `json:"pointer"`
+	Observe      bool     `json:"observe"`
+	Action       Action   `json:"action"`
+	SessionUntil int64    `json:"session_until_ms"`
+	Confirmed    bool     `json:"confirmed"`
 }
 
 func inkInputAllowed(a *Action) error {
@@ -75,8 +76,23 @@ func inkAssistStep(ctx context.Context, in inkAssistInput, cfg Config, d Desktop
 			}
 		}
 		return map[string]any{"action": a, "label": clip(label, 320), "observation": clip(owlObservation(in.Output), 320)}, nil
-	case "apply":
-		if !in.Confirmed || !cfg.AllowDesktop {
+	case "apply", "navigate", "session":
+		remaining := time.Until(time.UnixMilli(in.SessionUntil))
+		full := in.Op == "session" && remaining > 0 && remaining <= 5*time.Second
+		if full && in.Action.Kind == "key" {
+			switch strings.ToLower(strings.Join(in.Action.Keys, "+")) {
+			case "tab", "shift+tab", "esc", "escape", "up", "down", "left", "right", "pageup", "pagedown", "home", "end", "ctrl+f", "cmd+f", "ctrl+l", "cmd+l":
+			default:
+				return nil, errors.New("review this key before applying")
+			}
+		}
+		if full {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, remaining)
+			defer cancel()
+		}
+		navigation := in.Op == "navigate" && (in.Action.Kind == "move" || in.Action.Kind == "scroll")
+		if !cfg.AllowDesktop || !(full || navigation || (in.Op == "apply" && in.Confirmed)) {
 			return nil, errors.New("local consent and approval required")
 		}
 		if e := inkInputAllowed(&in.Action); e != nil {
@@ -101,7 +117,7 @@ func inkAssist(args []string) error {
 		return err
 	}
 	var cfg Config
-	if in.Op == "apply" {
+	if in.Op == "apply" || in.Op == "navigate" || in.Op == "session" {
 		if len(args) != 2 || args[0] != "--config" {
 			return errors.New("local control configuration required")
 		}

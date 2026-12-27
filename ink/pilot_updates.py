@@ -29,6 +29,8 @@ RETRY_INTERVAL = 900
 MODULES = frozenset(
     name + ".py"
     for name in [
+        "accessibility",
+        "artwork",
         "assistant_engine",
         "canvas",
         "commands",
@@ -39,6 +41,7 @@ MODULES = frozenset(
         "ready_cue",
         "resident",
         "speech",
+        "tiny_languages",
         "voice_hud",
     ]
 )
@@ -55,12 +58,20 @@ FROZEN = (
     "languages.json",
     "models.py",
     "voice.py",
+    "pilot_modes.py",
+    "tiny_windows.py",
+    "tiny-packs.json",
     "panel_art.py",
     "pilot_access.py",
     "catalog.json",
     "pilot_updates.py",
     "update_ui.py",
+    "chrome_link.py",
+    "media_inbox.py",
+    "offline_shortcuts.py",
     "launch_settings.py",
+    "windows_checks.py",
+    "windows_access.py",
 )
 
 

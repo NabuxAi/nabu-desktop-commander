@@ -1,11 +1,11 @@
 """Resident desktop panel. Keeping the tray alive does not keep the microphone on."""
 
 import desktop_locale as loc
+import pilot_updates
 from desktop_locale import tr
 import sys
 
 import psutil
-import pilot_updates
 from PySide6.QtCore import Qt, QTimer, QLockFile, QSize
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
@@ -114,7 +114,7 @@ class Panel(Sky):
                 )
             top.addWidget(b)
         top.addStretch()
-        top.addWidget(label("Nabu Desktop Commander   ·   0.7.0 β6"))
+        top.addWidget(label("Nabu Desktop Commander   ·   " + pilot_updates.version().replace("-beta.", " β")))
         top.addStretch()
         top.addSpacing(62)
         self.views = QStackedWidget()
@@ -159,6 +159,11 @@ class Panel(Sky):
         main.addWidget(stats)
         self.cloud = Cloud()
         self.views.addWidget(self.cloud)
+        self.win_access=None
+        if sys.platform=="win32":
+            from windows_access import WindowsAccess
+            self.win_access=WindowsAccess(self)
+            self.views.addWidget(self.win_access)
         side = QFrame(objectName="side")
         side.setFixedWidth(208)
         root.addWidget(side)
@@ -189,6 +194,15 @@ class Panel(Sky):
             self.net_btn,
         ):
             sr.addWidget(b)
+        if self.win_access:
+            from windows_access import title as win_title
+            self.windows_btn=button(win_title(),"hide",ctl.windows_page)
+            self.windows_btn.setCheckable(True)
+            sr.addWidget(self.windows_btn)
+            sr.setSpacing(4)
+        if loc.DESKTOP:
+            from accessibility import title as permissions_title
+            sr.addWidget(button(permissions_title(), "model", ctl.permissions))
         sr.addStretch()
         self.state = label(tr('پردازش روی دستگاه'))
         sr.addWidget(self.state)
@@ -225,7 +239,10 @@ class Panel(Sky):
         self.views.setCurrentIndex(i)
         self.home_btn.setChecked(i == 0)
         self.net_btn.setChecked(i == 1)
-        self.cloud_view = i == 1
+        if self.win_access:
+            self.windows_btn.setChecked(i==2)
+            if i==2:self.win_access.refresh()
+        self.cloud_view = i != 0
         self.update()
 
     def refresh(self):
@@ -248,6 +265,9 @@ class Panel(Sky):
             ],
         ):
             m.setText(s)
+        if self.win_access and self.win_access.proc:
+            self.state.setText(self.win_access.status.text().split("   ·   ")[0])
+            return
         self.state.setText(
             tr('عامل پنل در حال اجراست')
             if self.cloud.proc and not self.cloud.pairing
@@ -311,7 +331,17 @@ class Resident:
         self.tray = None
         self.menu = QMenu()
         self.menu.addAction(self.icon, "Nabu Desktop Commander", self.present)
+        if hasattr(self.hud, "media"):
+            from accessibility import title as permissions_title
+            self.panel.cloud.media_receiver=self.hud.media.online
+            self.menu.addAction(permissions_title(),self.permissions)
+            self.hud.media.menu(self.menu, allow_mode=False)
         self.menu.addAction(tr('شروع فرمان صوتی'), lambda: self.open_voice(True))
+        if self.panel.win_access:
+            self.windows_action=self.menu.addAction("",self.windows_page)
+            self.disconnect_windows=self.menu.addAction("",self.stop_windows)
+            self.panel.win_access.state_changed.connect(self.windows_state)
+            self.windows_state()
         self.menu.addSeparator()
         for i, t in enumerate(TITLES):
             self.menu.addAction(tr(t), lambda checked=False, n=i: self.open_mode(n))
@@ -319,9 +349,9 @@ class Resident:
         self.menu.addAction(tr('اتصال به نابو'), self.connection)
         if tray_available is None and pilot_updates.store:
             from update_ui import Updater, title
-
             self.updater = Updater(self, pilot_updates.store)
             self.menu.addAction(title(), self.updater.show)
+            self.menu.addAction(self.update_report_label(), self.update_report)
         self.menu.addSeparator()
         self.menu.addAction(tr('توقف و بستن ابزارها'), self.park)
         self.menu.addAction(tr('خروج کامل'), self.quit)
@@ -343,6 +373,107 @@ class Resident:
                 self.startup(listen_once=sys.platform == "win32" and "--listen-once" in self.app.arguments())
         else:
             self.present()
+
+    def update_report_label(self):
+        from update_ui import t
+        return t("Update report", "گزارش به‌روزرسانی", "تقرير التحديث")
+
+    def update_report_text(self):
+        """Local diagnostics only. Include no account, host, session, or file names."""
+        import json
+        import platform
+        store = self.updater.store
+        active = store.state.get("current")
+        trial = store.state.get("trial")
+        ref = trial or active or {}
+        if ref.get("version") != store.running:
+            ref = {}
+        from datetime import datetime, timezone
+
+        checked = store.state.get("checked")
+        try:
+            last = (datetime.fromtimestamp(checked, timezone.utc).isoformat(timespec="seconds")
+                    if isinstance(checked, (int, float)) and checked > 0 else None)
+        except (OverflowError, OSError, ValueError):
+            last = None
+        failure = store.state.get("error")
+        if failure:
+            check = failure if failure in ("disk", "offline", "rejected") else "error"
+        else:
+            check = "ok" if last else "never"
+        phase = "trial" if trial and ref else "confirmed" if ref else "base"
+        return json.dumps(
+            {
+                "app": "Nabu Pilot",
+                "os": platform.system(),
+                "arch": platform.machine(),
+                "base": pilot_updates.VERSION,
+                "running": store.running,
+                "status": phase,
+                "automatic_checks": store.state.get("enabled", True) is True,
+                "last_check_utc": last,
+                "last_check_result": check,
+                "sha256": ref.get("sha256"),
+                "pending": (store.state.get("pending") or {}).get("version"),
+                "rollback_requested": bool(store.state.get("restore")),
+            },
+            indent=2,
+        )
+
+    def update_report(self):
+        from update_ui import t
+        from PySide6.QtWidgets import QDialog, QPlainTextEdit
+
+        dialog = QDialog(self.panel)
+        dialog.setWindowTitle(self.update_report_label())
+        dialog.setMinimumWidth(480)
+        dialog.setStyleSheet(CSS + """
+            QDialog {background: #1b1438;}
+            QPlainTextEdit {font-size: 13px; color:#e7e4fa; background:#281e48;
+                            border:1px solid #5f5087; border-radius:10px; padding:10px;}
+        """)
+        box = QVBoxLayout(dialog)
+        box.setContentsMargins(20, 18, 20, 18)
+        heading = label(self.update_report_label(), "brand")
+        box.addWidget(heading)
+        output = QPlainTextEdit()
+        output.setReadOnly(True)
+        output.setMinimumHeight(330)
+        box.addWidget(output)
+        info = label(t("Only copied when you choose Copy.", "فقط با زدن دکمهٔ کپی، گزارش کپی می‌شود.", "لن يُنسخ التقرير حتى تضغط على نسخ."))
+        box.addWidget(info)
+        row = QHBoxLayout()
+        box.addLayout(row)
+        copy = QPushButton(t("Copy", "کپی", "نسخ"))
+        copy.setObjectName("action")
+        close = QPushButton(t("Close", "بستن", "إغلاق"))
+        row.addStretch()
+        row.addWidget(copy)
+        row.addWidget(close)
+
+        def refresh():
+            report = self.update_report_text()
+            if output.toPlainText() != report:
+                output.setPlainText(report)
+
+        def copy_report():
+            refresh()
+            self.app.clipboard().setText(output.toPlainText())
+            info.setText(t("Copied", "کپی شد", "تم النسخ"))
+
+        copy.clicked.connect(copy_report)
+        close.clicked.connect(dialog.close)
+        loc.style(dialog)
+        output.setLayoutDirection(Qt.LeftToRight)
+        refresh()
+        timer = QTimer(dialog, interval=750)
+        timer.timeout.connect(refresh)
+        timer.start()
+        try:
+            dialog.exec()
+        finally:
+            timer.stop()
+            dialog.deleteLater()
 
     def activated(self, reason):
         if reason in (QSystemTrayIcon.Trigger, QSystemTrayIcon.DoubleClick):
@@ -396,6 +527,8 @@ class Resident:
         self.hud.show_center(listen, mode)
 
     def away(self):
+        self.bar.session.reset_screen_consent()
+        self.bar.session.disarm()
         if loc.DESKTOP:
             self.hud.in_capture=False
             self.hud.in_pilot=False
@@ -456,6 +589,33 @@ class Resident:
             self.bar.tell(tr('برای رسم آزاد «قلم» یا برای فرمان صوتی «بگو» را بزن'))
         self.bar.entry.setFocus()
 
+    def windows_state(self):
+        from windows_access import title
+        from voice_hud import media_text as t
+        page=self.panel.win_access
+        on=page.proc is not None
+        self.panel.windows_btn.setText("  "+title()+("   ●" if on else ""))
+        self.windows_action.setText(title()+("   ●" if on else ""))
+        self.disconnect_windows.setText(t("Disconnect Windows","قطع دسترسی ویندوز","قطع اتصال Windows"))
+        self.disconnect_windows.setVisible(on)
+        if self.tray:
+            self.tray.setToolTip("Nabu Pilot"+(" · "+title()+" · "+page.status.text() if on else ""))
+        self.panel.refresh()
+
+    def windows_page(self):
+        if self.panel.win_access and not self.blocked():
+            self.present()
+            self.panel.page(2)
+            self.panel.win_access.cards["files"][0].setFocus() if not self.panel.win_access.proc else self.panel.win_access.primary.setFocus()
+
+    def stop_windows(self):
+        page=self.panel.win_access
+        if page is not None and page.proc is not None:page.stop()
+
+    def permissions(self):
+        from accessibility import show
+        show(self)
+
     def configure(self, search=False):
         if self.blocked():
             return
@@ -466,6 +626,7 @@ class Resident:
     def park(self):
         if self.blocked():
             return
+        self.stop_windows()
         self.away()
         if (
             self.tray
@@ -480,6 +641,7 @@ class Resident:
         if self.blocked():
             return
         self.quitting = True
+        self.stop_windows()
         self.away()
         self.panel.cloud.stop()
         self.panel.hide()
@@ -498,6 +660,9 @@ class Resident:
         self.app.quit()
 
     def cleanup(self):
+        self.stop_windows()
+        if hasattr(self.hud, "media"):
+            self.hud.media.close()
         self.hud.hide()
         if self.tray:
             self.tray.hide()
@@ -528,7 +693,6 @@ def launch(app, bar):
     wake.unlink(missing_ok=True)
     cloud_wake.unlink(missing_ok=True)
     ctl = Resident(bar())
-
     def check():
         if sys.platform=="win32" and cloud_wake.exists():
             cloud_wake.unlink(missing_ok=True)

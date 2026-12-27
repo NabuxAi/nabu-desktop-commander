@@ -49,9 +49,37 @@ def tr(original, lang=None):
     return LABELS[code][key] if key else text
 
 
+def persian_voice():
+    return DESKTOP and sys.platform=="win32" and prefs().value("tinyPersian",False,type=bool)
+
+
+def tiny_code():
+    if DESKTOP and sys.platform in ("win32","darwin"):
+        from tiny_languages import LABELS as languages
+        code=prefs().value("tinyLanguage","")
+        if code in languages:return code
+    return ""
+
+def set_tiny(code):
+    if code:
+        from tiny_languages import LABELS as languages
+        if code not in languages:raise ValueError("Unknown TinyASR language")
+    settings=prefs()
+    settings.setValue("tinyLanguage",code)
+    settings.setValue("tinyPersian",code=="fa")
+    settings.sync()
+
+def speech_language():
+    code=tiny_code()
+    if code:return code.replace("_","-").split("-")[0]
+    return "fa" if persian_voice() else LANG
+
+
 def engine(preferred):
     if not DESKTOP:
         return preferred
+    if tiny_code() or persian_voice():
+        return "tinyasr"
     if preferred in ("tinyasr", "vosk") and LANG != "fa":
         return "whisper-tiny"
     return preferred
@@ -102,8 +130,12 @@ def switch(code, ctl):
         return
     before = LANG
     ctl.hud.stop()
+    if sys.platform in ("win32","darwin"):
+        import models
+        set_tiny("fa" if code=="fa" and models.language_picker() else "")
     prefs().setValue("pilotLanguage", code)
     setup(ctl.app, code)
+    if getattr(ctl.panel,'win_access',None):ctl.panel.win_access.refresh()
     # Only translate strings from the static resource catalog. Never edit a
     # user-entered command, a transcript, a path or an application allowlist.
     convert = {tr(k, before): tr(k, code) for k in EN}

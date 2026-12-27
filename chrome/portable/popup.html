@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Nabu Pilot</title>
+  <link rel="stylesheet" href="popup.css">
+  <script defer src="popup.js"></script>
+</head>
+<body>
+<header>
+  <img alt="" width="34" height="34" src="icons/nabu-48.png">
+  <div><h1>Nabu Pilot</h1><small id="total" aria-live="polite"></small></div>
+  <button id="language">فارسی</button>
+</header>
+<main>
+  <div class="line">
+    <input id="query" autofocus type="search" dir="auto" autocomplete="off">
+    <button id="refresh" data-t="refresh"></button>
+  </div>
+  <div class="line">
+    <label for="all"><input id="all" type="checkbox"> <span data-t="select"></span></label>
+    <span id="count"></span>
+  </div>
+  <div class="line">
+    <select id="action">
+      <option value="mute" data-t="mute"></option>
+      <option value="sound" data-t="sound"></option>
+      <option value="pin" data-t="pin"></option>
+      <option value="unpin" data-t="unpin"></option>
+      <option value="reload" data-t="reload"></option>
+      <option value="duplicate" data-t="duplicate"></option>
+      <option value="close" data-t="close"></option>
+    </select>
+    <button id="run" data-t="run" disabled></button>
+  </div>
+  <output id="status" role="status"></output>
+  <div id="results"></div>
+  <footer data-t="privacy"></footer>
+</main>
+</body>
+</html>

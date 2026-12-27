@@ -168,6 +168,8 @@ def install():
     arch = "arm64" if platform.machine().lower() in ("arm64", "aarch64") else "amd64"
     if sys.platform == "darwin":
         (dst / "bin" / ("nabu-darwin-" + arch)).chmod(0o755)
+        chrome=dst/"bin"/("nabuchrome-"+arch)
+        if chrome.is_file():chrome.chmod(0o755)
     elif sys.platform == "linux":
         if platform.machine().lower() not in ("amd64", "x86_64"):
             raise RuntimeError("Linux x86-64 required")
@@ -192,6 +194,9 @@ def install():
                 [str(dst / ".venv/Scripts/python.exe"), "-E", "-s", str(dst / "launch_settings.py")],
                 cwd=dst,
             )
+            if result.returncode==11:
+                print("Installed. Start the new shortcut after closing the old Pilot.")
+                return
             if result.returncode not in (0,10):
                 raise RuntimeError("The local access dialog failed to launch.")
             arguments=["--listen-once"] if result.returncode==10 else ["--cloud-open"]

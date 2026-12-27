@@ -15,19 +15,23 @@ from PySide6.QtWidgets import (
     QApplication,
     QWidget,
     QPushButton,
+    QMenu,
+    QColorDialog,
+    QFileDialog,
     QLineEdit,
     QVBoxLayout,
     QHBoxLayout,
     QLabel,
     QFrame,
 )
-from canvas import Canvas
-from commands import COLORS, parse
+from canvas import Canvas, ink_color
+from commands import COLORS, QUICK_COLORS, COLOR_WORDS, Command, parse
 from voice import Voice
 from bridge import Bridge
 from pilot_ui import Session
 
 ICONS = {
+    "fill": '<path d="m5 3 9 9M10 5l8 8-8 8-8-8 8-8ZM3 13h14"/><path d="M20 15c-1 2-2 3-2 4a2 2 0 0 0 4 0c0-1-1-2-2-4Z" fill="currentColor"/>',
     "pen": '<path d="M4 16 16 4q2-2 4 0t0 4L8 20l-5 1zM14 6l4 4"/>',
     "cursor": '<path d="M4 3l16 9-7 1-4 7z"/>',
     "undo": '<path d="M8 5 3 10l5 5m-5-5h11a6 6 0 0 1 0 12"/>',
@@ -86,9 +90,11 @@ class Toolbar(QWidget):
         self.boards, self.swatches = {}, {}
         self.color = "red"
         self.weight = 5
+        self.fill_opacity = 100
+        self.bucket_action = "fill"
         self.last = None
         self.failed = False
-        self.remaining = 0
+        self.remaining = 0  # Compatibility with previous toolbar layouts.
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         panel = QFrame(objectName="bar")
@@ -102,10 +108,25 @@ class Toolbar(QWidget):
             rows.addLayout(row)
         brand = Grip("⠿  Nabu Ink", objectName="brand")
         brand.setCursor(Qt.SizeAllCursor)
-        brand.setToolTip(tr('برای حرکت نوار بکش'))
+        brand.setToolTip(tr("برای حرکت نوار بکش"))
         top.addWidget(brand)
         self.timer_label = QLabel("", objectName="clock")
         top.addWidget(self.timer_label)
+        import models
+
+        if models.language_picker():
+            from tiny_languages import select_language
+
+            self.asr_button = QPushButton("ASR")
+            self.asr_button.setToolTip("TinyASR · Speech language / زبان گفتار")
+            self.asr_button.setFixedWidth(47)
+            self.asr_button.clicked.connect(lambda: select_language(self))
+            top.addWidget(self.asr_button)
+        self.art_button = QPushButton(tr("طرح") + " ▾")
+        self.art_button.setFixedWidth(60)
+        self.art_button.setToolTip(tr("طرح‌های رنگی و خروجی"))
+        self.art_button.clicked.connect(self.art_menu)
+        top.addWidget(self.art_button)
         self.note = QLabel()
         self.note.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self.note.setMinimumWidth(0)
@@ -113,14 +134,45 @@ class Toolbar(QWidget):
         top.addWidget(self.note, 1)
         self.resident = None
         self.panel_button = self.button(
-            top, "cursor", tr('پنل نابو'), lambda: self.resident.present(), tr('پنل'), 58
+            top,
+            "cursor",
+            tr("پنل نابو"),
+            lambda: self.resident.present(),
+            tr("پنل"),
+            58,
         )
         self.panel_button.hide()
-        self.button(top, "close", tr('بستن نوار و قطع صدا'), self.close)
+        self.button(top, "close", tr("بستن نوار و قطع صدا"), self.close)
         self.pen = self.button(
-            tools, "pen", tr('نقاشی با ماوس'), self.toggle_pen, tr('قلم'), 66, True
+            tools, "pen", tr("نقاشی با ماوس"), self.toggle_pen, tr("قلم"), 66, True
         )
-        for name, hexcode in COLORS.items():
+        pair = QHBoxLayout()
+        pair.setSpacing(1)
+        tools.addLayout(pair)
+        self.bucket = self.button(
+            pair, "fill", tr("رنگ کردن شکل با کلیک"), self.toggle_bucket, "", 32, True
+        )
+        self.bucket.setStyleSheet(
+            "QPushButton{background:#372655;border-radius:8px} QPushButton:hover{background:#59417c} QPushButton:checked{background:#057568}"
+        )
+        self.bucket_menu = self.paint_menu(self.bucket)
+        self.bucket_menu.aboutToShow.connect(self.fill_menu)
+        self.bucket_options = QPushButton("▾")
+        self.bucket_options.setFixedSize(17, 32)
+        self.bucket_options.setAccessibleName(tr("رنگ داخل"))
+        self.bucket_options.setToolTip(tr("پوشش رنگ"))
+        self.bucket_options.setCursor(Qt.PointingHandCursor)
+        self.bucket_options.setStyleSheet(
+            "QPushButton{font-size:14px;background:#473564;color:white;border-radius:5px} QPushButton:hover{background:#64499a}"
+        )
+        self.bucket_options.clicked.connect(
+            lambda: self.bucket_menu.popup(
+                self.bucket.mapToGlobal(self.bucket.rect().bottomLeft())
+            )
+        )
+        pair.addWidget(self.bucket_options)
+        for name in QUICK_COLORS:
+            hexcode = COLORS[name]
             b = QPushButton()
             b.setFixedSize(26, 26)
             b.setAccessibleName(name)
@@ -134,17 +186,24 @@ class Toolbar(QWidget):
             b.clicked.connect(lambda _, n=name: self.select(n))
             self.swatches[name] = b
             tools.addWidget(b)
+        self.more = QPushButton("+")
+        self.more.setFixedSize(26, 26)
+        self.more.setCursor(Qt.PointingHandCursor)
+        self.more.setAccessibleName(tr("رنگ‌های بیشتر"))
+        self.more.setToolTip(tr("رنگ‌های بیشتر"))
+        self.more.clicked.connect(self.more_colors)
+        tools.addWidget(self.more)
         self.width_button = self.button(
-            tools, "width", tr('ضخامت قلم'), self.cycle_width, "5", 46
+            tools, "width", tr("ضخامت قلم"), self.cycle_width, "5", 46
         )
         tools.addStretch()
-        self.back = self.button(tools, "undo", tr('برگرد'), self.undo)
-        self.forward = self.button(tools, "redo", tr('دوباره'), lambda: self.undo(True))
-        self.button(tools, "clear", tr('پاک کردن همهٔ علامت\u200cها'), self.clear_all)
+        self.back = self.button(tools, "undo", tr("برگرد"), self.undo)
+        self.forward = self.button(tools, "redo", tr("دوباره"), lambda: self.undo(True))
+        self.button(tools, "clear", tr("پاک کردن همهٔ علامت\u200cها"), self.clear_all)
         self.cloud = self.button(
             tools,
             "cloud",
-            tr('پذیرش موقت شکل از عامل نابو'),
+            tr("پذیرش موقت شکل از عامل نابو"),
             self.cloud_changed,
             "",
             34,
@@ -153,9 +212,9 @@ class Toolbar(QWidget):
         self.mic = self.button(
             bottom,
             "mic",
-            tr('تا ۶۰ ثانیه گفتار فارسی، کلیک دوباره برای قطع'),
+            tr("گوش دادن تا توقف دستی · برای قطع دوباره کلیک کن"),
             self.toggle_voice,
-            tr('بگو'),
+            tr("بگو"),
             82,
             True,
         )
@@ -163,11 +222,11 @@ class Toolbar(QWidget):
         self.entry = QLineEdit()
         self.entry.setAlignment(Qt.AlignRight)
         self.entry.setMaxLength(500)
-        self.entry.setPlaceholderText(tr('مثلاً «بالا سمت راست ستاره بکش»  ↵'))
+        self.entry.setPlaceholderText(tr("مثلاً «بالا سمت راست ستاره بکش»  ↵"))
         self.entry.setFixedHeight(37)
         self.entry.returnPressed.connect(self.submit)
         bottom.addWidget(self.entry, 1)
-        self.setFixedWidth(486)
+        self.setFixedWidth(564)
         self.voice = Voice(self)
         self.voice.status.connect(self.tell)
         self.voice.error.connect(self.voice_error)
@@ -175,7 +234,7 @@ class Toolbar(QWidget):
         self.voice.phrase.connect(self.spoken)
         self.voice.finished.connect(self.stopped)
         self.countdown = QTimer(self, interval=1000)
-        self.countdown.timeout.connect(self.tick)
+        self.last_transcript = ""
         self.bridge = Bridge(self, self.receive)
         self.bridge.lost.connect(self.disconnected)
         self.select("red")
@@ -197,7 +256,7 @@ class Toolbar(QWidget):
         self.history()
         self.adjustSize()
         self.home()
-        self.tell(tr('برای نقاشی قلم یا برای فرمان صوتی «بگو» را بزن'))
+        self.tell(tr("برای نقاشی قلم یا برای فرمان صوتی «بگو» را بزن"))
 
     def home(self):
         area = QApplication.primaryScreen().availableGeometry()
@@ -217,10 +276,12 @@ class Toolbar(QWidget):
 
     def add_screen(self, screen):
         board = Canvas(screen)
-        board.exitPen.connect(self.escape)
+        board.exitPen.connect(self.leave_tool)
+        board.picked.connect(self.paint_at)
+        board.fill_opacity = self.fill_opacity
         board.historyChanged.connect(lambda: self.history(board))
         board.color, board.width_px = self.color, self.weight
-        board.set_pen(self.pen.isChecked())
+        board.set_pen(self.pen.isChecked(), self.bucket.isChecked())
         self.boards[screen] = board
         if self.isVisible():
             self.raise_()
@@ -243,10 +304,217 @@ class Toolbar(QWidget):
 
     def select(self, name):
         self.color = name
+        custom = name not in self.swatches
+        bg = ink_color(name).name() if custom else "#392c59"
+        fg = "#171324" if custom and ink_color(name).lightnessF() > 0.6 else "#ffffff"
+        self.more.setStyleSheet(
+            "QPushButton{background:"
+            + bg
+            + ";color:"
+            + fg
+            + ";font-size:18px;border-radius:12px;border:2px solid "
+            + ("#fff" if custom else "#79619b")
+            + ";}"
+        )
         for key, b in self.swatches.items():
             b.setChecked(key == name)
         for board in self.boards.values():
             board.color = name
+
+    def paint_menu(self, parent):
+        menu = QMenu(parent)
+        menu.setStyleSheet(
+            "QMenu{background:#1c1531;color:#f6f0ff;padding:5px;border-radius:9px;border:1px solid #6c5390;font-size:14px} QMenu::item{padding:7px 22px;border-radius:6px} QMenu::item:selected{background:#544087} QMenu::separator{background:#514064;height:1px;margin:4px 6px}"
+        )
+        return menu
+
+    def more_colors(self):
+        menu = self.paint_menu(self.more)
+        for name in COLORS:
+            if name in QUICK_COLORS:
+                continue
+            swatch = QPixmap(18, 18)
+            swatch.fill(ink_color(name))
+            label = COLOR_WORDS[name].split()[0] if loc.LANG == "fa" else name.title()
+            if loc.LANG == "fa" and name in ("brown", "teal"):
+                label += "‌ای"
+            menu.addAction(
+                QIcon(swatch), label, lambda checked=False, n=name: self.select(n)
+            )
+        menu.addSeparator()
+        menu.addAction(tr("انتخاب رنگ دلخواه"), self.custom_color)
+        menu.exec(self.more.mapToGlobal(self.more.rect().bottomLeft()))
+        menu.deleteLater()
+
+    def custom_color(self):
+        color = QColorDialog.getColor(
+            ink_color(self.color), self, tr("انتخاب رنگ دلخواه")
+        )
+        if color.isValid():
+            self.select(color.name())
+
+    def art_menu(self):
+        menu = self.paint_menu(self.art_button)
+        for label, command in [
+            ("غروب کوهستان", "draw a landscape"),
+            ("پروانه و گل‌ها", "draw a butterfly"),
+            ("سفینهٔ فضایی", "draw a spaceship"),
+        ]:
+            menu.addAction(
+                tr(label), lambda checked=False, c=command: self.insert_art(c)
+            )
+        menu.addSeparator()
+        menu.addAction(tr("ذخیرهٔ نقاشی به صورت PNG…"), self.export_art)
+        menu.exec(self.art_button.mapToGlobal(self.art_button.rect().bottomLeft()))
+        menu.deleteLater()
+
+    def insert_art(self, text):
+        board = self.boards.get(
+            QApplication.screenAt(QCursor.pos())
+        ) or self.boards.get(QApplication.primaryScreen())
+        if board:
+            board.draw(parse(text))
+
+    def export_art(self):
+        board = self.last
+        if not board or not board.items:
+            board = next((b for b in self.boards.values() if b.items), None)
+        if not board:
+            self.tell(tr("شکل مطابق دستور پیدا نشد"))
+            return
+        filename, _ = QFileDialog.getSaveFileName(
+            self, tr("ذخیرهٔ نقاشی به صورت PNG…"), "Nabu-Ink.png", "PNG (*.png)"
+        )
+        if filename:
+            if not filename.lower().endswith(".png"):
+                filename += ".png"
+            self.tell(
+                tr("نقاشی ذخیره شد")
+                if board.export_png(filename)
+                else tr("ذخیره انجام نشد")
+            )
+
+    def fill_menu(self):
+        menu = self.bucket_menu
+        menu.clear()
+        menu.addAction(
+            tr("رنگ کردن آخرین شکل"),
+            lambda: self.paint_command(Command("paint", paint="fill")),
+        )
+        menu.addAction(
+            tr("حذف رنگ داخل آخرین شکل"),
+            lambda: self.paint_command(Command("paint", paint="erase")),
+        )
+        menu.addSeparator()
+        for value in (100, 65, 35):
+            item = menu.addAction(tr("پوشش رنگ") + "  " + str(value) + "%")
+            item.setCheckable(True)
+            item.setChecked(value == self.fill_opacity)
+            item.triggered.connect(lambda checked=False, n=value: self.set_opacity(n))
+        menu.addSeparator()
+        for key, title in [
+            ("fill", "رنگ داخل"),
+            ("gradient", "رنگ طیفی"),
+            ("stroke", "رنگ خط دور"),
+            ("erase", "حذف رنگ داخل"),
+        ]:
+            item = menu.addAction(tr(title))
+            item.setCheckable(True)
+            item.setChecked(key == self.bucket_action)
+            item.triggered.connect(lambda checked=False, n=key: self.use_bucket(n))
+
+    def set_opacity(self, n):
+        self.fill_opacity = n
+        for board in self.boards.values():
+            board.fill_opacity = n
+        self.use_bucket("fill")
+
+    def use_bucket(self, action):
+        self.bucket_action = action
+        self.bucket.setChecked(True)
+        self.toggle_bucket()
+
+    def toggle_bucket(self):
+        if self.bucket.isChecked():
+            self.pen.setChecked(False)
+        self.apply_tools()
+        self.tell(
+            tr(
+                {
+                    "fill": "روی شکل کلیک کن",
+                    "gradient": "روی شکل کلیک کن",
+                    "stroke": "روی شکل کلیک کن تا خط دورش رنگ شود",
+                    "erase": "روی شکل کلیک کن تا رنگ داخلش پاک شود",
+                }[self.bucket_action]
+            )
+            if self.bucket.isChecked()
+            else tr("ماوس آزاد است")
+        )
+
+    def leave_tool(self):
+        if self.bucket.isChecked():
+            self.bucket.click()
+        else:
+            self.escape()
+
+    def apply_tools(self):
+        for board in self.boards.values():
+            board.set_pen(self.pen.isChecked(), self.bucket.isChecked())
+        self.raise_()
+        self.activateWindow()
+
+    def paint_at(self, board, point):
+        self.paint_command(
+            Command(
+                "paint",
+                cursor=True,
+                paint=self.bucket_action,
+                gradient=self.bucket_action == "gradient",
+            ),
+            board,
+            point,
+        )
+
+    def paint_command(self, cmd, board=None, point=None):
+        if cmd.cursor and board is None:
+            pos = QCursor.pos()
+            board = self.boards.get(QApplication.screenAt(pos))
+            if board:
+                point = board.mapFromGlobal(pos)
+        boards = [board] if board else list(self.boards.values())
+        # A named shape can be targeted through another shape, independent of z-order.
+        # Clicks instead use the foremost path containing the pointer.
+        targets = [(b, m) for b in boards for m in b.candidates(cmd, point)]
+        targets.sort(key=lambda pair: pair[1].order)
+        if not targets or cmd.ordinal > len(targets):
+            self.tell(tr("شکل مطابق دستور پیدا نشد"))
+            return False
+        if cmd.ordinal:
+            board, selected = targets[cmd.ordinal - 1]
+        elif cmd.relative:
+            board, selected = max(
+                targets, key=lambda pair: pair[1].touched or pair[1].order
+            )
+        else:
+            board, selected = targets[-1]
+        if cmd.kind in ("point", "focus"):
+            if not board.refer(selected, cmd):
+                self.tell(tr("مسیر فلش پیدا نشد"))
+                return False
+            self.tell(
+                "✓  " + tr("فلش رسم شد" if cmd.kind == "point" else "شکل انتخاب شد")
+            )
+            return True
+        marks = [m for b, m in targets if b is board] if cmd.many else [selected]
+        board.repaint_marks(marks, cmd, point)
+        if cmd.paint == "erase":
+            msg = tr("رنگ داخل حذف شد")
+        elif cmd.paint == "stroke" or selected.interior.isEmpty():
+            msg = tr("خط رنگ شد")
+        else:
+            msg = tr("داخل شکل رنگ شد")
+        self.tell("✓  " + msg + ("  ×" + str(len(marks)) if len(marks) > 1 else ""))
+        return True
 
     def cycle_width(self):
         self.weight = {5: 9, 9: 3, 3: 5}[self.weight]
@@ -256,15 +524,20 @@ class Toolbar(QWidget):
 
     def toggle_pen(self):
         enabled = self.pen.isChecked()
-        for board in self.boards.values():
-            board.set_pen(enabled)
-        self.raise_()
-        self.activateWindow()
-        self.tell(tr('با راست\u200cکلیک یا Esc به ماوس برگرد') if enabled else tr('ماوس آزاد است'))
+        if enabled:
+            self.bucket.setChecked(False)
+        self.apply_tools()
+        self.tell(
+            tr("با راست\u200cکلیک یا Esc به ماوس برگرد")
+            if enabled
+            else tr("ماوس آزاد است")
+        )
 
     def escape(self):
         self.session.stop()
-        self.tell(tr('کار متوقف شد'))
+        if self.bucket.isChecked():
+            self.bucket.click()
+        self.tell(tr("کار متوقف شد"))
         if self.mic.isChecked():
             self.mic.click()
         if self.pen.isChecked():
@@ -273,37 +546,41 @@ class Toolbar(QWidget):
     def history(self, board=None):
         if board:
             self.last = board
-        self.back.setEnabled(any(c.items for c in self.boards.values()))
+        self.back.setEnabled(any(c.past for c in self.boards.values()))
         self.forward.setEnabled(any(c.future for c in self.boards.values()))
 
     def undo(self, redo=False):
-        boards = list(self.boards.values())
-        if self.last in boards:
-            boards.insert(0, self.last)
-        for board in boards:
-            if board.future if redo else board.items:
-                board.undo(redo)
-                break
+        pool = [(b.future if redo else b.past, b) for b in self.boards.values()]
+        choices = [(history[-1][0], b) for history, b in pool if history]
+        if choices:
+            _, board = (min if redo else max)(choices, key=lambda p: p[0])
+            board.undo(redo)
 
     def clear_all(self):
         for board in self.boards.values():
             board.clear()
-        self.tell(tr('علامت\u200cها پاک شدند'))
+        self.tell(tr("علامت\u200cها پاک شدند"))
 
     def steer(self, unused):
         if self.session.busy or self.session.pending or self.session.watch.isActive():
-            self.session.stop(tr('با فرمان جدید ادامه بده'))
+            self.session.stop(tr("با فرمان جدید ادامه بده"))
 
     def submit(self):
         if self.command(self.entry.text()):
             self.entry.clear()
 
-    def command(self, text):
+    def command(self, text, spoken=False):
+        if self.resident and hasattr(self.resident.hud, "media"):
+            from voice_hud import media_request
+            request = media_request(text)
+            if request:
+                self.resident.hud.media.run(request, spoken=spoken)
+                return True
         if self.session.mode.currentIndex():
             return self.session.request(text.strip())
         cmd = parse(text)
         if not cmd:
-            self.tell(tr('متوجه نشدم. مثلاً بگو «فلش آبی»'))
+            self.tell(tr("متوجه نشدم. مثلاً بگو «فلش آبی»"))
             return False
         if cmd.kind == "stop":
             if self.mic.isChecked():
@@ -313,8 +590,11 @@ class Toolbar(QWidget):
         elif cmd.kind in ("undo", "redo"):
             self.undo(cmd.kind == "redo")
         elif cmd.kind in ("pen", "pointer"):
+            self.bucket.setChecked(False)
             self.pen.setChecked(cmd.kind == "pen")
             self.toggle_pen()
+        elif cmd.kind in ("paint", "point", "focus"):
+            return self.paint_command(cmd)
         elif cmd.kind == "color":
             self.select(cmd.color)
         else:
@@ -330,43 +610,76 @@ class Toolbar(QWidget):
     def toggle_voice(self):
         if self.mic.isChecked():
             if loc.DESKTOP:
-                self.voice.engine=loc.engine(self.session.settings.get("speech","vosk") if (self.session.mode.currentIndex() or self.voice.app_names is not None) else "vosk")
+                self.voice.engine = loc.engine(
+                    self.session.settings.get("speech", "vosk")
+                )
             if self.session.mode.currentIndex() and self.voice.engine == "vosk":
                 self.mic.setChecked(False)
-                self.tell(tr('در «تنظیم مدل» موتور گفتار را نصب کن'))
+                self.tell(tr("در «تنظیم مدل» موتور گفتار را نصب کن"))
                 return
             self.voice.fallback = self.session.settings.get("fallback", "")
             self.failed = False
-            self.mic.setText(tr('قطع'))
+            self.mic.setText(tr("قطع"))
             self.mic.setIcon(icon("stop"))
-            self.tell(tr('آماده\u200cسازی…'))
+            self.tell(tr("آماده\u200cسازی…"))
             self.voice.start_session()
         else:
             self.mic.setEnabled(False)
             self.voice.stop()
 
     def listening(self):
+        self.countdown.stop()
         if self.mic.isChecked():
-            self.remaining = 61
-            self.tick()
-            self.countdown.start()
-            self.tell(tr('گوش می\u200cدم    •    ') + self.voice.engine)
-
-    def tick(self):
-        self.remaining = max(0, self.remaining - 1)
-        self.timer_label.setText("● " + str(self.remaining))
-        if not self.remaining:
-            self.voice.stop()
+            self.timer_label.setText(
+                "● 24/7" if self.voice.continuous.is_set() else "● ∞"
+            )
+            self.tell(tr("گوش می‌دم    •    ") + self.voice.engine)
 
     def spoken(self, text):
         if self.mic.isChecked():
             if self.resident and self.resident.hud.isVisible():
-                self.resident.hud.dispatch(text)
+                hud = self.resident.hud
+                if self.voice.continuous.is_set():
+                    from pilot_modes import wake_command
+
+                    text = wake_command(text)
+                    if not text:
+                        return
+                if loc.DESKTOP:
+                    hud.dispatch(text, spoken=True)
+                else:
+                    hud.dispatch(text)
             else:
                 if loc.DESKTOP:
                     from localized_commands import adapt
-                    text = adapt(text,loc.LANG)
-                if text: self.command(text)
+                    from chrome_link import voice_command
+
+                    raw = text.strip()
+                    from voice_hud import media_request
+                    if self.resident and hasattr(self.resident.hud, "media") and media_request(raw):
+                        self.command(raw, spoken=True)
+                        return
+                    if not self.entry.isModified() and self.entry.text() in (
+                        "",
+                        self.last_transcript,
+                    ):
+                        self.entry.setText(raw)
+                        self.last_transcript = raw
+                    text = adapt(text, loc.speech_language())
+                    if text:
+                        chrome = voice_command(text)
+                        if chrome and self.resident:
+                            self.resident.hud.chrome_command(chrome)
+                            return
+                        if self.session.mode.currentIndex() and text in (
+                            "stop",
+                            "توقف",
+                            "گوش نده",
+                        ):
+                            self.escape()
+                            return
+                if text:
+                    self.command(text)
 
     def voice_error(self, message):
         self.failed = True
@@ -375,22 +688,22 @@ class Toolbar(QWidget):
     def stopped(self):
         self.countdown.stop()
         self.timer_label.clear()
-        self.mic.setText(tr('بگو'))
+        self.mic.setText(tr("بگو"))
         self.mic.setIcon(icon("mic"))
         self.mic.setEnabled(True)
         self.mic.setChecked(False)
         if not self.failed:
-            self.tell(tr('میکروفون خاموش است'))
+            self.tell(tr("میکروفون خاموش است"))
 
     def cloud_changed(self):
         if self.cloud.isChecked():
             try:
                 self.bridge.enable()
-                self.tell(tr('علامت\u200cگذاری از راه دور فعال شد'))
+                self.tell(tr("علامت\u200cگذاری از راه دور فعال شد"))
                 return
             except OSError:
                 self.cloud.setChecked(False)
-                self.tell(tr('پوشهٔ خصوصی نابو در دسترس نیست'))
+                self.tell(tr("پوشهٔ خصوصی نابو در دسترس نیست"))
                 return
         self.bridge.disable()
         self.disconnected()
@@ -399,7 +712,7 @@ class Toolbar(QWidget):
         self.cloud.setChecked(False)
         for board in self.boards.values():
             board.clear(cloud=True)
-        self.tell(tr('علامت\u200cگذاری از راه دور خاموش است'))
+        self.tell(tr("علامت\u200cگذاری از راه دور خاموش است"))
 
     def receive(self, cmd):
         board = self.boards.get(QApplication.primaryScreen())
@@ -410,7 +723,7 @@ class Toolbar(QWidget):
                 b.clear(cloud=True)
         else:
             board.draw(cmd, cloud=True)
-        self.tell(tr('یک فرمان رسم از نابو رسید'))
+        self.tell(tr("یک فرمان رسم از نابو رسید"))
         return True
 
     def closeEvent(self, event):

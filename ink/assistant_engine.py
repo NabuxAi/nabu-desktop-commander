@@ -75,7 +75,7 @@ def infer(task, png, pointer, history, settings, cancel):
         projector = next(p for p in files if "mmproj" in p.name)
     if not all(f.is_file() for f in (rt, weights, projector, binary())):
         raise FileNotFoundError("missing Pilot or vision model")
-    prompt = pilot(dict(op="prompt", task=task, history=history, observe=bool(settings.get("custom"))))
+    prompt = pilot(dict(op="prompt", task=task, history=history[-12:], observe=bool(settings.get("custom"))))
     env = dict(os.environ)
     if sys.platform == "linux":
         env["LD_LIBRARY_PATH"] = str(rt.parent)
@@ -152,7 +152,7 @@ def install(settings, cancel, status):
         status(tr('نصب موتور گفتار در محیط برنامه…'))
         reqs = (models.HERE / "speech-requirements.txt").read_text().splitlines()
         deps = []
-        if "tinyasr" in speech:
+        if "tinyasr" in speech and not models.bundled_tiny():
             deps.append(reqs[1].split(";")[0].strip())
         if any(n.startswith("whisper-") for n in speech):
             deps.append(reqs[0])

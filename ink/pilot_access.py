@@ -147,6 +147,30 @@ def update(path, expected, launcher, enable):
         raise ValueError("Settings changed while verifying the update")
 
 
+def update_drawing(path, expected, enable):
+    update_permission(path, expected, "allow_screen_draw", enable)
+
+
+def update_permission(path, expected, key, enable):
+    if key not in {"allow_desktop_control", "allow_screen_draw"}:
+        raise ValueError("Unrecognized local permission")
+    before, cfg = read_config(path)
+    if before != expected or type(enable) is not bool:
+        raise ValueError("Profile changed")
+    if (
+        any(k.casefold() == key and k != key for k in cfg)
+        or type(cfg.get(key, False)) is not bool
+    ):
+        raise ValueError("Ambiguous permission")
+    cfg[key] = enable
+    after = (
+        json.dumps(cfg, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
+    ).encode("utf8")
+    replace_checked(path, before, after)
+    if read_config(path)[0] != after:
+        raise ValueError("Could not verify local permission")
+
+
 def profiles():
     roots = [
         Path(os.environ[k]) / "NabuCommander"

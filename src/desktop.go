@@ -16,7 +16,7 @@ import (
 
 func isDesktopOperation(operation string) bool {
 	switch operation {
-	case checksOp, displayOffOp, brightnessOp, "open_url", "search_web", "open_folder", "open_app", "draw", "find_model", "android_tasker", "android_action", "android_file":
+	case checksOp, displayOffOp, brightnessOp, "open_url", "search_web", "open_folder", "open_app", "draw", "find_model", "media", "android_tasker", "android_action", "android_file":
 		return true
 	}
 	return false
@@ -76,6 +76,7 @@ func validateDesktopTarget(operation, target string) error {
 		_, err := parseBrightness(target)
 		return err
 	}
+	if operation == "media" && !validMedia(target) { return errors.New(mediaHelp) }
 	if operation == "find_model" && !inkFamily(target) {
 		return errors.New("invalid family. " + inkFindHelp)
 	}
@@ -157,6 +158,7 @@ func desktopJob(ctx context.Context, job *Job, cfg Config) Result {
 	if job.Operation == brightnessOp {
 		return brightnessJob(ctx, job, cfg)
 	}
+	if job.Operation == "media" { return mediaJob(ctx, job, cfg) }
 	if job.Operation == "find_model" {
 		return inkFind(ctx, job, cfg)
 	}

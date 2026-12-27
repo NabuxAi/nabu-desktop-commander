@@ -318,10 +318,11 @@ public static class NabuInput {
   [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, int data, UIntPtr extra);
 }
 '@
+[Console]::InputEncoding = [System.Text.UTF8Encoding]::new($false)
 $a = [Console]::In.ReadToEnd() | ConvertFrom-Json
 $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-function Move($x, $y) { [void][NabuInput]::SetCursorPos($b.X + [int]($x * ($b.Width - 1) / 1000), $b.Y + [int]($y * ($b.Height - 1) / 1000)); Start-Sleep -Milliseconds 50 }
-function Mouse($flags, $data) { [NabuInput]::mouse_event($flags, 0, 0, $data, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40 }
+function Move-NabuPointer($x, $y) { [void][NabuInput]::SetCursorPos($b.X + [int]($x * ($b.Width - 1) / 1000), $b.Y + [int]($y * ($b.Height - 1) / 1000)); Start-Sleep -Milliseconds 50 }
+function Send-NabuMouseEvent($flags, $data) { [NabuInput]::mouse_event($flags, 0, 0, $data, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40 }
 switch ($a.action) {
   'screenshot' {
     $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
@@ -332,13 +333,13 @@ switch ($a.action) {
     [Console]::Out.Write([Convert]::ToBase64String($ms.ToArray()))
   }
   'click' {
-    Move $a.x $a.y
+    Move-NabuPointer $a.x $a.y
     $f = @{ left = 2, 4; right = 8, 16; middle = 32, 64 }[$a.button]
-    for ($i = 0; $i -lt $a.count; $i++) { Mouse $f[0] 0; Mouse $f[1] 0 }
+    for ($i = 0; $i -lt $a.count; $i++) { Send-NabuMouseEvent $f[0] 0; Send-NabuMouseEvent $f[1] 0 }
   }
-  'move' { Move $a.x $a.y }
-  'drag' { Move $a.x $a.y; Mouse 2 0; Start-Sleep -Milliseconds 100; Move $a.x2 $a.y2; Mouse 4 0 }
-  'scroll' { Move $a.x $a.y; Mouse 0x0800 (-120 * $a.dy) }
+  'move' { Move-NabuPointer $a.x $a.y }
+  'drag' { Move-NabuPointer $a.x $a.y; Send-NabuMouseEvent 2 0; Start-Sleep -Milliseconds 100; Move-NabuPointer $a.x2 $a.y2; Send-NabuMouseEvent 4 0 }
+  'scroll' { Move-NabuPointer $a.x $a.y; Send-NabuMouseEvent 0x0800 (-120 * $a.dy) }
   'type' { [System.Windows.Forms.SendKeys]::SendWait($a.send) }
   'key' { [System.Windows.Forms.SendKeys]::SendWait($a.send) }
   'open_app' { Start-Process -FilePath $a.name }

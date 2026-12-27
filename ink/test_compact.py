@@ -116,6 +116,126 @@ class DesktopTest(unittest.TestCase):
         self.assertFalse(store.state["pending"])
         self.assertFalse(store.due(9999999999))
 
+    def test_compact_consent_is_scoped_to_task_mode_and_visibility(self):
+        s = self.b.session
+        s.settings.update(allow_desktop_control=True, vision="fixture")
+        with (
+            patch.object(QMessageBox, "question", return_value=QMessageBox.Yes) as ask,
+            patch.object(s, "next") as capture,
+        ):
+            for intent in (0, 1, 2):
+                self.h.intent = intent
+                self.h.dispatch("این فقط یک مکالمه است", spoken=True)
+                self.assertFalse(self.h.in_pilot)
+            ask.assert_not_called()
+            capture.assert_not_called()
+            for _ in range(2):
+                self.h.dispatch("click", spoken=True)
+                self.assertTrue(self.h.in_pilot)
+                s.stop()
+                self.h.task_done()
+            self.assertEqual(ask.call_count, 1)
+            self.assertEqual(capture.call_count, 2)
+            self.h.intent = 1
+            self.h.dispatch("guide here", spoken=True)
+            self.assertEqual(ask.call_count, 2)
+            self.r.park()
+            self.assertFalse(s.screen_grants)
+            self.assertFalse(s.screen_declined)
+
+    def test_decline_does_not_repeat_or_capture(self):
+        s = self.b.session
+        s.settings.update(allow_desktop_control=True)
+        with (
+            patch.object(QMessageBox, "question", return_value=QMessageBox.No) as ask,
+            patch.object(s, "next") as capture,
+        ):
+            for _ in range(3):
+                self.h.dispatch("click", spoken=True)
+            ask.assert_called_once()
+            capture.assert_not_called()
+            s.reset_screen_consent()
+            self.h.dispatch("click", spoken=True)
+            self.assertEqual(ask.call_count, 2)
+
+    def test_resume_on_completion_and_abort_on_hide(self):
+        h = self.h
+        s = self.b.session
+        s.settings.update(allow_desktop_control=True)
+        with (
+            patch.object(self.b.voice, "start_session") as start,
+            patch.object(s, "next"),
+            patch.object(QMessageBox, "question", return_value=QMessageBox.Yes),
+        ):
+            h.start()
+            self.b.voice.active.emit()
+            with patch.object(self.b.voice, "isRunning", return_value=True):
+                h.dispatch("click", spoken=True)
+            self.b.voice.finished.emit()
+            self.assertTrue(h.in_pilot and h.resume_requested)
+            h.task_done()
+            QTest.qWait(275)
+            self.assertEqual(start.call_count, 2)
+            self.assertTrue(self.b.mic.isChecked())
+            h.stop()
+            self.b.voice.finished.emit()
+            h.resume_requested = True
+            h.task_done()
+            self.r.park()
+            QTest.qWait(260)
+            self.assertEqual(start.call_count, 2)
+
+    def test_toolbar_live_and_stop_on_lock(self):
+        b = self.b
+        self.r.open_mode(0)
+        with (
+            patch.object(b.voice, "start_session"),
+            patch("pilot_modes.interactive", return_value=False),
+        ):
+            b.mic.click()
+            b.voice.active.emit()
+            self.assertIn("∞", b.timer_label.text())
+            self.assertFalse(b.countdown.isActive())
+            b.entry.setText("my draft")
+            b.voice.phrase.emit("hello")
+            self.assertEqual(b.entry.text(), "my draft")
+            b.session.checked_at = 0
+            b.session.poll()
+            self.assertFalse(b.mic.isChecked())
+            b.voice.finished.emit()
+
+    def test_packs_and_language_selection(self):
+        import tiny_languages as tl
+
+        self.assertEqual(len(tl.CHOICE), 94)
+        self.assertEqual(len(tl.PACKS), 38)
+        self.assertEqual(set(tl.CHOICE), set(tl.LABELS))
+        with patch.object(loc.sys, "platform", "win32"):
+            for code in tl.LABELS:
+                loc.set_tiny(code)
+                self.assertEqual(loc.tiny_code(), code)
+                self.assertEqual(loc.engine("whisper-tiny"), "tinyasr")
+            loc.set_tiny("ar-Gulf")
+            self.assertEqual(loc.speech_language(), "ar")
+            self.assertEqual(loc.LANG, "en")
+            self.h.make_menu().deleteLater()
+            with self.assertRaises(ValueError):
+                loc.set_tiny("unknown")
+            loc.set_tiny("")
+            self.assertEqual(loc.engine("vosk"), "whisper-tiny")
+
+    def test_voice_chrome_never_routes_to_desktop(self):
+        with (
+            patch.object(self.h, "chrome_command") as chrome,
+            patch.object(QMessageBox, "question") as ask,
+        ):
+            self.h.dispatch("کروم برو پایین", spoken=True)
+            chrome.assert_called_once_with({"op": "down"})
+            self.h.dispatch("Chrome, scroll up", spoken=True)
+            chrome.assert_called_with({"op": "up"})
+            ask.assert_not_called()
+            self.assertFalse(self.h.in_pilot)
+
     def test_position_and_opt_in(self):
         h = self.h
         self.assertEqual(loc.LANG, "en")
@@ -250,6 +370,115 @@ class DesktopTest(unittest.TestCase):
             self.assertFalse(self.b.isVisible())
             self.assertEqual(self.h.phase, "done")
             self.assertIsNone(self.b.session.pending)
+
+    def test_full_click_then_stop(self):
+        s = self.b.session
+        s.settings.update(allow_desktop_control=True, speed=250)
+        img = QImage(400, 250, QImage.Format_RGB32)
+        img.fill(Qt.green)
+        with (
+            patch.object(QMessageBox, "question", return_value=QMessageBox.Yes),
+            patch.object(s, "frame", return_value=img),
+            patch("pilot_ui.pilot", return_value={"applied": True}) as act,
+        ):
+            self.h.yolo(True, True)
+            self.assertTrue(s.full)
+            self.h.dispatch("click")
+            QTest.qWait(1500)
+            self.assertEqual(act.call_count, 1)
+            self.assertEqual(act.call_args.args[0]["op"], "session")
+            self.assertFalse(self.h.in_pilot)
+            self.assertTrue(s.armed())
+            self.h.dispatch("click")
+            QTest.qWait(240)
+            with patch("pilot_ui.shortcut_state", return_value=(True, False)):
+                s.poll()
+            QTest.qWait(750)
+            self.assertFalse(s.armed())
+            self.assertFalse(s.full)
+            self.assertEqual(act.call_count, 1)
+
+    def test_yolo_move_not_click_and_expiry(self):
+        s = self.b.session
+        s.settings.update(allow_desktop_control=True, speed=250)
+        img = QImage(400, 250, QImage.Format_RGB32)
+        img.fill(Qt.green)
+        with (
+            patch.object(QMessageBox, "question", return_value=QMessageBox.Yes),
+            patch.object(s, "frame", return_value=img),
+            patch("pilot_ui.pilot", return_value={"applied": True}) as act,
+        ):
+            self.h.yolo(True)
+            self.h.dispatch("scroll down")
+            QTest.qWait(1450)
+            self.assertEqual(act.call_count, 1)
+            self.assertEqual(act.call_args.args[0]["op"], "navigate")
+            self.h.dispatch("click")
+            QTest.qWait(350)
+            self.assertEqual(s.pending["action"], "click")
+            s.yolo_until = 1
+            s.poll()
+            self.assertFalse(s.armed())
+            self.assertIsNone(s.pending)
+            self.assertEqual(act.call_count, 1)
+
+    def test_standby_local_wake_and_lock(self):
+        with (
+            patch.object(QMessageBox, "question", return_value=QMessageBox.Yes),
+            patch.object(self.b.voice, "start_session") as start,
+        ):
+            self.h.listen_always(True)
+            start.assert_called_once()
+            self.b.voice.active.emit()
+            self.assertFalse(self.b.countdown.isActive())
+            board = self.b.boards[app.primaryScreen()]
+            self.b.voice.phrase.emit("دایره قرمز")
+            self.assertFalse(board.items)
+            self.b.voice.phrase.emit("نابو، دایره قرمز")
+            self.assertEqual(board.items[-1][1], "red")
+            self.b.session.checked_at = 0
+            with patch("pilot_modes.interactive", return_value=False):
+                self.b.session.poll()
+            self.assertFalse(self.h.standby)
+            self.assertFalse(self.b.mic.isChecked())
+            self.assertFalse(self.b.voice.continuous.is_set())
+
+    def test_no_unattended_sensitive_or_shell(self):
+        import pilot_modes as modes
+
+        for task, a in [
+            ("pay", dict(action="click")),
+            ("حذف", dict(action="click")),
+            ("example", dict(action="shell")),
+            ("example", dict(action="key", keys=["enter"])),
+        ]:
+            self.assertFalse(modes.can_automate(a, True, task, ""))
+        self.assertTrue(
+            modes.can_automate(dict(action="type", text="سلام"), True, "type", "")
+        )
+        self.assertFalse(
+            modes.can_automate(dict(action="type", text="سلام"), False, "type", "")
+        )
+        self.assertEqual(modes.wake_command("open calculator"), "")
+        self.assertEqual(modes.wake_command("Nabu, open calculator"), "open calculator")
+        self.assertEqual(modes.wake_command("توقف"), "stop")
+
+    def test_bundled_speech_without_ui_switch(self):
+        from tiny_windows import choose
+
+        with (
+            patch("desktop_locale.sys.platform", "win32"),
+            patch("models.bundled_tiny", return_value=True),
+        ):
+            self.h.use_persian(True)
+            self.assertEqual(loc.LANG, "en")
+            self.assertEqual(loc.engine("vosk"), "tinyasr")
+            self.assertEqual(loc.speech_language(), "fa")
+            self.h.use_persian(False)
+            self.assertEqual(loc.engine("vosk"), "whisper-tiny")
+        self.assertEqual(choose("", "دایره قرمز"), "دایره قرمز")
+        self.assertEqual(choose("نکش", "دایره قرمز"), "")
+        self.assertEqual(choose("", "کلیک کن"), "")
 
 
 class CommandTest(unittest.TestCase):
