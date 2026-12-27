@@ -1,0 +1,39 @@
+name: Pilot desktop upgrade test
+on:
+  push:
+    branches:
+      - release/ink-0.7.0-beta.12
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  upgrade:
+    name: Pilot 11 to 12 on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: release/ink-0.7.0-beta.11
+          path: baseline
+          persist-credentials: false
+          sparse-checkout: ink
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install UI test dependencies
+        run: python -m pip install PySide6-Essentials==6.8.3 numpy==2.2.6 psutil==7.2.2
+      - name: Check update validation and recovery
+        working-directory: ink
+        run: python -m unittest -v test_pilot_updates
+      - name: Build the desktop patch
+        run: python scripts/package-pilot-update.py 0.7.0-beta.12 --out dist
+      - name: Stage via the automatic timer, confirm, relaunch and roll back with a local feed
+        run: python scripts/test-pilot-upgrade.py --base baseline/ink --package dist/Nabu-Pilot-Desktop-0.7.0-beta.12.zip

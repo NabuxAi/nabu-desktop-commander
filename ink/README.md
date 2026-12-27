@@ -4,6 +4,12 @@ Desktop companion for Nabu Desktop Commander. The three modes are pen, screen gu
 
 ## Windows and Mac beta 11
 
+### Beta 12 application patch
+
+Once beta 12 has started from the beta 11 runtime, choose **Update report** from the indicator or tray. Wait for the report to change from **trial** to **confirmed**. Check that the base is 0.7.0-beta.11 and the running version is 0.7.0-beta.12. The local report includes the OS, architecture, package SHA-256, pending version and rollback status. Choose **Copy** to copy it. The app does not upload the report.
+
+برای بررسی نتیجه، روی آیکون نابو راست‌کلیک کن و «گزارش به‌روزرسانی» را باز کن. اگر مقدار running برابر 0.7.0-beta.12 و وضعیت confirmed باشد، برنامه با نسخهٔ تازه اجرا شده است. گزارش فقط با زدن «کپی» در کلیپ‌بورد ذخیره می‌شود.
+
 ### Automatic app updates
 
 Install beta 11 once using **Upgrade-Windows.cmd** on Windows or **Install-Mac.command** on Mac. Quit older versions completely first. Use the installed shortcut. An extracted copy launched directly from Downloads will not install updates.

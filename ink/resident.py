@@ -321,6 +321,7 @@ class Resident:
             from update_ui import Updater, title
             self.updater = Updater(self, pilot_updates.store)
             self.menu.addAction(title(), self.updater.show)
+            self.menu.addAction(self.update_report_label(), self.update_report)
         self.menu.addSeparator()
         self.menu.addAction(tr('توقف و بستن ابزارها'), self.park)
         self.menu.addAction(tr('خروج کامل'), self.quit)
@@ -340,6 +341,91 @@ class Resident:
                 self.startup(listen_once=sys.platform == "win32" and "--listen-once" in self.app.arguments())
         else:
             self.present()
+
+    def update_report_label(self):
+        from update_ui import t
+        return t("Update report", "گزارش به‌روزرسانی", "تقرير التحديث")
+
+    def update_report_text(self):
+        """Local diagnostics only. Include no account, host, session, or file names."""
+        import json
+        import platform
+        store = self.updater.store
+        active = store.state.get("current")
+        trial = store.state.get("trial")
+        ref = trial or active or {}
+        if ref.get("version") != store.running:
+            ref = {}
+        phase = "trial" if trial and ref else "confirmed" if ref else "base"
+        return json.dumps(
+            {
+                "app": "Nabu Pilot",
+                "os": platform.system(),
+                "arch": platform.machine(),
+                "base": pilot_updates.VERSION,
+                "running": store.running,
+                "status": phase,
+                "sha256": ref.get("sha256"),
+                "pending": (store.state.get("pending") or {}).get("version"),
+                "rollback_requested": bool(store.state.get("restore")),
+            },
+            indent=2,
+        )
+
+    def update_report(self):
+        from update_ui import t
+        from PySide6.QtWidgets import QDialog, QPlainTextEdit
+
+        dialog = QDialog(self.panel)
+        dialog.setWindowTitle(self.update_report_label())
+        dialog.setMinimumWidth(480)
+        dialog.setStyleSheet(CSS + """
+            QDialog {background: #1b1438;}
+            QPlainTextEdit {font-size: 13px; color:#e7e4fa; background:#281e48;
+                            border:1px solid #5f5087; border-radius:10px; padding:10px;}
+        """)
+        box = QVBoxLayout(dialog)
+        box.setContentsMargins(20, 18, 20, 18)
+        heading = label(self.update_report_label(), "brand")
+        box.addWidget(heading)
+        output = QPlainTextEdit()
+        output.setReadOnly(True)
+        output.setMinimumHeight(285)
+        box.addWidget(output)
+        info = label(t("Only copied when you choose Copy.", "فقط با زدن دکمهٔ کپی، گزارش کپی می‌شود.", "لن يُنسخ التقرير حتى تضغط على نسخ."))
+        box.addWidget(info)
+        row = QHBoxLayout()
+        box.addLayout(row)
+        copy = QPushButton(t("Copy", "کپی", "نسخ"))
+        copy.setObjectName("action")
+        close = QPushButton(t("Close", "بستن", "إغلاق"))
+        row.addStretch()
+        row.addWidget(copy)
+        row.addWidget(close)
+
+        def refresh():
+            report = self.update_report_text()
+            if output.toPlainText() != report:
+                output.setPlainText(report)
+
+        def copy_report():
+            refresh()
+            self.app.clipboard().setText(output.toPlainText())
+            info.setText(t("Copied", "کپی شد", "تم النسخ"))
+
+        copy.clicked.connect(copy_report)
+        close.clicked.connect(dialog.close)
+        loc.style(dialog)
+        output.setLayoutDirection(Qt.LeftToRight)
+        refresh()
+        timer = QTimer(dialog, interval=750)
+        timer.timeout.connect(refresh)
+        timer.start()
+        try:
+            dialog.exec()
+        finally:
+            timer.stop()
+            dialog.deleteLater()
 
     def activated(self, reason):
         if reason in (QSystemTrayIcon.Trigger, QSystemTrayIcon.DoubleClick):

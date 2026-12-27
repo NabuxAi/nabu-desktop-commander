@@ -608,6 +608,7 @@ class CompactVoice(QWidget):
         if getattr(self.ctl, "updater", None):
             from update_ui import title
             menu.addAction(title(), self.ctl.updater.show)
+            menu.addAction(self.ctl.update_report_label(), self.ctl.update_report)
         menu.addAction(loc.label("models"), lambda: self.ctl.configure())
         if ready_cue.WINDOWS:
             from launch_settings import review
