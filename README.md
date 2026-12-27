@@ -2,6 +2,14 @@
 
 MIT-licensed self-hosted development connector for explicitly enrolled machines. Go 1.25+. Use a dedicated non-admin account and only authorized devices. No hidden installation, elevation or OS permission bypass.
 
+## Turn off both Windows monitors
+
+Use **Monitor brightness → Turn off both monitors** in Pilot, run `nabu-commander.exe display_off both`, or build the offline shortcut from `src` with `go build -ldflags="-H windowsgui" -o Nabu-Monitors-Off.exe ./cmd/monitors-off` on Windows. Move the mouse or press a key to wake the displays. The PC stays running and its power plan and brightness levels are unchanged. Windows may apply an existing lock policy.
+
+The command checks for exactly two active Windows display paths, including cloned targets. It sends one Windows monitor standby request. No DDC/CI, shell access, screen capture or simulated input is needed. Windows reports one power state for the session. A successful result requires `active_targets=2`, `sent=true` and `session_off=true`. This does not measure the physical backlights. An error after dispatch can mean that the state could not be confirmed. Do not automatically repeat an uncertain command.
+
+For cloud use, update the gateway and agent. Enable **Allow remote standby of both monitors this session** locally or set `allow_remote_display_off` in the Windows agent configuration. This independent permission defaults to off. Check that both tool discovery and the selected Windows device advertise `display_off`. Send `desktop_action` with the device ID, operation `display_off` and path `both`. Read the returned request ID with `request_result` and check the exit code and JSON in stdout. Requests expire after 20 seconds and cannot carry over into a new session.
+
 ## Windows monitor brightness
 
 Open **Monitor brightness** from the Pilot indicator menu or the Cloud panel. Use a slider or enter a percentage, then choose **Apply**. Select the checkbox for linked adjustments, or click **Both to 0%** to set both panels to their hardware minimum. Monitor 1 is the leftmost display in the Windows desktop layout. Vertically stacked displays are ordered from top to bottom. Mirrored panels sharing a single logical screen use the driver’s physical order.

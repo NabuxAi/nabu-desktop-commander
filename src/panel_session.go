@@ -23,6 +23,7 @@ type panelGrant struct {
 	Models     []string          `json:"models"`
 	Draw       bool              `json:"draw"`
 	Brightness bool              `json:"brightness"`
+	DisplayOff bool              `json:"display_off"`
 }
 
 func panelConfig(base Config, raw []byte) (Config, error) {
@@ -57,7 +58,7 @@ func panelConfig(base Config, raw []byte) (Config, error) {
 			return Config{}, bad
 		}
 	}
-	return Config{Server: base.Server, DeviceID: base.DeviceID, Token: base.Token, AllowDesktopNavigation: g.Navigate, DesktopApps: g.Apps, DesktopFolderRoot: g.Folder, ModelSearchRoots: g.Models, AllowScreenDraw: g.Draw, AllowRemoteBrightness: g.Brightness && runtime.GOOS == "windows"}, nil
+	return Config{Server: base.Server, DeviceID: base.DeviceID, Token: base.Token, AllowDesktopNavigation: g.Navigate, DesktopApps: g.Apps, DesktopFolderRoot: g.Folder, ModelSearchRoots: g.Models, AllowScreenDraw: g.Draw, AllowRemoteBrightness: g.Brightness && runtime.GOOS == "windows", AllowRemoteDisplayOff: g.DisplayOff && runtime.GOOS == "windows"}, nil
 }
 
 func readPanelGrant(base Config, r io.Reader, stop func()) (Config, error) {

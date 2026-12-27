@@ -70,10 +70,10 @@ func publicCloudTools() []any {
 	add("device_status", "List my linked computers, last contact, online status and enabled desktop actions.", map[string]any{}, nil, true)
 	add("recent_requests", "Show my recent desktop requests and their status.", map[string]any{}, nil, true)
 	add("request_result", "Read the result of one of my requests.", map[string]any{"id": map[string]string{"type": "string"}}, []string{"id"}, true)
-	add("desktop_action", "Open a web address, search Google, open a configured app or a workspace folder, draw a temporary shape, or find model filenames in approved folders on a selected online computer. Read or set monitor brightness only on a Windows device that advertises brightness.", map[string]any{
+	add("desktop_action", "Open a web address, search Google, open a configured app or a workspace folder, draw a temporary shape, or find model filenames in approved folders on a selected online computer. Read or set monitor brightness only on a Windows device that advertises brightness. Turn off both displays on an authorized Windows computer.", map[string]any{
 		"device_id": map[string]string{"type": "string"},
-		"operation": map[string]any{"type": "string", "enum": []string{"open_url", "search_web", "open_app", "open_folder", "draw", "find_model", brightnessOp}},
-		"path":      map[string]string{"type": "string", "description": "HTTP(S) URL, search terms, approved app name, or folder path. " + inkHelp + " " + inkFindHelp + " " + brightnessHelp},
+		"operation": map[string]any{"type": "string", "enum": []string{"open_url", "search_web", "open_app", "open_folder", "draw", "find_model", brightnessOp, displayOffOp}},
+		"path":      map[string]string{"type": "string", "description": "HTTP(S) URL, search terms, approved app name, or folder path. " + inkHelp + " " + inkFindHelp + " " + brightnessHelp + " " + displayOffHelp},
 	}, []string{"device_id", "operation", "path"}, false)
 	if publicBrowserEnabled(){tools=append(tools,browserToolDefinition(true),publicBrowserResultTool())}
 	return append(tools, commanderProfileTool())
@@ -248,7 +248,7 @@ func (g *Gateway) publicNavigationJobs(w http.ResponseWriter,r *http.Request) {
  for _,j:=range g.state.Jobs {
   if !g.jobVisible(r,j)||!isDesktopOperation(j.Operation){continue}
   c:=*j
-  if c.Status=="queued"&&(brightnessExpired(&c)||time.Since(c.Created)>=time.Hour){c.Status="expired"}
+  if c.Status=="queued"&&(desktopRequestExpired(&c)||time.Since(c.Created)>=time.Hour){c.Status="expired"}
   if c.Status=="running"&&time.Since(c.Started)>time.Duration(c.Timeout+60)*time.Second{c.Status="unknown"}
   c.Result=nil;c.Data=""
   out=append(out,c)
@@ -262,7 +262,7 @@ func (g *Gateway) publicNavigationJob(w http.ResponseWriter,r *http.Request) {
  j:=g.state.Jobs[r.PathValue("id")]
  if !g.jobVisible(r,j)||!isDesktopOperation(j.Operation){fail(w,404,"not found");return}
  c:=*j
- if c.Status=="queued"&&(brightnessExpired(&c)||time.Since(c.Created)>=time.Hour){c.Status="expired"}
+ if c.Status=="queued"&&(desktopRequestExpired(&c)||time.Since(c.Created)>=time.Hour){c.Status="expired"}
  if c.Status=="running"&&time.Since(c.Started)>time.Duration(c.Timeout+60)*time.Second{c.Status="unknown"}
  c.Data=""
  write(w,200,c)

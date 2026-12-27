@@ -16,7 +16,7 @@ import (
 
 func isDesktopOperation(operation string) bool {
 	switch operation {
-	case brightnessOp, "open_url", "search_web", "open_folder", "open_app", "draw", "find_model", "android_tasker", "android_action", "android_file":
+	case displayOffOp, brightnessOp, "open_url", "search_web", "open_folder", "open_app", "draw", "find_model", "android_tasker", "android_action", "android_file":
 		return true
 	}
 	return false
@@ -65,6 +65,9 @@ func desktopURL(target string) (*url.URL, error) {
 func validateDesktopTarget(operation, target string) error {
 	if target == "" || len(target) > 2048 || strings.IndexFunc(target, unicode.IsControl) >= 0 {
 		return errors.New("enter a destination between 1 and 2048 bytes")
+	}
+	if operation == displayOffOp && target != "both" {
+		return errors.New(displayOffHelp)
 	}
 	if operation == brightnessOp {
 		_, err := parseBrightness(target)
@@ -142,6 +145,9 @@ func desktopCommand(ctx context.Context, job *Job, cfg Config) (*exec.Cmd, error
 }
 
 func desktopJob(ctx context.Context, job *Job, cfg Config) Result {
+	if job.Operation == displayOffOp {
+		return displayOffJob(ctx, job, cfg)
+	}
 	if job.Operation == brightnessOp {
 		return brightnessJob(ctx, job, cfg)
 	}

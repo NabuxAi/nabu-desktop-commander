@@ -68,3 +68,28 @@ class BrightnessTest(unittest.TestCase):
         self.assertFalse(c.grant("pc")["navigate"])
         c.stop()
         self.assertNotIn("brightness", c.grant("pc"))
+
+    def test_standby_is_independent_from_ddc_and_requires_verification(self):
+        self.result([], 1)
+        d = self.dialog
+        self.assertTrue(d.power_off.isEnabled())
+        d.power_off.click()
+        self.assertEqual(self.launch.call_args.args[-1], ["display_off", "both"])
+        self.result(dict(sent=True, active_targets=2, session_off=False))
+        failure = d.message.text()
+        d.power_off.click()
+        self.result(dict(sent=True, active_targets=2, session_off=True))
+        self.assertNotEqual(failure, d.message.text())
+
+    def test_standby_session_does_not_grant_brightness_or_input(self):
+        with patch.object(panel.sys, "platform", "win32"):
+            c = panel.Cloud()
+        self.addCleanup(c.deleteLater)
+        self.assertNotIn("display_off", c.grant("pc"))
+        c.web.setChecked(False)
+        c.display_off.setChecked(True)
+        self.assertTrue(c.grant("pc")["display_off"])
+        self.assertNotIn("brightness", c.grant("pc"))
+        self.assertFalse(c.grant("pc")["navigate"])
+        c.stop()
+        self.assertNotIn("display_off", c.grant("pc"))

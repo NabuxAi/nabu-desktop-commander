@@ -18,6 +18,7 @@
   "allow_remote_input": false,
   "allow_remote_audio": false,
   "allow_remote_brightness": false,
+  "allow_remote_display_off": false,
   "allow_browser": false,
   "browser_entry": "",
   "browser_allowed_hosts": []

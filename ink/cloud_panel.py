@@ -175,11 +175,14 @@ class MonitorBrightness(QDialog):
         self.minimum = QPushButton(monitor_text("Both to 0%", "هر دو روی صفر", "أدنى سطوع للشاشتين"))
         self.minimum.setObjectName("minimum")
         self.minimum.clicked.connect(lambda: self.request("both", "0"))
+        self.power_off = QPushButton(monitor_text("Turn off both monitors", "خاموش کردن هر دو مانیتور", "إطفاء الشاشتين"))
+        self.power_off.clicked.connect(lambda: self.request("display_off", "both"))
         self.refresh = QPushButton(monitor_text("Refresh", "بازخوانی", "تحديث"))
         self.refresh.clicked.connect(lambda: self.request("status"))
         actions.addWidget(self.minimum)
         actions.addWidget(self.refresh)
         box.addLayout(actions)
+        box.addWidget(self.power_off)
         self.message = QLabel()
         self.message.setWordWrap(True)
         self.message.hide()
@@ -201,6 +204,14 @@ class MonitorBrightness(QDialog):
     def request(self, *args):
         if self.proc.state() != QProcess.NotRunning:
             return
+        if args == ("display_off", "both"):
+            self.targets = ()
+            self.setEnabled(False)
+            self.message.show()
+            self.message.setText(monitor_text("Turning off both monitors…", "در حال خاموش کردن هر دو مانیتور…", "جارٍ إطفاء الشاشتين…"))
+            self.limit.start()
+            self.proc.start(str(binary()), list(args))
+            return
         self.targets = (1, 2) if args[0] in ("both", "status") else (int(args[0]),)
         self.setEnabled(False)
         self.message.show()
@@ -215,6 +226,20 @@ class MonitorBrightness(QDialog):
     def finished(self, code, *unused):
         self.limit.stop()
         self.setEnabled(True)
+        if not self.targets:
+            try:
+                report = json.loads(bytes(self.proc.readAllStandardOutput()))
+            except ValueError:
+                report = None
+            if (code == 0 and isinstance(report, dict) and report.get("active_targets") == 2
+                    and report.get("sent") is True and report.get("session_off") is True):
+                self.message.setText(monitor_text("Windows confirmed display standby.", "ویندوز خاموشی نمایشگرها را تأیید کرد.", "أكّد ويندوز إطفاء الشاشتين."))
+            else:
+                self.message.setText(monitor_text(
+                    "Standby not confirmed. Check that Windows has two active displays.",
+                    "خاموشی تأیید نشد. تعداد نمایشگرهای فعال ویندوز را بررسی کن.",
+                    "تعذر تأكيد الإطفاء. تأكد من وجود شاشتين نشطتين في ويندوز."))
+            return
         try:
             rows = json.loads(bytes(self.proc.readAllStandardOutput()))
             readings = {v["monitor"]: v for v in rows if isinstance(v, dict)}
@@ -288,6 +313,7 @@ class Cloud(QWidget):
             top.addWidget(btn)
         stack.addLayout(top)
         self.brightness = None
+        self.display_off = None
         if sys.platform == "win32":
             local = QPushButton(monitor_text("Monitor brightness", "روشنایی مانیتورها", "سطوع الشاشات"))
             local.clicked.connect(lambda: show_brightness(self))
@@ -307,6 +333,11 @@ class Cloud(QWidget):
                 "اجازهٔ تغییر نور مانیتورها از راه دور در این نشست",
                 "السماح بتغيير السطوع عن بُعد خلال هذه الجلسة"))
             opts.addWidget(self.brightness)
+            self.display_off = QCheckBox(monitor_text(
+                "Allow remote standby of both monitors this session",
+                "اجازهٔ خاموش کردن هر دو مانیتور از راه دور در این نشست",
+                "السماح بإطفاء الشاشتين عن بُعد خلال هذه الجلسة"))
+            opts.addWidget(self.display_off)
         row = QHBoxLayout()
         for name, f in (
             (tr('برنامه'), self.pick_app),
@@ -436,6 +467,7 @@ class Cloud(QWidget):
             apps=dict(self.apps) if nav else {},
             models=list(self.roots),
             draw=self.draw.isChecked(),
+            **({"display_off": True} if self.display_off is not None and self.display_off.isChecked() else {}),
             **({"brightness": True} if self.brightness is not None and self.brightness.isChecked() else {}),
         )
 
@@ -451,7 +483,7 @@ class Cloud(QWidget):
             }[state]
         )
         if (self.launch and state == "online" and self.brightness is not None
-                and self.brightness.isChecked() and not self.proc):
+                and (self.brightness.isChecked() or self.display_off.isChecked()) and not self.proc):
             self.message.setText(monitor_text(
                 "An agent is already connected. End that session before starting this one.",
                 "یک عامل دیگر متصل است. ابتدا اتصال قبلی را در این کامپیوتر قطع کن.",
@@ -477,6 +509,8 @@ class Cloud(QWidget):
                     monitor_text("Read and change monitor brightness",
                         "خواندن و تغییر روشنایی مانیتورها", "قراءة سطوع الشاشات وتغييره")
                     if grant.get("brightness") else "",
+                    monitor_text("Turn off both monitors", "خاموش کردن هر دو مانیتور", "إطفاء الشاشتين")
+                    if grant.get("display_off") else "",
                     *grant["apps"].values(),
                     grant["folder"],
                     *(tr('نام مدل\u200cها در ') + p for p in self.roots),
@@ -527,6 +561,7 @@ class Cloud(QWidget):
     def stop(self):
         if self.brightness is not None:
             self.brightness.setChecked(False)
+            self.display_off.setChecked(False)
         self.timer.stop()
         p, self.proc = self.proc, None
         if p:

@@ -41,7 +41,9 @@ func parseBrightness(path string) (brightnessRequest, error) {
 	return brightnessRequest{}, errors.New(brightnessHelp)
 }
 
-func desktopRequestExpired(j *Job) bool { return inkExpired(j) || brightnessExpired(j) }
+func desktopRequestExpired(j *Job) bool {
+	return inkExpired(j) || brightnessExpired(j) || displayOffExpired(j)
+}
 
 func brightnessExpired(j *Job) bool {
 	return j.Operation == brightnessOp && (j.Created.IsZero() || time.Since(j.Created) >= time.Minute || time.Until(j.Created) > 5*time.Second)
