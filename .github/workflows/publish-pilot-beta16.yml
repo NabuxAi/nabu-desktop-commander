@@ -1,0 +1,71 @@
+name: Publish Pilot beta 16 with PowerShell
+on:
+  push:
+    branches: ['release/pilot-beta.16-publish']
+    paths:
+      - .github/workflows/publish-pilot-beta16.yml
+      - scripts/Publish-PilotBeta16.ps1
+permissions:
+  contents: read
+concurrency:
+  group: publish-pilot-beta-16
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: pwsh
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  QT_QPA_PLATFORM: offscreen
+jobs:
+  verify:
+    if: github.repository == 'NabuxAi/nabu-desktop-commander'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Reproduce the tested beta 16 ZIP and verify its digest
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python scripts/package-pilot-update.py 0.7.0-beta.16 --out scripts
+          & ./scripts/Publish-PilotBeta16.ps1
+      - name: Run the update tests with local fixtures
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m pip install PySide6-Essentials==6.8.3 numpy==2.2.6 psutil==7.2.2
+          Push-Location ink
+          try { python -m unittest -v test_pilot_updates } finally { Pop-Location }
+          foreach ($platform in @('win32','darwin')) {
+            python scripts/test-pilot-upgrade.py --base ink --package scripts/Nabu-Pilot-Desktop-0.7.0-beta.16.zip --simulate $platform
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pilot-beta16-verified
+          path: scripts/Nabu-Pilot-Desktop-0.7.0-beta.16.zip
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: release
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: pilot-beta16-verified
+          path: scripts
+      - name: Publish only the pinned beta 16 commit and verified release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          & ./scripts/Publish-PilotBeta16.ps1 -Publish -EnableImmutableReleases
