@@ -100,6 +100,7 @@ type Gateway struct {
 	notify chan struct{}
 }
 type Config struct {
+	AllowDownloadsList bool `json:"allow_downloads_list,omitempty"`
 	CloudCommandAliases map[string][]string `json:"cloud_command_aliases,omitempty"`
 	AllowRemoteScreenshot bool `json:"allow_remote_screenshot"`
 	CloudAdvancedOptIns []CloudAdvancedCapability `json:"cloud_advanced_opt_ins,omitempty"`
@@ -671,6 +672,16 @@ func (g *Gateway) result(w http.ResponseWriter, r *http.Request) {
 		fail(w, 409, "not dispatched")
 		return
 	}
+	if j.Operation == downloadsOp {
+		if !downloadsDispatchAllowed(d, j) {
+			fail(w, 409, "authorization expired or revoked")
+			return
+		}
+		if !validDownloadsResult(in) {
+			fail(w, 409, "invalid downloads result")
+			return
+		}
+	}
 	advancedResult, err := g.prepareAdvancedResult(j, &in)
 	if err != nil {fail(w,400,err.Error());return}
 	attachment, err := g.prepareMobileAttachment(j, &in)
@@ -804,6 +815,9 @@ func (l *limited) Write(p []byte) (int, error) {
 	return n, nil
 }
 func execute(ctx context.Context, j *Job, cfg Config) Result {
+	if j.Operation == downloadsOp {
+		return executeDownloads(ctx, j, cfg)
+	}
 	if advancedJobCapability(j.Operation)!="" {return executeAdvancedJob(ctx,j,cfg)}
 	if j.Operation == "pilot" { return pilotExecute(ctx,j,cfg) }
 	if j.Operation == "desktop_control" { return executeDesktopControl(ctx,j,cfg) }
@@ -912,6 +926,9 @@ func agent(args []string) error {
 	host, _ := os.Hostname()
 	hb := Heartbeat{Host: host, OS: runtime.GOOS, Arch: runtime.GOARCH, ExecEnabled: cfg.AllowExec, FileEnabled: cfg.FileRoot != ""}
 	hb.DesktopActions, hb.DesktopApps = desktopCapabilities(cfg)
+	if runtime.GOOS == "windows" && cfg.AllowDownloadsList {
+		hb.DesktopActions = append(hb.DesktopActions, downloadsOp)
+	}
 	hb.DesktopActions = append(hb.DesktopActions, controlCapabilities(cfg)...)
 	hb.CloudAdvancedOptIns = cloudAdvancedLocalOptIns(cfg)
  hb.DesktopActions = append(hb.DesktopActions, browserCapabilities(cfg)...)

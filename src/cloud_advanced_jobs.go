@@ -57,6 +57,7 @@ func advancedDeviceAllowed(d *Device,subject,scopes,op string)bool{
 }
 
 func advancedJobDispatchAllowed(d *Device,j *Job)bool{
+ if j.Operation==downloadsOp{return downloadsDispatchAllowed(d,j)}
  cap:=advancedJobCapability(j.Operation)
  if cap==""{return true}
  return cloudAdvancedControlEnabled() && j.CloudSubject==j.Owner &&

@@ -15,23 +15,23 @@ import (
 
 
 func publicProtectedResource(w http.ResponseWriter, r *http.Request) {
-	write(w, 200, map[string]any{"resource": nabuOrigin + "/mcp", "authorization_servers": []string{nabuIssuer}, "scopes_supported": []string{"openid", "profile"}, "bearer_methods_supported": []string{"header"}})
+	write(w, 200, map[string]any{"resource": nabuOrigin + "/mcp", "authorization_servers": []string{nabuIssuer}, "scopes_supported": publicResourceScopes(), "bearer_methods_supported": []string{"header"}})
 }
 
-func publicCloudOwner(r *http.Request) string {
+func publicCloudOwner(r *http.Request) (string, downloadAuth) {
 	access := bearer(r)
 	if !sso.enabled() || len(access) < 32 || len(access) > 16384 {
-		return ""
+		return "", downloadAuth{}
 	}
 	form := url.Values{"client_id": {nabuClient}, "client_secret": {sso.secret}, "token": {access}}
 	req, err := http.NewRequestWithContext(r.Context(), "POST", nabuIssuer+"/oauth/introspect", strings.NewReader(form.Encode()))
 	if err != nil {
-		return ""
+		return "", downloadAuth{}
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	response, err := sso.client.Do(req)
 	if err != nil {
-		return ""
+		return "", downloadAuth{}
 	}
 	var claims struct {
 		Active bool
@@ -43,9 +43,9 @@ func publicCloudOwner(r *http.Request) string {
 		Exp    int64
 	}
 	if nabuDecode(response, &claims) != nil || !claims.Active || claims.Client != cloudClient || claims.Aud != cloudClient || claims.Use != "access" || !publicCloudScope(claims.Scope, "openid") || !publicCloudScope(claims.Scope, "profile") || claims.Exp <= time.Now().Unix() || !sso.permits(claims.Sub) || strings.HasPrefix(claims.Sub, "client:") {
-		return ""
+		return "", downloadAuth{}
 	}
-	return claims.Sub
+	return claims.Sub, downloadAuth{claims.Scope, time.Unix(claims.Exp, 0)}
 }
 
 func publicCloudScope(scopes, want string) bool {
@@ -76,6 +76,9 @@ func publicCloudTools() []any {
 		"path":      map[string]string{"type": "string", "description": "HTTP(S) URL, search terms, approved app name, or folder path. " + inkHelp + " " + inkFindHelp},
 	}, []string{"device_id", "operation", "path"}, false)
 	if publicBrowserEnabled(){tools=append(tools,browserToolDefinition(true),publicBrowserResultTool())}
+	if downloadsEnabled() {
+		tools = append(tools, downloadsTools()...)
+	}
 	return append(tools, commanderProfileTool())
 }
 
@@ -184,9 +187,10 @@ func (g *Gateway) publicCloudMCP(w http.ResponseWriter, r *http.Request) {
 	}
 	// Schema discovery is public. No account data or action is public.
 	owner := ""
+	var auth downloadAuth
 	if req.Method == "tools/call" {
 		w.Header().Set("Cache-Control", "no-store")
-		owner = publicCloudOwner(r)
+		owner, auth = publicCloudOwner(r)
 		if owner == "" {
 			publicLoginRequired(w, req.ID, r.Header.Get("Authorization") != "")
 			return
@@ -232,6 +236,10 @@ func (g *Gateway) publicCloudMCP(w http.ResponseWriter, r *http.Request) {
 				break
 			}
 			response["result"] = profile
+			break
+		}
+		if call.Name == downloadsOp || call.Name == downloadsResultOp {
+			response["result"] = g.downloadsCall(owner, auth, call.Name, call.Arguments)
 			break
 		}
 		response["result"] = g.publicCloudCall(r, owner, req.Params)
