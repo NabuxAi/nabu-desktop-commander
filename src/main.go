@@ -1070,10 +1070,12 @@ func admin(args []string) error {
 func main() {
 	log.SetFlags(log.LstdFlags | log.LUTC)
 	if len(os.Args) < 2 {
-		os.Args = append(os.Args, "connect")
+		os.Args = append(os.Args, accessDefault)
 	}
 	var e error
 	switch os.Args[1] {
+	case "access":
+		e = runAccess()
 	case "connect":
 		e = connectDesktopProfile(false,os.Args[2:])
 	case "verify":
