@@ -2,6 +2,12 @@
 
 Desktop companion for Nabu Desktop Commander. The three modes are pen, screen guidance, and supervised computer use. GUI-Owl 1.5 is a selectable local provider. The Nabu Pilot engine prepares the prompt, validates each proposed action and dispatches locally approved input. No proprietary model weights are included.
 
+## Desktop patch 0.7.0-beta.16 for the beta 15 runtime
+
+This patch adds the automatic check setting, UTC time of the last check and result to **Update report**. It does not change permissions, collect extra device data, or restart the app automatically. A successful check alone does not prove installation.
+
+To verify, first start a full installation of 0.7.0-beta.15 on Windows x64 or on a Mac. Wait for App updates to show the staged update. After saving your work, quit Pilot from the tray or menu bar and reopen it. Allow five seconds for startup confirmation. In Update report, verify running 0.7.0-beta.16, status confirmed, no pending update and the asset digest from the published release. A pending package is applied on restart. Earlier installers need a full runtime upgrade first.
+
 ## Windows x64 beta 15
 
 Run Upgrade-Windows.cmd from the extracted desktop bundle. Close any older standalone Access window first. Open Windows access in Pilot, choose permissions and select Connect. Keep the authenticated private connection tab open and match its account code on first use. The shared desktop core handles the session. No additional Access application is required.

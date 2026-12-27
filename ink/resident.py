@@ -386,6 +386,19 @@ class Resident:
         ref = trial or active or {}
         if ref.get("version") != store.running:
             ref = {}
+        from datetime import datetime, timezone
+
+        checked = store.state.get("checked")
+        try:
+            last = (datetime.fromtimestamp(checked, timezone.utc).isoformat(timespec="seconds")
+                    if isinstance(checked, (int, float)) and checked > 0 else None)
+        except (OverflowError, OSError, ValueError):
+            last = None
+        failure = store.state.get("error")
+        if failure:
+            check = failure if failure in ("disk", "offline", "rejected") else "error"
+        else:
+            check = "ok" if last else "never"
         phase = "trial" if trial and ref else "confirmed" if ref else "base"
         return json.dumps(
             {
@@ -395,6 +408,9 @@ class Resident:
                 "base": pilot_updates.VERSION,
                 "running": store.running,
                 "status": phase,
+                "automatic_checks": store.state.get("enabled", True) is True,
+                "last_check_utc": last,
+                "last_check_result": check,
                 "sha256": ref.get("sha256"),
                 "pending": (store.state.get("pending") or {}).get("version"),
                 "rollback_requested": bool(store.state.get("restore")),
@@ -420,7 +436,7 @@ class Resident:
         box.addWidget(heading)
         output = QPlainTextEdit()
         output.setReadOnly(True)
-        output.setMinimumHeight(285)
+        output.setMinimumHeight(330)
         box.addWidget(output)
         info = label(t("Only copied when you choose Copy.", "فقط با زدن دکمهٔ کپی، گزارش کپی می‌شود.", "لن يُنسخ التقرير حتى تضغط على نسخ."))
         box.addWidget(info)

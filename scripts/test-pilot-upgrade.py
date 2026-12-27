@@ -105,6 +105,9 @@ def child(args):
                         details["status"] == "confirmed" and details["sha256"] == digest
                     )
                     assert details["base"] == BASE and details["running"] == TARGET
+                    assert details["automatic_checks"] is True
+                    assert details["last_check_result"] == "ok"
+                    assert details["last_check_utc"].endswith("+00:00")
                     report["state"] = details["status"]
                     report["sha256"] = digest
                     if mode == "confirmed":
