@@ -11,6 +11,7 @@ func TestPanelAccessScopeIsolation(t *testing.T) {
 		p   panelAccess
 		ops string
 	}{
+		{panelAccess{DisplayOff: true}, "display_off"},
 		{panelAccess{Files: true}, "downloads list search read create edit move folder mkdir"},
 		{panelAccess{Screen: true}, "screen"},
 		{panelAccess{Input: true}, "input"},

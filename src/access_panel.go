@@ -14,14 +14,17 @@ import (
 // Set by the local Pilot panel at the beginning of one foreground session.
 // No remote request can change these choices.
 type panelAccess struct {
-	Files  bool `json:"files"`
-	Screen bool `json:"screen"`
-	Input  bool `json:"input"`
-	Apps   bool `json:"apps"`
+	DisplayOff bool `json:"display_off,omitempty"`
+	Files      bool `json:"files"`
+	Screen     bool `json:"screen"`
+	Input      bool `json:"input"`
+	Apps       bool `json:"apps"`
 }
 
 func (p panelAccess) allowed(op string) bool {
 	switch op {
+	case displayOffOp:
+		return p.DisplayOff
 	case "status":
 		return true
 	case "downloads", "list", "search", "read", "create", "edit", "move", "folder", "mkdir":

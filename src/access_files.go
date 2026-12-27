@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"nabulink/internal/displaypower"
 	"os"
 	"path/filepath"
 	"sort"
@@ -17,7 +18,7 @@ import (
 
 // Account access is an interactive, locally authorized channel. No command
 // interpreter, arbitrary executables, file deletion or remote configuration.
-const accessVersion = "0.7.0-beta.15"
+const accessVersion = "0.7.0-beta.17"
 const accessLimit = 128 * 1024
 
 type accessRequest struct {
@@ -250,6 +251,16 @@ func (a localAccess) perform(ctx context.Context, req accessRequest) accessOutpu
 		return accessFail("session ended")
 	}
 	switch req.Op {
+	case displayOffOp:
+		if req != (accessRequest{Op: displayOffOp}) {
+			return accessFail("unexpected display power arguments")
+		}
+		state, err := displaypower.Off(ctx)
+		report := accessOutput{"active_targets": state.ActiveTargets, "sent": state.Sent, "session_off": state.SessionOff}
+		if err != nil {
+			report["error"] = err.Error()
+		}
+		return report
 	case "diagnostic":
 		return accessDiagnostics(ctx, req.Query)
 	case "status":

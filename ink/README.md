@@ -1,4 +1,10 @@
-# Nabu Ink & Pilot · 0.7.0-beta.15
+# Nabu Ink & Pilot · 0.7.0-beta.17
+
+## Dual monitor standby on Windows
+
+Install this full Windows build. The Python-only updater cannot replace the native agent. In **Windows access**, enable **Both monitors** and connect. This permission is separate from files, input, screenshots and audio. It resets when the session ends. Request `display_off` with the exact connected host using `nabu_access_action`. Use the request ID with `nabu_access_result`. On the Commander cloud route use operation `display_off` with path `both` on an opted-in PC. Both routes require two active Windows targets. A confirmed result has `active_targets=2`, `sent=true` and `session_off=true`. Windows reports one session state. Do not retry if delivery is uncertain. Use the mouse or keyboard to wake the displays.
+
+For a local one-time action, run Nabu-Monitors-Off.exe. This shortcut needs no network or remote access grant.
 
 Desktop companion for Nabu Desktop Commander. The three modes are pen, screen guidance, and supervised computer use. GUI-Owl 1.5 is a selectable local provider. The Nabu Pilot engine prepares the prompt, validates each proposed action and dispatches locally approved input. No proprietary model weights are included.
 

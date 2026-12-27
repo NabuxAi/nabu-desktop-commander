@@ -72,8 +72,8 @@ func publicCloudTools() []any {
 	add("request_result", "Read the result of one of my requests.", map[string]any{"id": map[string]string{"type": "string"}}, []string{"id"}, true)
 	add("desktop_action", "Open a web address, search Google, open a configured app or a workspace folder, draw a temporary shape, control approved local media or find model filenames in approved folders on a selected online computer.", map[string]any{
 		"device_id": map[string]string{"type": "string"},
-		"operation": map[string]any{"type": "string", "enum": []string{"open_url", "search_web", "open_app", "open_folder", "draw", "find_model", "media"}},
-		"path":      map[string]string{"type": "string", "description": "HTTP(S) URL, search terms, approved app name, or folder path. " + inkHelp + " " + inkFindHelp + " " + mediaHelp},
+		"operation": map[string]any{"type": "string", "enum": []string{"open_url", "search_web", "open_app", "open_folder", "draw", "find_model", "media", brightnessOp, displayOffOp}},
+		"path":      map[string]string{"type": "string", "description": "HTTP(S) URL, search terms, approved app name, or folder path. " + inkHelp + " " + inkFindHelp + " " + mediaHelp + " " + brightnessHelp + " " + displayOffHelp},
 	}, []string{"device_id", "operation", "path"}, false)
 	if publicBrowserEnabled(){tools=append(tools,browserToolDefinition(true),publicBrowserResultTool())}
 	return append(tools, commanderProfileTool())
@@ -248,7 +248,7 @@ func (g *Gateway) publicNavigationJobs(w http.ResponseWriter,r *http.Request) {
  for _,j:=range g.state.Jobs {
   if !g.jobVisible(r,j)||!isDesktopOperation(j.Operation){continue}
   c:=*j
-  if c.Status=="queued"&&time.Since(c.Created)>=time.Hour{c.Status="expired"}
+  if c.Status=="queued"&&(desktopRequestExpired(&c)||time.Since(c.Created)>=time.Hour){c.Status="expired"}
   if c.Status=="running"&&time.Since(c.Started)>time.Duration(c.Timeout+60)*time.Second{c.Status="unknown"}
   c.Result=nil;c.Data=""
   out=append(out,c)
@@ -262,7 +262,7 @@ func (g *Gateway) publicNavigationJob(w http.ResponseWriter,r *http.Request) {
  j:=g.state.Jobs[r.PathValue("id")]
  if !g.jobVisible(r,j)||!isDesktopOperation(j.Operation){fail(w,404,"not found");return}
  c:=*j
- if c.Status=="queued"&&time.Since(c.Created)>=time.Hour{c.Status="expired"}
+ if c.Status=="queued"&&(desktopRequestExpired(&c)||time.Since(c.Created)>=time.Hour){c.Status="expired"}
  if c.Status=="running"&&time.Since(c.Started)>time.Duration(c.Timeout+60)*time.Second{c.Status="unknown"}
  c.Data=""
  write(w,200,c)

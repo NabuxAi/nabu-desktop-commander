@@ -17,13 +17,15 @@ import (
 // Only enrollment is reused. Do not implicitly inherit shell, transfer, browser,
 // audio, screenshot, pilot or remote input permissions from a full agent.
 type panelGrant struct {
-	Media    string            `json:"media"`
-	Device   string            `json:"device"`
-	Navigate bool              `json:"navigate"`
-	Apps     map[string]string `json:"apps"`
-	Folder   string            `json:"folder"`
-	Models   []string          `json:"models"`
-	Draw     bool              `json:"draw"`
+	DisplayOff bool              `json:"display_off"`
+	Brightness bool              `json:"brightness"`
+	Media      string            `json:"media"`
+	Device     string            `json:"device"`
+	Navigate   bool              `json:"navigate"`
+	Apps       map[string]string `json:"apps"`
+	Folder     string            `json:"folder"`
+	Models     []string          `json:"models"`
+	Draw       bool              `json:"draw"`
 }
 
 func panelConfig(base Config, raw []byte) (Config, error) {
@@ -65,7 +67,7 @@ func panelConfig(base Config, raw []byte) (Config, error) {
 		}
 		start = time.Now()
 	}
-	return Config{panelMedia: g.Media, mediaSince: start, Server: base.Server, DeviceID: base.DeviceID, Token: base.Token, AllowDesktopNavigation: g.Navigate, DesktopApps: g.Apps, DesktopFolderRoot: g.Folder, ModelSearchRoots: g.Models, AllowScreenDraw: g.Draw}, nil
+	return Config{panelMedia: g.Media, mediaSince: start, Server: base.Server, DeviceID: base.DeviceID, Token: base.Token, AllowDesktopNavigation: g.Navigate, DesktopApps: g.Apps, DesktopFolderRoot: g.Folder, ModelSearchRoots: g.Models, AllowScreenDraw: g.Draw, AllowRemoteDisplayOff: g.DisplayOff && runtime.GOOS == "windows", AllowRemoteBrightness: g.Brightness && runtime.GOOS == "windows"}, nil
 }
 
 func readPanelGrant(base Config, r io.Reader, stop func()) (Config, error) {

@@ -45,7 +45,7 @@ class WindowsAccessTests(unittest.TestCase):
         self.launch.assert_not_called()
         self.page.toggle()
         self.launch.assert_called_once_with(
-            {"files": True, "screen": True, "input": True, "apps": True}
+            {"files": True, "screen": True, "input": True, "apps": True, "display_off": True}
         )
         self.assertFalse(self.page.cards["screen"][0].isEnabled())
         self.page.stop()
@@ -53,7 +53,8 @@ class WindowsAccessTests(unittest.TestCase):
         self.assertFalse(self.page.timer.isActive())
         new = wa.WindowsAccess()
         self.addCleanup(new.deleteLater)
-        self.assertTrue(all(new.scopes().values()))
+        self.assertFalse(new.scopes()["display_off"])
+        self.assertTrue(all(new.scopes()[k] for k in ("apps","files","screen","input")))
         self.assertIsNone(new.proc)
         self.launch.assert_called_once()
 
@@ -61,7 +62,7 @@ class WindowsAccessTests(unittest.TestCase):
         self.page.cards["screen"][0].setChecked(True)
         self.page.toggle()
         self.launch.assert_called_once_with(
-            {"files": False, "screen": True, "input": False, "apps": False}
+            {"files": False, "screen": True, "input": False, "apps": False, "display_off": False}
         )
         self.send("approval", "a" * 10)
         self.proc.stdin.write.assert_not_called()
@@ -75,6 +76,14 @@ class WindowsAccessTests(unittest.TestCase):
         self.page.tick()
         self.assertEqual(self.page.phase, "locked")
         self.assertIsNone(self.page.proc)
+
+    def test_monitors_only(self):
+        self.page.cards["display_off"][0].setChecked(True)
+        self.page.toggle()
+        self.assertTrue(self.launch.call_args.args[0]["display_off"])
+        self.assertEqual(sum(self.launch.call_args.args[0].values()), 1)
+        self.page.stop()
+        self.assertFalse(self.page.scopes()["display_off"])
 
     def test_deny(self):
         self.page.select_all()

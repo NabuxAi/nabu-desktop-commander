@@ -149,7 +149,9 @@ class Cloud(QWidget):
         self.media=QCheckBox(media_text("Media · dim, mute, volume and local music","رسانه · نور، صدا و پخش موسیقی محلی","السطوع والصوت والموسيقى المحلية"))
         self.media.setVisible(loc.DESKTOP)
         self.draw = QCheckBox(tr('دریافت شکل با روشن کردن دکمهٔ ابر روی نوار قلم'))
-        for b in (self.web, self.draw,self.media):
+        self.display_off = QCheckBox(media_text("Allow standby of both monitors", "اجازهٔ خاموش کردن هر دو مانیتور", "السماح بإطفاء الشاشتين"))
+        self.display_off.setVisible(sys.platform == "win32")
+        for b in (self.web, self.draw, self.media, self.display_off):
             opts.addWidget(b)
         row = QHBoxLayout()
         for name, f in (
@@ -280,6 +282,7 @@ class Cloud(QWidget):
             apps=dict(self.apps) if nav else {},
             models=list(self.roots),
             draw=self.draw.isChecked(),
+            **({"display_off": True} if sys.platform == "win32" and self.display_off.isChecked() else {}),
         )
 
     def checked(self, result):
@@ -293,7 +296,7 @@ class Cloud(QWidget):
                 "other": tr('این پروفایل به سرور دیگری متصل است.'),
             }[state]
         )
-        if self.launch and state=="online" and self.media.isChecked() and not self.proc:
+        if self.launch and state=="online" and (self.media.isChecked() or self.display_off.isChecked()) and not self.proc:
             from voice_hud import media_text
             self.message.setText(media_text("Another agent is online. Stop it on this computer first. Reconnect from this panel once it is offline.",
                 "عامل قبلی آنلاین است. ابتدا آن را روی همین دستگاه متوقف کن. وقتی آفلاین شد اتصال را از این پنل بزن.",
@@ -323,6 +326,9 @@ class Cloud(QWidget):
                 ]
             )
         )
+        if not pair and grant.get("display_off"):
+            from voice_hud import media_text
+            summary += "\n" + media_text("Allow standby of both monitors for this session?", "خاموش کردن هر دو مانیتور در این نشست مجاز باشد؟", "هل تسمح بإطفاء الشاشتين لهذه الجلسة؟")
         allow_media=not pair and bool(self.media_receiver) and self.media.isChecked()
         if allow_media:
             from voice_hud import media_text
@@ -374,6 +380,7 @@ class Cloud(QWidget):
     def stop(self):
         self.media_bridge.disable()
         self.media.setChecked(False)
+        self.display_off.setChecked(False)
         self.timer.stop()
         p, self.proc = self.proc, None
         if p:

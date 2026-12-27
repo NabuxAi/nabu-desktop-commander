@@ -137,14 +137,15 @@ class WindowsAccess(QWidget):
         layout.addWidget(self.head)
         layout.addWidget(self.status)
         self.cards = {}
-        for key in ("files", "screen", "input", "apps"):
+        for key in ("files", "screen", "input", "apps", "display_off"):
             row = QFrame(objectName="accessCard")
             lines = QVBoxLayout(row)
             lines.setContentsMargins(13, 7, 13, 7)
             lines.setSpacing(3)
             box = QCheckBox()
             desc = label("accessDetail")
-            box.setChecked(loc.prefs().value("windowsAccess/" + key, False, type=bool))
+            if key != "display_off":
+                box.setChecked(loc.prefs().value("windowsAccess/" + key, False, type=bool))
             box.toggled.connect(self.refresh)
             lines.addWidget(box)
             lines.addWidget(desc)
@@ -194,6 +195,12 @@ class WindowsAccess(QWidget):
                     "کلیک و تایپ روی برنامهٔ فعال می‌تواند به اجرای فرمان منجر شود.",
                     "النقر والكتابة في التطبيق النشط قد يؤديان إلى تنفيذ أوامر.",
                 ),
+            ),
+            "display_off": (
+                t("Both monitors", "هر دو مانیتور", "الشاشتان"),
+                t("Allow display standby for this session. Your PC stays on.",
+                  "اجازهٔ خاموش کردن هر دو مانیتور در این نشست. کامپیوتر روشن می‌ماند.",
+                  "السماح بإطفاء الشاشتين لهذه الجلسة. يبقى الحاسوب قيد التشغيل."),
             ),
             "apps": (
                 t("Apps and sound", "برنامه‌ها و صدا", "التطبيقات والصوت"),
@@ -317,7 +324,8 @@ class WindowsAccess(QWidget):
             self.refresh()
             return
         for k, v in current.items():
-            loc.prefs().setValue("windowsAccess/" + k, v)
+            if k != "display_off":
+                loc.prefs().setValue("windowsAccess/" + k, v)
         self.phase = "opening"
         self.last = time.monotonic()
         threading.Thread(
@@ -435,6 +443,7 @@ class WindowsAccess(QWidget):
             except subprocess.TimeoutExpired:
                 p.kill()
                 p.wait(timeout=2)
+        self.cards["display_off"][0].setChecked(False)
         self.phase = phase
         self.recent = ""
         self.refresh()

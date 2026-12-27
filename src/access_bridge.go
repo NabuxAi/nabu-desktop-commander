@@ -187,7 +187,7 @@ func (b *accessBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 func accessLabel(op string) string {
 	switch op {
-	case "status", "downloads", "list", "search", "read", "create", "edit", "move", "folder", "mkdir", "screen", "input", "url", "app", "mute", "sound", "volume", "diagnostic":
+	case displayOffOp, "status", "downloads", "list", "search", "read", "create", "edit", "move", "folder", "mkdir", "screen", "input", "url", "app", "mute", "sound", "volume", "diagnostic":
 		return op
 	}
 	return "unrecognized"
