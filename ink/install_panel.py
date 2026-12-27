@@ -13,7 +13,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.7.0-beta.18"
+VERSION = "0.7.0-beta.19"
 NAME = "Nabu Pilot " + VERSION
 
 

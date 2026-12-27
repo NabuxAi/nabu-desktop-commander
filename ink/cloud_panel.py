@@ -14,6 +14,7 @@ from PySide6.QtCore import Qt, QTimer, QProcess
 from PySide6.QtWidgets import (
     QWidget,
     QDialog,
+    QScrollArea,
     QSlider,
     QSpinBox,
     QLabel,
@@ -27,6 +28,7 @@ from PySide6.QtWidgets import (
     QListWidget,
 )
 from assistant_engine import Worker, binary
+from session_access import SessionSelection, cloud_choices
 import models
 
 HOST = "link.nabuxai.com"
@@ -314,6 +316,10 @@ class Cloud(QWidget):
         for btn in (self.inspect, self.connect):
             top.addWidget(btn)
         stack.addLayout(top)
+        self.selection = SessionSelection()
+        self.preset = QPushButton("Super Full Access")
+        self.preset.clicked.connect(self.toggle_preset)
+        self.downloads = None
         self.brightness = None
         self.display_off = None
         if sys.platform == "win32":
@@ -324,6 +330,14 @@ class Cloud(QWidget):
         opts = QVBoxLayout(self.options)
         opts.setContentsMargins(0, 6, 0, 0)
         opts.setSpacing(9)
+        opts.addWidget(self.preset)
+        self.note = QLabel(monitor_text(
+            "Select local session controls, then review and connect. SSH and deployment are separate.",
+            "دسترسی‌های همین نشست را انتخاب کن و بعد از بازبینی وصل شو. SSH و انتشار جداگانه‌اند.",
+            "اختر أذونات الجلسة وراجعها قبل الاتصال. مهام SSH والنشر منفصلان."))
+        self.note.setObjectName("sub")
+        self.note.setWordWrap(True)
+        opts.addWidget(self.note)
         self.web = QCheckBox(tr('باز کردن سایت، جست\u200cوجوی وب و مقصدهای انتخابی'))
         self.web.setChecked(True)
         from media_inbox import MediaInbox
@@ -368,6 +382,11 @@ class Cloud(QWidget):
                 "اجازهٔ خاموش کردن هر دو مانیتور از راه دور در این نشست",
                 "السماح بإطفاء الشاشتين عن بُعد خلال هذه الجلسة"))
             opts.addWidget(self.display_off)
+            self.downloads = QCheckBox(monitor_text(
+                "Downloads names only · confirm each request",
+                "فقط نام موارد دانلودها با تأیید هر درخواست",
+                "أسماء التنزيلات فقط مع تأكيد كل طلب"))
+            opts.addWidget(self.downloads)
         row = QHBoxLayout()
         for name, f in (
             (tr('برنامه'), self.pick_app),
@@ -384,13 +403,33 @@ class Cloud(QWidget):
         self.items.setMaximumHeight(115)
         self.items.setLayoutDirection(Qt.LeftToRight)
         opts.addWidget(self.items)
-        stack.addWidget(self.options)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setStyleSheet("QScrollArea {border:0; background:transparent}")
+        scroll.setWidget(self.options)
+        scroll.viewport().setAutoFillBackground(False)
+        self.options.setAutoFillBackground(False)
+        stack.addWidget(scroll, 1)
         note = QLabel(
             tr('این دسترسی\u200cها فقط برای اتصال جدید همین پنل\u200cاند. از پوشهٔ مدل فقط نام و مسیر نسبی فایل\u200cهای مرتبط به حساب نابو فرستاده می\u200cشود.')
         )
         note.setWordWrap(True)
         note.setObjectName("sub")
         stack.addWidget(note)
+
+    def toggle_preset(self):
+        if self.proc or self.worker:
+            return
+        if self.selection.active:
+            self.restore_preset()
+            return
+        self.selection.select(cloud_choices(self))
+        self.preset.setText(monitor_text(
+            "Restore my previous selection", "بازگرداندن انتخاب قبلی", "استعادة الاختيار السابق"))
+
+    def restore_preset(self):
+        self.selection.restore()
+        self.preset.setText("Super Full Access")
 
     def update_rows(self):
         self.items.clear()
@@ -498,6 +537,7 @@ class Cloud(QWidget):
             models=list(self.roots),
             draw=self.draw.isChecked(),
             checks=self.checks.isChecked(),
+            **({"downloads": True} if self.downloads is not None and self.downloads.isChecked() else {}),
             **({"ssh_host": self.ssh_host.text().strip(), "ssh_deploy": self.ssh_deploy.isChecked()}
                if self.ssh.isChecked() else {}),
             **({"display_off": True} if self.display_off is not None and self.display_off.isChecked() else {}),
@@ -517,7 +557,7 @@ class Cloud(QWidget):
         )
         if (self.launch and state == "online" and not self.proc
                 and any(box is not None and box.isChecked()
-                        for box in (self.media, self.brightness, self.display_off, self.ssh))):
+                        for box in (self.media, self.brightness, self.display_off, self.ssh, self.downloads, self.draw))):
             self.message.setText(monitor_text(
                 "An agent is already connected. End that session before starting this one.",
                 "یک عامل دیگر متصل است. ابتدا اتصال قبلی را در این کامپیوتر قطع کن.",
@@ -548,6 +588,7 @@ class Cloud(QWidget):
                         "خواندن و تغییر روشنایی مانیتورها", "قراءة سطوع الشاشات وتغييره")
                     if grant.get("brightness") else "",
                     self.checks.text() if grant["checks"] else "",
+                    self.downloads.text() if grant.get("downloads") else "",
                     (monitor_text("Share SSH alias with Nabu and approve every task", "ارسال نام اتصال SSH به نابو و تأیید هر درخواست",
                                   "مشاركة اسم اتصال SSH مع نابو والموافقة على كل مهمة") + " · " + grant["ssh_host"]
                      + (" · " + self.ssh_deploy.text() if grant["ssh_deploy"] else ""))
@@ -571,10 +612,11 @@ class Cloud(QWidget):
         dialog = QMessageBox(self)
         dialog.setWindowTitle("Nabu Commander Cloud")
         dialog.setTextFormat(Qt.PlainText)
-        dialog.setText(summary)
+        dialog.setText("\n".join(line for line in summary.splitlines() if line.strip()))
         dialog.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
         dialog.setDefaultButton(QMessageBox.No)
         if dialog.exec() != QMessageBox.Yes:
+            self.restore_preset()
             return
         try:
             if allow_media:
@@ -587,6 +629,7 @@ class Cloud(QWidget):
             )
         except OSError:
             self.media_bridge.disable()
+            self.restore_preset()
             self.failed()
             return
         self.pairing = pair
@@ -612,12 +655,15 @@ class Cloud(QWidget):
 
     def stop(self):
         self.media_bridge.disable()
+        self.launch = False
+        self.restore_preset()
         self.media.setChecked(False)
         self.ssh.setChecked(False)
         self.ssh_host.clear()
         if self.brightness is not None:
             self.brightness.setChecked(False)
             self.display_off.setChecked(False)
+            self.downloads.setChecked(False)
         self.timer.stop()
         p, self.proc = self.proc, None
         if p:

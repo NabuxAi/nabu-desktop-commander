@@ -28,7 +28,7 @@ jobs:
           sudo apt-get install -y libportaudio2
           python -m pip install PySide6-Essentials==6.8.3 psutil==7.2.2 'numpy>=1.26,<3' sounddevice==0.5.2 av==16.0.1
           (cd ink && python -m unittest discover)
-          version=0.7.0-beta.19
+          version=$(cd ink && python -c 'import pilot_updates as u; print("0.7.0-beta." + str(u.number(u.VERSION) + 1))')
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             version="${GITHUB_REF_NAME#pilot-v}"
           fi

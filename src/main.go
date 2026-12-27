@@ -20,6 +20,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -31,7 +32,12 @@ var version = "0.6.0"
 const maxOutput = 128 * 1024
 const maxBody = 2 * 1024 * 1024
 
+// Version metadata never grants an action. A header preserves compatibility
+// with older gateways that strictly decode the heartbeat body.
+var agentVersionPattern = regexp.MustCompile(`^v?[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(-[A-Za-z0-9.-]{1,32})?$`)
+
 type Device struct {
+	AgentVersion string `json:"agent_version,omitempty"`
 	SSHProfile string `json:"ssh_profile,omitempty"`
 	SSHSession string `json:"ssh_session,omitempty"`
 	CloudAdvancedOptIns []CloudAdvancedCapability `json:"cloud_advanced_opt_ins,omitempty"`
@@ -601,6 +607,10 @@ func (g *Gateway) heartbeat(w http.ResponseWriter, r *http.Request) {
 		fail(w, 401, "unauthorized")
 		return
 	}
+	d.AgentVersion = ""
+	if v := r.Header.Get("X-Nabu-Agent-Version"); agentVersionPattern.MatchString(v) {
+		d.AgentVersion = v
+	}
 	d.Host = in.Host
 	d.OS = in.OS
 	d.Arch = in.Arch
@@ -810,6 +820,9 @@ func (c *Client) call(ctx context.Context, method, path string, in, out any) err
 	}
 	r.Header.Set("Authorization", "Bearer "+c.secret)
 	r.Header.Set("X-Device-ID", c.id)
+	if path == "/v1/agent/heartbeat" && agentVersionPattern.MatchString(version) {
+		r.Header.Set("X-Nabu-Agent-Version", version)
+	}
 	r.Header.Set("Content-Type", "application/json")
 	res, e := c.http.Do(r)
 	if e != nil {

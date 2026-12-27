@@ -1,16 +1,32 @@
-# Nabu Ink & Pilot · 0.7.0-beta.18
+# Nabu Ink & Pilot · 0.7.0-beta.19
 
 Desktop companion for Nabu Desktop Commander. The three modes are pen, screen guidance, and supervised computer use. GUI-Owl 1.5 is a selectable local provider. The Nabu Pilot engine prepares the prompt, validates each proposed action and dispatches locally approved input. No proprietary model weights are included.
 
-## Mac installer · beta 18
+## Super Full Access · Pilot beta 19
 
-Quit the previous Pilot after saving your work. Extract the whole ZIP and run `Pilot/Install-Mac.command`. Use 64-bit Python 3.12 or uv and an internet connection for the first setup. Launch the installed app in your user Applications folder. In **Update report** a clean installation shows base and running version `0.7.0-beta.18`. The Chrome extension and its native host are optional. The installer does not turn them on.
+Install a complete beta 19 build for the new agent and panel. An earlier Pilot runtime cannot take these changes as an application patch. Quit the old Pilot after saving your work. If an existing standalone agent is connected, end that session before starting a new one.
+
+1. Open **Cloud → Super Full Access**. Review navigation, drawing, system, disk and process checks, and media if available. Choose the apps, folders and model locations locally. Drawing also needs its active overlay. Windows adds brightness, standby for both displays and requests to list Downloads names. Each Downloads listing requires local approval.
+2. Adjust any checkboxes, then **Connect** and review the summary on this device. First-time account linking is separate. Choose the preset again after pairing. Selecting the preset alone starts no session. SSH tasks require a trusted alias and each task has a local prompt. Deployment has its own switch. See [SSH setup](../docs/ssh-tasks.md).
+3. In a private Windows build, **Windows access → Super Full Access** selects five groups for the current session. Review fixed drives and text editing, the main display, mouse and keyboard, apps and audio, and dual-monitor standby before choosing **Connect**. Keep the private connection tab open. The preset does not save these selections to preferences. Disconnect or quit Pilot to stop. The normal individual Windows preferences are still available.
+4. Use **Restore selection** before connecting to undo a preset. On disconnect the preset ends and session-only permissions clear. Each panel has its own connection and disconnect button. The preset has no shell, administrator, microphone or server-side permission of its own.
+5. Check the online device's actions in `device_status`. New agents and gateways include `agent_version`, the running helper's own version, when available. Check **Update report** for the separate Pilot runtime. For checks, look for both `exec_enabled` and `diagnostic`. A previous agent might not report a version.
+
+دکمهٔ **Super Full Access** در صفحهٔ Cloud گزینه‌های موجود همین نشست را انتخاب می‌کند. موارد اضافی را بردار و بعد «اتصال» را بزن. برای ماوس، صفحه‌کلید و فایل‌ها در ویندوز، بخش «دسترسی ویندوز» اتصال جداگانه دارد. برای پایان هر دو نشست از هر دو بخش قطع اتصال کن یا از پایلوت خارج شو. مجوز SSH و انتشار جدا می‌ماند.
+
+### Local private Windows build
+
+From a reviewed source checkout with Go 1.25 and Python 3.12, use `python scripts/package-pilot-base.py --out dist --windows-access-origin https://YOUR-SITE.chatgpt.site` with the lowercase HTTPS origin of your own authenticated, owner-only site. Keep this private build local. The public build omits that origin. The Windows panel reports a missing site explicitly. In Windows Access, **processes** ranks processes by I/O operations per second, then memory. **disks** includes per-volume activity and queue length. Missing performance counters produce empty metrics. Process I/O also includes network and other activity, so the ranking cannot establish which process is using a particular drive.
+
+## Mac installer · beta 19
+
+Quit the previous Pilot after saving your work. Extract the whole ZIP and run `Pilot/Install-Mac.command`. Use 64-bit Python 3.12 or uv and an internet connection for the first setup. Launch the installed app in your user Applications folder. In **Update report** a clean installation shows base and running version `0.7.0-beta.19`. The Chrome extension and its native host are optional. The installer does not turn them on.
 
 For a Mac preview, run `python scripts/package-pilot-base.py --mac --out /tmp/pilot` from a clean checkout with Go 1.25. Both Apple Silicon and Intel helpers are included. Use `--tiny-models DIR` to bundle Persian and VAD from `ink/catalog.json`, Arabic and en-ru-uk from the pinned revision in `ink/tiny_languages.py`, and the PyPI source distribution `tinyasr-0.2.0.tar.gz`. Keep the original filenames. Their hashes are verified before packaging. The combined distribution with these models uses GPL-3.0-or-later. Corresponding sources and license notices are in `tiny-fa/source`. Without the model option, use Whisper or Vosk.
 
 ## Automatic application updates
 
-Windows x64 and macOS Intel or Apple Silicon use the installed 0.7.0-beta.18 runtime. The indicator and tray menus expose **App updates**. Automatic installation starts enabled. Turn it off, check manually, skip a staged version or request a rollback in that menu. An automatic restart does not replay a microphone request. A running cloud session, a visible editor, a drawing, a recording or a pending operation postpones the restart.
+Windows x64 and macOS Intel or Apple Silicon use the installed 0.7.0-beta.19 runtime. The indicator and tray menus expose **App updates**. Automatic installation starts enabled. Turn it off, check manually, skip a staged version or request a rollback in that menu. An automatic restart does not replay a microphone request. A running cloud session, a visible editor, a drawing, a recording or a pending operation postpones the restart.
 
 Pilot checks the official repository about once an hour while open, retrying a failed check after 15 minutes. Each release must be immutable and carry GitHub's SHA-256 digest. The updater checks the exact release URL, archive members, size, syntax and installed runtime fingerprint. Only the listed application modules can change through this channel. User data, the updater, permissions and native binaries stay outside the update archive. The previous version remains available until the new process starts and passes its five-second health check. An interrupted trial is skipped on the next launch.
 

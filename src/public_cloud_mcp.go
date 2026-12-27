@@ -67,7 +67,7 @@ func publicCloudTools() []any {
 		schemes := []map[string]any{{"type": "oauth2", "scopes": []string{"openid", "profile"}}}
 		tools = append(tools, map[string]any{"name": name, "description": description, "inputSchema": schema, "securitySchemes": schemes, "_meta": map[string]any{"securitySchemes": schemes}, "annotations": map[string]bool{"readOnlyHint": read, "destructiveHint": false, "openWorldHint": !read, "idempotentHint": read}})
 	}
-	add("device_status", "List my linked computers, last contact, online status and enabled desktop actions.", map[string]any{}, nil, true)
+	add("device_status", "List my linked computers, last contact, online status, reported agent version if available, and enabled desktop actions. Check the required action even when exec_enabled is true.", map[string]any{}, nil, true)
 	add("recent_requests", "Show my recent desktop requests and their status.", map[string]any{}, nil, true)
 	add("request_result", "Read the result of one of my requests.", map[string]any{"id": map[string]string{"type": "string"}}, []string{"id"}, true)
 	add("desktop_action", "Open a web address, search Google, open a configured app or a workspace folder, draw a temporary shape, control approved local media, or find model filenames in approved folders on a selected online computer. Read or set monitor brightness only on a Windows device that advertises brightness. Turn off both displays on an authorized Windows computer. Run a fixed check on a device advertising diagnostic.", map[string]any{

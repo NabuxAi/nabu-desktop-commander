@@ -50,6 +50,7 @@ def build_helper():
             "Pilot helper missing. Use a binary preview bundle or install Go 1.25+ in a source checkout."
         )
         return
+    from install_panel import VERSION
     exe.parent.mkdir(exist_ok=True)
     subprocess.run(
         [
@@ -57,7 +58,7 @@ def build_helper():
             "build",
             "-trimpath",
             "-ldflags",
-            "-s -w -X main.version=0.7.0-beta.18",
+            f"-s -w -X main.version={VERSION}",
             "-o",
             str(exe),
             ".",

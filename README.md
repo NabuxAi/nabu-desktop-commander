@@ -2,6 +2,10 @@
 
 MIT-licensed self-hosted development connector for explicitly enrolled machines. Go 1.25+. Use a dedicated non-admin account and only authorized devices. No hidden installation, elevation or OS permission bypass.
 
+## [Super Full Access in Pilot beta 19](ink/README.md)
+
+Open Cloud on Mac or Windows to select the available controls for one reviewed session. A private Windows build also has a separate Windows Access preset for files, display, input, apps, audio and standby. Verify the device's advertised actions after connecting. This requires the new full installer and matching gateway.
+
 ## SSH tasks
 
 [Set up SSH checks and deployments](docs/ssh-tasks.md) from the Commander CLI, Mac Connection view or Pilot Cloud panel. Cloud tasks require a dedicated NabuAuth permission, gateway grant, local session and on-device approval. The public gateway feature is disabled by default.

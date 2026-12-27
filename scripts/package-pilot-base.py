@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -18,11 +19,24 @@ import pilot_updates as updates
 from install_panel import verify
 
 
-def native(base, system, arch, name, package):
+def windows_origin(value):
+    # Only a host chosen by the person building a private Windows bundle.
+    # Keep whitespace, quotes and linker flags out of the Go linker argument.
+    if not re.fullmatch(r"https://[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.chatgpt\.site", value):
+        raise ValueError("Expected an owner-only https://<site>.chatgpt.site origin")
+    return value
+
+
+def native(base, system, arch, name, package, origin=None):
+    flags = f"-s -w -X main.version={updates.VERSION}"
+    if origin is not None:
+        if system != "windows" or package != ".":
+            raise ValueError("Private site is for the Windows agent only")
+        flags += " -X main.accessOrigin=" + windows_origin(origin)
     subprocess.run(
         [
             "go", "build", "-trimpath", "-buildvcs=false",
-            "-ldflags", f"-s -w -X main.version={updates.VERSION}",
+            "-ldflags", flags,
             "-o", str(base / name), package,
         ],
         cwd=ROOT / "src",
@@ -59,7 +73,11 @@ def speech(base, assets):
     )
 
 
-def build(output, mac=False, assets=None):
+def build(output, mac=False, assets=None, origin=None):
+    if origin is not None:
+        if mac:
+            raise ValueError("The Mac bundle does not include Windows Access")
+        windows_origin(origin)
     output.mkdir(exist_ok=True, parents=True)
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp) / "Pilot"
@@ -88,7 +106,7 @@ def build(output, mac=False, assets=None):
             native(base, "darwin", arch, f"bin/nabu-darwin-{arch}", ".")
             native(base, "darwin", arch, f"bin/nabuchrome-{arch}", "./cmd/chrome-pilot")
         if not mac:
-            native(base, "windows", "amd64", "bin/nabu-windows-amd64.exe", ".")
+            native(base, "windows", "amd64", "bin/nabu-windows-amd64.exe", ".", origin)
             native(base, "windows", "amd64", "NabuChrome.exe", "./cmd/chrome-pilot")
             native(base, "windows", "amd64", "NabuPilot.exe", "./cmd/pilot-launcher")
         if assets:
@@ -108,6 +126,8 @@ def build(output, mac=False, assets=None):
         if updates.compatibility(base) != updates.compatibility(updates.ROOT):
             raise ValueError("Incomplete runtime")
         kind = "Mac" if mac else "Base"
+        if origin:
+            kind = "PrivateBase"
         path = output / f"Nabu-Pilot-{kind}-{updates.VERSION}.zip"
         with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
             for name in sorted([*checksums, "bundle.json"]):
@@ -124,7 +144,11 @@ if __name__ == "__main__":
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--mac", action="store_true", help="Only package the two Mac targets")
     parser.add_argument("--tiny-models", type=Path, help="Directory of verified TinyASR assets")
+    parser.add_argument("--windows-access-origin", type=windows_origin,
+                        help="Bind a private build to your owner-only Windows Access site")
     args = parser.parse_args()
+    if args.windows_access_origin and args.mac:
+        parser.error("Windows Access requires the Windows core")
     if args.tiny_models and subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=no"], cwd=ROOT):
         parser.error("Commit tracked changes before bundling corresponding source")
-    build(args.out.resolve(), args.mac, args.tiny_models)
+    build(args.out.resolve(), args.mac, args.tiny_models, args.windows_access_origin)
