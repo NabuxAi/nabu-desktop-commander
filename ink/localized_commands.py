@@ -22,7 +22,7 @@ TERMS = {
 }
 NEGATIVE = {
     "en": "not|don't|don’t|never|no",
-    "fa": "نکن|نکش|نمیخوام|نمیخواهم|نه|نذار|نزن",
+    "fa": r"نکن|نکش|نمی[\s\u200c]*خواه?م|نه|نذار|نزن",
     "ar": "لا|ليس",
     "de": "nicht|kein|keine|keinen",
     "es": "no",

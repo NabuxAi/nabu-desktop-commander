@@ -58,7 +58,8 @@ def normalize(text):
 def parse(text):
     t = normalize(text)
     words = set(t.split())
-    if words.intersection({"نکش", "نکن", "نمیخوام", "نمیخواهم", "نه", "نذار", "don", "not"}):
+    # normalize() turns a Persian half-space into a word separator.
+    if re.search(r"\bنمی ?خواه?م\b", t) or words.intersection({"نکش", "نکن", "نه", "نذار", "don", "not"}):
         return None
     if t in ("گوش نده", "دیگه گوش نده", "میکروفون خاموش", "بس کن", "stop", "توقف"):
         return Command("stop")
