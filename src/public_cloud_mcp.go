@@ -76,6 +76,9 @@ func publicCloudTools() []any {
 		"path":      map[string]string{"type": "string", "description": "HTTP(S) URL, search terms, approved app name, or folder path. " + inkHelp + " " + inkFindHelp + " " + mediaHelp + " " + brightnessHelp + " " + displayOffHelp + " " + checksHelp},
 	}, []string{"device_id", "operation", "path"}, false)
 	if publicBrowserEnabled(){tools=append(tools,browserToolDefinition(true),publicBrowserResultTool())}
+	if publicSSHEnabled() {
+		tools = append(tools, sshTools()...)
+	}
 	if downloadsEnabled() {
 		tools = append(tools, downloadsTools()...)
 	}
@@ -236,6 +239,10 @@ func (g *Gateway) publicCloudMCP(w http.ResponseWriter, r *http.Request) {
 				break
 			}
 			response["result"] = profile
+			break
+		}
+		if call.Name == sshOp || call.Name == sshResultOp {
+			response["result"] = g.sshCall(owner, auth, call.Name, call.Arguments)
 			break
 		}
 		if call.Name == downloadsOp || call.Name == downloadsResultOp {

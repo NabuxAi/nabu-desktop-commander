@@ -13,6 +13,7 @@ type CloudAdvancedCapability string
 
 const (
  cloudTerminal CloudAdvancedCapability = "terminal"
+ cloudSSH CloudAdvancedCapability = "ssh"
  cloudInput CloudAdvancedCapability = "input"
  cloudScreenshot CloudAdvancedCapability = "screenshot"
  cloudFiles CloudAdvancedCapability = "files"
@@ -21,7 +22,7 @@ const (
 
 func (c CloudAdvancedCapability) scope() string {
  switch c {
- case cloudTerminal, cloudInput, cloudScreenshot, cloudFiles, cloudAudio:
+ case cloudTerminal, cloudInput, cloudScreenshot, cloudFiles, cloudAudio, cloudSSH:
   return "commander:" + string(c)
  default:
   return ""

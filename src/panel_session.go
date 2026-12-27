@@ -17,6 +17,8 @@ import (
 // Only enrollment is reused. Do not implicitly inherit shell, transfer, browser,
 // audio, screenshot, pilot or remote input permissions from a full agent.
 type panelGrant struct {
+	SSHHost    string            `json:"ssh_host"`
+	SSHDeploy  bool              `json:"ssh_deploy"`
 	Checks     bool              `json:"checks"`
 	DisplayOff bool              `json:"display_off"`
 	Brightness bool              `json:"brightness"`
@@ -62,6 +64,10 @@ func panelConfig(base Config, raw []byte) (Config, error) {
 		}
 	}
 	cfg := Config{Server: base.Server, DeviceID: base.DeviceID, Token: base.Token, AllowDesktopNavigation: g.Navigate, DesktopApps: g.Apps, DesktopFolderRoot: g.Folder, ModelSearchRoots: g.Models, AllowScreenDraw: g.Draw, AllowRemoteBrightness: g.Brightness && runtime.GOOS == "windows", AllowRemoteDisplayOff: g.DisplayOff && runtime.GOOS == "windows"}
+	cfg.ssh = sshSession{host: g.SSHHost, deploy: g.SSHDeploy}
+	if cfg.ssh.activate() != nil {
+		return Config{}, bad
+	}
 	if g.Checks {
 		cfg.AllowExec = true
 		cfg.ExecutionPolicy = "diagnostics"

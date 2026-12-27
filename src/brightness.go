@@ -42,7 +42,7 @@ func parseBrightness(path string) (brightnessRequest, error) {
 }
 
 func desktopRequestExpired(j *Job) bool {
-	return inkExpired(j) || brightnessExpired(j) || displayOffExpired(j) || checkStale(j)
+	return inkExpired(j) || brightnessExpired(j) || displayOffExpired(j) || checkStale(j) || (j.Operation == sshOp && !time.Now().Before(j.CloudAdvancedExpires))
 }
 
 func brightnessExpired(j *Job) bool {

@@ -5,6 +5,7 @@ from desktop_locale import tr
 import http.client
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -16,6 +17,7 @@ from PySide6.QtWidgets import (
     QSlider,
     QSpinBox,
     QLabel,
+    QLineEdit,
     QVBoxLayout,
     QHBoxLayout,
     QPushButton,
@@ -339,6 +341,22 @@ class Cloud(QWidget):
         self.checks.setChecked(True)
         for b in (self.web, self.draw, self.checks, self.media):
             opts.addWidget(b)
+        ssh_row = QHBoxLayout()
+        self.ssh = QCheckBox(monitor_text("SSH tasks", "عملیات SSH", "مهام SSH"))
+        self.ssh_host = QLineEdit()
+        self.ssh_host.setPlaceholderText(monitor_text("OpenSSH alias", "نام اتصال SSH", "اسم اتصال SSH"))
+        self.ssh_host.setMaxLength(63)
+        self.ssh_host.setLayoutDirection(Qt.LeftToRight)
+        self.ssh_deploy = QCheckBox(monitor_text("Allow deploy", "اجازهٔ انتشار", "السماح بالنشر"))
+        self.ssh_host.setEnabled(False)
+        self.ssh_deploy.setEnabled(False)
+        self.ssh.toggled.connect(self.ssh_host.setEnabled)
+        self.ssh.toggled.connect(self.ssh_deploy.setEnabled)
+        self.ssh.toggled.connect(lambda enabled: None if enabled else self.ssh_deploy.setChecked(False))
+        self.ssh_host.textChanged.connect(lambda _: self.ssh_deploy.setChecked(False))
+        for item in (self.ssh, self.ssh_host, self.ssh_deploy):
+            ssh_row.addWidget(item)
+        opts.addLayout(ssh_row)
         if sys.platform == "win32":
             self.brightness = QCheckBox(monitor_text(
                 "Allow remote brightness changes during this session",
@@ -480,6 +498,8 @@ class Cloud(QWidget):
             models=list(self.roots),
             draw=self.draw.isChecked(),
             checks=self.checks.isChecked(),
+            **({"ssh_host": self.ssh_host.text().strip(), "ssh_deploy": self.ssh_deploy.isChecked()}
+               if self.ssh.isChecked() else {}),
             **({"display_off": True} if self.display_off is not None and self.display_off.isChecked() else {}),
             **({"brightness": True} if self.brightness is not None and self.brightness.isChecked() else {}),
         )
@@ -497,7 +517,7 @@ class Cloud(QWidget):
         )
         if (self.launch and state == "online" and not self.proc
                 and any(box is not None and box.isChecked()
-                        for box in (self.media, self.brightness, self.display_off))):
+                        for box in (self.media, self.brightness, self.display_off, self.ssh))):
             self.message.setText(monitor_text(
                 "An agent is already connected. End that session before starting this one.",
                 "یک عامل دیگر متصل است. ابتدا اتصال قبلی را در این کامپیوتر قطع کن.",
@@ -513,6 +533,10 @@ class Cloud(QWidget):
             self.message.setText(tr('این پروفایل را با راه\u200cانداز اصلی خودش متصل کن.'))
             return
         grant = self.grant(device)
+        if "ssh_host" in grant and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}", grant["ssh_host"]):
+            self.message.setText(monitor_text("Enter a trusted local SSH alias.",
+                "نام اتصال معتبر SSH را روی همین دستگاه وارد کن.", "أدخل اسم اتصال SSH محلي موثوق."))
+            return
         summary = (
             tr('برای اتصال دستگاه، صفحهٔ ورود نابو در مرورگر باز شود؟')
             if pair
@@ -524,6 +548,10 @@ class Cloud(QWidget):
                         "خواندن و تغییر روشنایی مانیتورها", "قراءة سطوع الشاشات وتغييره")
                     if grant.get("brightness") else "",
                     self.checks.text() if grant["checks"] else "",
+                    (monitor_text("Share SSH alias with Nabu and approve every task", "ارسال نام اتصال SSH به نابو و تأیید هر درخواست",
+                                  "مشاركة اسم اتصال SSH مع نابو والموافقة على كل مهمة") + " · " + grant["ssh_host"]
+                     + (" · " + self.ssh_deploy.text() if grant["ssh_deploy"] else ""))
+                    if grant.get("ssh_host") else "",
                     monitor_text("Turn off both monitors", "خاموش کردن هر دو مانیتور", "إطفاء الشاشتين")
                     if grant.get("display_off") else "",
                     *grant["apps"].values(),
@@ -585,6 +613,8 @@ class Cloud(QWidget):
     def stop(self):
         self.media_bridge.disable()
         self.media.setChecked(False)
+        self.ssh.setChecked(False)
+        self.ssh_host.clear()
         if self.brightness is not None:
             self.brightness.setChecked(False)
             self.display_off.setChecked(False)

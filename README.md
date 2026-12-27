@@ -2,6 +2,10 @@
 
 MIT-licensed self-hosted development connector for explicitly enrolled machines. Go 1.25+. Use a dedicated non-admin account and only authorized devices. No hidden installation, elevation or OS permission bypass.
 
+## SSH tasks
+
+[Set up SSH checks and deployments](docs/ssh-tasks.md) from the Commander CLI, Mac Connection view or Pilot Cloud panel. Cloud tasks require a dedicated NabuAuth permission, gateway grant, local session and on-device approval. The public gateway feature is disabled by default.
+
 ## Automatic updates and device checks
 
 New desktop pairings enable a fixed set of checks. The heartbeat reports the actual local `allow_exec` value as `exec_enabled`. A diagnostic profile uses `execution_policy` set to `diagnostics` and the single allowed executable alias `nabu-check`. It does not accept shell text, extra arguments, working directories or terminal access. Set `allow_exec` to false locally to disable execution in a standalone agent. Existing profiles keep their own policy. The Pilot connection screen has its own checks toggle for the reviewed session.
