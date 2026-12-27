@@ -13,8 +13,8 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
-TARGET = "0.7.0-beta.15"
-BASE = "0.7.0-beta.14"
+TARGET = "0.7.0-beta.16"
+BASE = "0.7.0-beta.15"
 
 
 def child(args):
@@ -147,7 +147,7 @@ def main():
         return
     if not args.base or not args.base.is_dir():
         parser.error(
-            "Pass the beta 14 ink source folder or a verified, unpacked beta 14 bundle"
+            "Pass the beta 15 ink source folder or a verified, unpacked beta 15 bundle"
         )
     target = args.simulate or sys.platform
     if target not in ("darwin", "win32"):

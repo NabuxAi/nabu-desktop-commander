@@ -2,13 +2,13 @@ name: Pilot desktop upgrade test
 on:
   push:
     branches:
-      - release/ink-0.7.0-beta.14
+      - release/ink-0.7.0-beta.15
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   upgrade:
-    name: Pilot 14 fixture upgrade on ${{ matrix.os }}
+    name: Pilot 15 fixture upgrade on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     strategy:
@@ -28,6 +28,6 @@ jobs:
         working-directory: ink
         run: python -m unittest -v test_pilot_updates
       - name: Build the desktop patch
-        run: python scripts/package-pilot-update.py 0.7.0-beta.15 --out dist
+        run: python scripts/package-pilot-update.py 0.7.0-beta.16 --out dist
       - name: Stage via the automatic timer, confirm, relaunch and roll back with a local feed
-        run: python scripts/test-pilot-upgrade.py --base ink --package dist/Nabu-Pilot-Desktop-0.7.0-beta.15.zip
+        run: python scripts/test-pilot-upgrade.py --base ink --package dist/Nabu-Pilot-Desktop-0.7.0-beta.16.zip

@@ -497,6 +497,11 @@ class CompactVoice(QWidget):
         )
         from accessibility import title
         menu.addAction(title(), self.ctl.permissions)
+        if self.ctl.panel.win_access:
+            from windows_access import title as windows_title
+            menu.addAction(windows_title(),self.ctl.windows_page)
+            if self.ctl.panel.win_access.proc:
+                menu.addAction(self.ctl.disconnect_windows)
         self.media.menu(menu)
         menu.addAction(loc.label("enter"), self.typed)
         auto = menu.addAction(loc.label("auto"))
@@ -824,7 +829,7 @@ class CompactVoice(QWidget):
                 "#ff5566" if self.bar.session.full else "#ffac42",
             ),
             (self.media.active(), 33, "#bb84ff"),
-            (self.bar.cloud.isChecked() or self.ctl.panel.cloud.media_bridge.nonce, 8, "#39dffe"),
+            (self.bar.cloud.isChecked() or self.ctl.panel.cloud.media_bridge.nonce or (self.ctl.panel.win_access and self.ctl.panel.win_access.proc), 8, "#39dffe"),
             (self.standby, 17, "#52ff95"),
         ]:
             if on:

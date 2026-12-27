@@ -44,6 +44,7 @@ def cancel(hud):
     hud.media.cancel_selection()
     hud.bar.session.reset_screen_consent()
     hud.bar.session.disarm()
+    hud.ctl.stop_windows()
     if hud.ctl.panel.cloud.media_bridge.nonce:
         hud.ctl.panel.cloud.stop()
 
@@ -75,7 +76,24 @@ def shortcut(hud, text):
     ):
         hud.ctl.permissions()
         return True
+    if (
+        t
+        in (
+            "windows access",
+            "open windows access",
+            "دسترسی ویندوز",
+            "مجوز ویندوز",
+            "وصول ویندوز",
+        )
+        and hud.ctl.panel.win_access
+    ):
+        hud.ctl.windows_page()
+        return True
+    if t in ("disconnect windows", "قطع دسترسی ویندوز", "قطع اتصال ویندوز"):
+        hud.ctl.stop_windows()
+        return True
     if t in ("disconnect cloud", "قطع اتصال نابو", "قطع اتصال ابر", "افصل السحابة"):
+        hud.ctl.stop_windows()
         hud.ctl.panel.cloud.stop()
         return True
     if t in ("cancel selection", "لغو انتخاب", "بی خیال", "إلغاء الاختیار"):
@@ -199,6 +217,9 @@ class Access(QDialog):
             self.show_extension,
         )
         if sys.platform == "win32":
+            from windows_access import title as windows_title
+
+            button(main, windows_title(), lambda: self.follow(ctl.windows_page))
             current = ctl.bar.session.settings.get("allow_desktop_control", False)
             button(
                 main,

@@ -159,6 +159,11 @@ class Panel(Sky):
         main.addWidget(stats)
         self.cloud = Cloud()
         self.views.addWidget(self.cloud)
+        self.win_access=None
+        if sys.platform=="win32":
+            from windows_access import WindowsAccess
+            self.win_access=WindowsAccess(self)
+            self.views.addWidget(self.win_access)
         side = QFrame(objectName="side")
         side.setFixedWidth(208)
         root.addWidget(side)
@@ -189,6 +194,12 @@ class Panel(Sky):
             self.net_btn,
         ):
             sr.addWidget(b)
+        if self.win_access:
+            from windows_access import title as win_title
+            self.windows_btn=button(win_title(),"hide",ctl.windows_page)
+            self.windows_btn.setCheckable(True)
+            sr.addWidget(self.windows_btn)
+            sr.setSpacing(4)
         if loc.DESKTOP:
             from accessibility import title as permissions_title
             sr.addWidget(button(permissions_title(), "model", ctl.permissions))
@@ -228,7 +239,10 @@ class Panel(Sky):
         self.views.setCurrentIndex(i)
         self.home_btn.setChecked(i == 0)
         self.net_btn.setChecked(i == 1)
-        self.cloud_view = i == 1
+        if self.win_access:
+            self.windows_btn.setChecked(i==2)
+            if i==2:self.win_access.refresh()
+        self.cloud_view = i != 0
         self.update()
 
     def refresh(self):
@@ -251,6 +265,9 @@ class Panel(Sky):
             ],
         ):
             m.setText(s)
+        if self.win_access and self.win_access.proc:
+            self.state.setText(self.win_access.status.text().split("   ·   ")[0])
+            return
         self.state.setText(
             tr('عامل پنل در حال اجراست')
             if self.cloud.proc and not self.cloud.pairing
@@ -319,6 +336,11 @@ class Resident:
             self.menu.addAction(permissions_title(),self.permissions)
             self.hud.media.menu(self.menu, allow_mode=False)
         self.menu.addAction(tr('شروع فرمان صوتی'), lambda: self.open_voice(True))
+        if self.panel.win_access:
+            self.windows_action=self.menu.addAction("",self.windows_page)
+            self.disconnect_windows=self.menu.addAction("",self.stop_windows)
+            self.panel.win_access.state_changed.connect(self.windows_state)
+            self.windows_state()
         self.menu.addSeparator()
         for i, t in enumerate(TITLES):
             self.menu.addAction(tr(t), lambda checked=False, n=i: self.open_mode(n))
@@ -549,6 +571,29 @@ class Resident:
             self.bar.tell(tr('برای رسم آزاد «قلم» یا برای فرمان صوتی «بگو» را بزن'))
         self.bar.entry.setFocus()
 
+    def windows_state(self):
+        from windows_access import title
+        from voice_hud import media_text as t
+        page=self.panel.win_access
+        on=page.proc is not None
+        self.panel.windows_btn.setText("  "+title()+("   ●" if on else ""))
+        self.windows_action.setText(title()+("   ●" if on else ""))
+        self.disconnect_windows.setText(t("Disconnect Windows","قطع دسترسی ویندوز","قطع اتصال Windows"))
+        self.disconnect_windows.setVisible(on)
+        if self.tray:
+            self.tray.setToolTip("Nabu Pilot"+(" · "+title()+" · "+page.status.text() if on else ""))
+        self.panel.refresh()
+
+    def windows_page(self):
+        if self.panel.win_access and not self.blocked():
+            self.present()
+            self.panel.page(2)
+            self.panel.win_access.cards["files"][0].setFocus() if not self.panel.win_access.proc else self.panel.win_access.primary.setFocus()
+
+    def stop_windows(self):
+        page=self.panel.win_access
+        if page is not None and page.proc is not None:page.stop()
+
     def permissions(self):
         from accessibility import show
         show(self)
@@ -563,6 +608,7 @@ class Resident:
     def park(self):
         if self.blocked():
             return
+        self.stop_windows()
         self.away()
         if (
             self.tray
@@ -577,6 +623,7 @@ class Resident:
         if self.blocked():
             return
         self.quitting = True
+        self.stop_windows()
         self.away()
         self.panel.cloud.stop()
         self.panel.hide()
@@ -595,6 +642,7 @@ class Resident:
         self.app.quit()
 
     def cleanup(self):
+        self.stop_windows()
         if hasattr(self.hud, "media"):
             self.hud.media.close()
         self.hud.hide()

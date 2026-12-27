@@ -1,6 +1,16 @@
-# Nabu Ink & Pilot · 0.7.0-beta.13
+# Nabu Ink & Pilot · 0.7.0-beta.15
 
 Desktop companion for Nabu Desktop Commander. The three modes are pen, screen guidance, and supervised computer use. GUI-Owl 1.5 is a selectable local provider. The Nabu Pilot engine prepares the prompt, validates each proposed action and dispatches locally approved input. No proprietary model weights are included.
+
+## Windows x64 beta 15
+
+Run Upgrade-Windows.cmd from the extracted desktop bundle. Close any older standalone Access window first. Open Windows access in Pilot, choose permissions and select Connect. Keep the authenticated private connection tab open and match its account code on first use. The shared desktop core handles the session. No additional Access application is required.
+
+The four permission groups cover files and Downloads, primary display capture, mouse and keyboard input, and approved apps and audio. A files grant allows listing drives and editing text files. Input can operate the foreground app. Grant only what you need. Saved checkbox choices never start a connection on launch. Stop with Disconnect, Esc or Quit. Revoke also clears local account pairing. If the tab stops responding the desktop session expires. Offline voice controls and cloud connection are independent.
+
+برای اتصال، بخش «دسترسی ویندوز» را در پایلوت باز کنید، مجوزها را انتخاب کنید و «اتصال» را بزنید. تب خصوصی را باز نگه دارید. در اولین اتصال شناسهٔ حساب را بررسی کنید. برای پایان کار «قطع اتصال» را بزنید.
+
+For a private deployment, set the Go link flag `-X main.accessOrigin=https://your-owner-only-site.chatgpt.site` when building the existing Windows core. Use the origin of your own authenticated, owner-only ChatGPT Site. Without the build setting access stays unavailable. This build changes native code and requires the full Windows bundle.
 
 ## Windows and Mac beta 13
 

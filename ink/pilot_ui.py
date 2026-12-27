@@ -233,6 +233,8 @@ class Session(QObject):
             return
         esc, toggle = shortcut_state()
         if esc and not self.prev[0]:
+            if self.bar.resident and hasattr(self.bar.resident,"stop_windows"):
+                self.bar.resident.stop_windows()
             if (
                 self.yolo_until
                 or quick_active

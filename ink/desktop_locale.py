@@ -135,6 +135,7 @@ def switch(code, ctl):
         set_tiny("fa" if code=="fa" and models.language_picker() else "")
     prefs().setValue("pilotLanguage", code)
     setup(ctl.app, code)
+    if getattr(ctl.panel,'win_access',None):ctl.panel.win_access.refresh()
     # Only translate strings from the static resource catalog. Never edit a
     # user-entered command, a transcript, a path or an application allowlist.
     convert = {tr(k, before): tr(k, code) for k in EN}

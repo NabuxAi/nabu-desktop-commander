@@ -66,6 +66,7 @@ FROZEN = (
     "offline_shortcuts.py",
     "launch_settings.py",
     "windows_checks.py",
+    "windows_access.py",
 )
 
 
