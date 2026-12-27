@@ -13,6 +13,7 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QFrame,
+    QScrollArea,
     QHBoxLayout,
     QLabel,
     QMessageBox,
@@ -25,6 +26,7 @@ import desktop_locale as loc
 import models
 from assistant_engine import binary
 from pilot_modes import interactive
+from session_access import SessionSelection
 from voice_hud import media_text as t
 
 
@@ -136,6 +138,17 @@ class WindowsAccess(QWidget):
         self.status.setAccessibleName("Windows Access")
         layout.addWidget(self.head)
         layout.addWidget(self.status)
+        self.selection = SessionSelection()
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setStyleSheet("QScrollArea {border:0; background:transparent}")
+        body = QWidget()
+        cards = QVBoxLayout(body)
+        cards.setContentsMargins(0, 0, 0, 0)
+        scroll.setWidget(body)
+        scroll.viewport().setAutoFillBackground(False)
+        body.setAutoFillBackground(False)
+        layout.addWidget(scroll, 1)
         self.cards = {}
         for key in ("files", "screen", "input", "apps", "display_off"):
             row = QFrame(objectName="accessCard")
@@ -150,8 +163,8 @@ class WindowsAccess(QWidget):
             lines.addWidget(box)
             lines.addWidget(desc)
             self.cards[key] = (box, desc)
-            layout.addWidget(row)
-        layout.addStretch()
+            cards.addWidget(row)
+        cards.addStretch()
         self.tip = label("accessDetail")
         layout.addWidget(self.tip)
         bar = QHBoxLayout()
@@ -255,6 +268,11 @@ class WindowsAccess(QWidget):
                 "با قفل ویندوز اتصال قطع شد",
                 "انتهت الجلسة عند القفل",
             ),
+            "unconfigured": t(
+                "This build has no private Windows Access site. Use a configured build.",
+                "نشانی سایت خصوصی دسترسی ویندوز در این بسته تنظیم نشده است.",
+                "لم يتم ضبط موقع وصول Windows الخاص في هذه النسخة.",
+            ),
             "failed": t(
                 "Connection failed. Check Pilot and the default browser.",
                 "اتصال برقرار نشد. نصب پایلوت و مرورگر را بررسی کن.",
@@ -293,9 +311,9 @@ class WindowsAccess(QWidget):
         self.primary.style().polish(self.primary)
         self.select.setEnabled(not running)
         self.select.setText(
-            t("Clear", "حذف انتخاب", "إلغاء الاختيار")
-            if all(self.scopes().values())
-            else t("Select all", "انتخاب همه", "تحديد الكل")
+            t("Restore selection", "انتخاب قبلی", "استعادة الاختيار")
+            if self.selection.active
+            else "Super Full Access"
         )
         self.revoke.setText(t("Revoke", "لغو مجوز", "إلغاء الإذن"))
         self.revoke.setEnabled(paired())
@@ -304,9 +322,12 @@ class WindowsAccess(QWidget):
     def select_all(self):
         if self.proc:
             return
-        on = not all(self.scopes().values())
-        for box, _ in self.cards.values():
-            box.setChecked(on)
+        if self.selection.active:
+            self.selection.restore()
+        else:
+            self.selection.select(self.cards[key][0] for key in (
+                "files", "screen", "input", "apps", "display_off"))
+        self.refresh()
 
     def toggle(self):
         if self.proc:
@@ -320,11 +341,10 @@ class WindowsAccess(QWidget):
         try:
             self.proc = launch(current)
         except OSError:
-            self.phase = "failed"
-            self.refresh()
+            self.stop("failed")
             return
         for k, v in current.items():
-            if k != "display_off":
+            if k != "display_off" and not self.selection.active:
                 loc.prefs().setValue("windowsAccess/" + k, v)
         self.phase = "opening"
         self.last = time.monotonic()
@@ -415,7 +435,9 @@ class WindowsAccess(QWidget):
                 self.stop(key)
             elif key == "expired":
                 self.stop("timeout")
-            elif key in ("browser", "unconfigured", "exit"):
+            elif key == "unconfigured":
+                self.stop("unconfigured")
+            elif key in ("browser", "exit"):
                 self.stop("failed")
         if self.proc and now - self.last > (
             100 if self.phase in ("opening", "pair") else 95
@@ -443,6 +465,7 @@ class WindowsAccess(QWidget):
             except subprocess.TimeoutExpired:
                 p.kill()
                 p.wait(timeout=2)
+        self.selection.restore()
         self.cards["display_off"][0].setChecked(False)
         self.phase = phase
         self.recent = ""

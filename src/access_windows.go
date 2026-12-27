@@ -73,19 +73,55 @@ func accessWindowsData() localAccess {
 	return a
 }
 func accessDiagnostics(ctx context.Context, key string) accessOutput {
-	var args []string
+	// Retain the legacy columns and add process I/O rates alongside memory.
+	// Process I/O includes network traffic. Disk queue rates come from the drive counters.
+	var script string
 	switch key {
 	case "processes":
-		args = []string{"Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 120 Id,ProcessName,WorkingSet64 | ConvertTo-Json -Compress"}
+		script = `$rates = @{}
+Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -ErrorAction SilentlyContinue |
+    Where-Object { $_.IDProcess -gt 0 } |
+    ForEach-Object { $rates[[int]$_.IDProcess] = $_ }
+Get-Process | ForEach-Object {
+    $io = $rates[$_.Id]
+    [pscustomobject]@{
+        Id = $_.Id
+        ProcessName = $_.ProcessName
+        WorkingSet64 = $_.WorkingSet64
+        IODataOperationsPersec = $io.IODataOperationsPersec
+        IOReadOperationsPersec = $io.IOReadOperationsPersec
+        IOWriteOperationsPersec = $io.IOWriteOperationsPersec
+        IOReadBytesPersec = $io.IOReadBytesPersec
+        IOWriteBytesPersec = $io.IOWriteBytesPersec
+    }
+} | Sort-Object IODataOperationsPersec,WorkingSet64 -Descending | Select-Object -First 120 | ConvertTo-Json -Compress`
 	case "disks":
-		args = []string{"Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | Select-Object DeviceID,Size,FreeSpace | ConvertTo-Json -Compress"}
+		script = `$rates = @{}
+Get-CimInstance Win32_PerfFormattedData_PerfDisk_LogicalDisk -ErrorAction SilentlyContinue |
+    ForEach-Object { $rates[$_.Name] = $_ }
+Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | ForEach-Object {
+    $disk = $rates[$_.DeviceID]
+    [pscustomobject]@{
+        DeviceID = $_.DeviceID
+        Size = $_.Size
+        FreeSpace = $_.FreeSpace
+        DiskReadsPerSec = $disk.DiskReadsPerSec
+        DiskWritesPerSec = $disk.DiskWritesPerSec
+        DiskReadBytesPerSec = $disk.DiskReadBytesPerSec
+        DiskWriteBytesPerSec = $disk.DiskWriteBytesPerSec
+        CurrentDiskQueueLength = $disk.CurrentDiskQueueLength
+    }
+} | ConvertTo-Json -Compress`
 	case "system":
-		args = []string{"Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,OSArchitecture,TotalVisibleMemorySize,FreePhysicalMemory | ConvertTo-Json -Compress"}
+		script = `Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,OSArchitecture,TotalVisibleMemorySize,FreePhysicalMemory | ConvertTo-Json -Compress`
 	default:
 		return accessFail("expected system, disks, or processes")
 	}
-	exe := filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
-	b, e := runTool(ctx, nil, exe, "-NoProfile", "-NonInteractive", "-Command", "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "+args[0])
+	exe, e := checkPowerShell()
+	if e != nil {
+		return accessFail("Windows PowerShell unavailable")
+	}
+	b, e := runTool(ctx, nil, exe, "-NoProfile", "-NonInteractive", "-Command", "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "+script)
 	if e != nil || len(b) > accessLimit {
 		return accessFail("diagnostics unavailable")
 	}

@@ -54,9 +54,27 @@ class WindowsAccessTests(unittest.TestCase):
         new = wa.WindowsAccess()
         self.addCleanup(new.deleteLater)
         self.assertFalse(new.scopes()["display_off"])
-        self.assertTrue(all(new.scopes()[k] for k in ("apps","files","screen","input")))
+        self.assertFalse(any(new.scopes().values()))
+        self.assertFalse(any(self.page.scopes().values()))
         self.assertIsNone(new.proc)
         self.launch.assert_called_once()
+
+    def test_manual_selections_survive_preset_and_remain_editable(self):
+        self.page.cards["files"][0].setChecked(True)
+        self.page.toggle()
+        self.page.stop()
+        self.page.select.click()
+        self.page.cards["input"][0].setChecked(False)
+        self.page.toggle()
+        self.assertFalse(self.launch.call_args.args[0]["input"])
+        self.send("unconfigured")
+        self.assertEqual(self.page.phase, "unconfigured")
+        self.assertIsNone(self.page.proc)
+        new = wa.WindowsAccess()
+        self.addCleanup(new.deleteLater)
+        self.assertTrue(new.scopes()["files"])
+        self.assertEqual(sum(new.scopes().values()), 1)
+        self.assertEqual(new.scopes(), self.page.scopes())
 
     def test_pair_wait_for_cloud_then_lock(self):
         self.page.cards["screen"][0].setChecked(True)

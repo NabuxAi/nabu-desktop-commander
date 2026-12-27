@@ -19,6 +19,7 @@ import (
 type panelGrant struct {
 	SSHHost    string            `json:"ssh_host"`
 	SSHDeploy  bool              `json:"ssh_deploy"`
+	Downloads  bool              `json:"downloads"`
 	Checks     bool              `json:"checks"`
 	DisplayOff bool              `json:"display_off"`
 	Brightness bool              `json:"brightness"`
@@ -64,6 +65,7 @@ func panelConfig(base Config, raw []byte) (Config, error) {
 		}
 	}
 	cfg := Config{Server: base.Server, DeviceID: base.DeviceID, Token: base.Token, AllowDesktopNavigation: g.Navigate, DesktopApps: g.Apps, DesktopFolderRoot: g.Folder, ModelSearchRoots: g.Models, AllowScreenDraw: g.Draw, AllowRemoteBrightness: g.Brightness && runtime.GOOS == "windows", AllowRemoteDisplayOff: g.DisplayOff && runtime.GOOS == "windows"}
+	cfg.AllowDownloadsList = g.Downloads && runtime.GOOS == "windows"
 	cfg.ssh = sshSession{host: g.SSHHost, deploy: g.SSHDeploy}
 	if cfg.ssh.activate() != nil {
 		return Config{}, bad

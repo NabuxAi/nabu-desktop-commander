@@ -49,6 +49,7 @@ FROZEN = (
     "start.py",
     "bridge.py",
     "cloud_panel.py",
+    "session_access.py",
     "find_models.py",
     "setup_panel.py",
     "install_panel.py",

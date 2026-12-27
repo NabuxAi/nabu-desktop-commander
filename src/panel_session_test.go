@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"io"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -33,5 +34,25 @@ func TestPanelIsolation(t *testing.T) {
 	cfg.Server = "https://not-nabu.invalid"
 	if _, err := panelConfig(cfg, b); err == nil {
 		t.Fatal("unrelated enrollment")
+	}
+}
+
+func TestPanelDownloadsSeparateFromFileAndTerminal(t *testing.T) {
+	base := newDesktopConfig()
+	base.AllowDownloadsList = true
+	base.FileRoot = t.TempDir()
+	base.AllowFileWrite = true
+	for _, selected := range []bool{true, false} {
+		raw, err := json.Marshal(panelGrant{Device: base.DeviceID, Downloads: selected, Checks: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := panelConfig(base, raw)
+		if err != nil || cfg.AllowDownloadsList != (selected && runtime.GOOS == "windows") {
+			t.Fatal("wrong downloads grant", err)
+		}
+		if !diagnosticsEnabled(cfg) || cfg.FileRoot != "" || cfg.AllowFileWrite || cfg.ssh.valid() {
+			t.Fatal("other permissions changed")
+		}
 	}
 }
