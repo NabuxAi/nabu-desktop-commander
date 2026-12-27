@@ -78,6 +78,9 @@ def instrument():
                 try:
                     assert u.store.state["current"]["sha256"] == u.digest(payload)
                     assert not u.store.state["trial"]
+                    report = json.loads(ctl.update_report_text())
+                    assert report["base"] == u.VERSION and report["running"] == target
+                    assert report["status"] == "confirmed" and report["last_check_utc"]
                     assert not ctl.bar.mic.isChecked() and not ctl.bar.voice.isRunning()
                     u.store.rollback()
                     (home / "confirmed").write_text(str(os.getpid()))

@@ -57,7 +57,7 @@ def build_helper():
             "build",
             "-trimpath",
             "-ldflags",
-            "-s -w -X main.version=0.7.0-beta.17",
+            "-s -w -X main.version=0.7.0-beta.18",
             "-o",
             str(exe),
             ".",

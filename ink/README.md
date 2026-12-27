@@ -1,10 +1,16 @@
-# Nabu Ink & Pilot · 0.7.0-beta.17
+# Nabu Ink & Pilot · 0.7.0-beta.18
 
 Desktop companion for Nabu Desktop Commander. The three modes are pen, screen guidance, and supervised computer use. GUI-Owl 1.5 is a selectable local provider. The Nabu Pilot engine prepares the prompt, validates each proposed action and dispatches locally approved input. No proprietary model weights are included.
 
+## Mac installer · beta 18
+
+Quit the previous Pilot after saving your work. Extract the whole ZIP and run `Pilot/Install-Mac.command`. Use 64-bit Python 3.12 or uv and an internet connection for the first setup. Launch the installed app in your user Applications folder. In **Update report** a clean installation shows base and running version `0.7.0-beta.18`. The Chrome extension and its native host are optional. The installer does not turn them on.
+
+For a Mac preview, run `python scripts/package-pilot-base.py --mac --out /tmp/pilot` from a clean checkout with Go 1.25. Both Apple Silicon and Intel helpers are included. Use `--tiny-models DIR` to bundle Persian and VAD from `ink/catalog.json`, Arabic and en-ru-uk from the pinned revision in `ink/tiny_languages.py`, and the PyPI source distribution `tinyasr-0.2.0.tar.gz`. Keep the original filenames. Their hashes are verified before packaging. The combined distribution with these models uses GPL-3.0-or-later. Corresponding sources and license notices are in `tiny-fa/source`. Without the model option, use Whisper or Vosk.
+
 ## Automatic application updates
 
-Windows x64 and macOS Intel or Apple Silicon use the installed 0.7.0-beta.17 runtime. The indicator and tray menus expose **App updates**. Automatic installation starts enabled. Turn it off, check manually, skip a staged version or request a rollback in that menu. An automatic restart does not replay a microphone request. A running cloud session, a visible editor, a drawing, a recording or a pending operation postpones the restart.
+Windows x64 and macOS Intel or Apple Silicon use the installed 0.7.0-beta.18 runtime. The indicator and tray menus expose **App updates**. Automatic installation starts enabled. Turn it off, check manually, skip a staged version or request a rollback in that menu. An automatic restart does not replay a microphone request. A running cloud session, a visible editor, a drawing, a recording or a pending operation postpones the restart.
 
 Pilot checks the official repository about once an hour while open, retrying a failed check after 15 minutes. Each release must be immutable and carry GitHub's SHA-256 digest. The updater checks the exact release URL, archive members, size, syntax and installed runtime fingerprint. Only the listed application modules can change through this channel. User data, the updater, permissions and native binaries stay outside the update archive. The previous version remains available until the new process starts and passes its five-second health check. An interrupted trial is skipped on the next launch.
 
@@ -20,8 +26,6 @@ For later compatible releases protect `pilot-v0.7.0-beta.*` tags and the release
 Install this full Windows build. The Python-only updater cannot replace the native agent. In **Windows access**, enable **Both monitors** and connect. This permission is separate from files, input, screenshots and audio. It resets when the session ends. Request `display_off` with the exact connected host using `nabu_access_action`. Use the request ID with `nabu_access_result`. On the Commander cloud route use operation `display_off` with path `both` on an opted-in PC. Both routes require two active Windows targets. A confirmed result has `active_targets=2`, `sent=true` and `session_off=true`. Windows reports one session state. Do not retry if delivery is uncertain. Use the mouse or keyboard to wake the displays.
 
 For a local one-time action, run Nabu-Monitors-Off.exe. This shortcut needs no network or remote access grant.
-
-Desktop companion for Nabu Desktop Commander. The three modes are pen, screen guidance, and supervised computer use. GUI-Owl 1.5 is a selectable local provider. The Nabu Pilot engine prepares the prompt, validates each proposed action and dispatches locally approved input. No proprietary model weights are included.
 
 ## Desktop patch 0.7.0-beta.16 for the beta 15 runtime
 
@@ -78,9 +82,9 @@ Desktop input stays in Pilot's supervised control mode. For a specific point use
 
 Use **ASR** on the drawing toolbar or right-click the small indicator and select **TinyASR languages**. Choose one speech language or regional variant at a time. A check mark indicates local files. Selecting a language stops the microphone. Click Speak after selecting. **Download all** caches 38 models for 94 language, dialect and writing-system options. It does not enable simultaneous recognition. The drawing toolbar displays the last recognized phrase when the input has no unsent edit. Drawing and computer commands use a smaller set of translated phrases. An unsupported voice command does not start screen capture in ordinary compact mode. Explicit desktop tasks still require screen consent. Reset it from the indicator menu.
 
-Windows x64 and Apple Silicon packages contain the Persian, English/Russian/Ukrainian and Arabic models. On Mac, install with Python 3.12 or 3.13 on macOS 14+ Apple Silicon to enable the TinyASR picker. Intel Mac uses Whisper. Additional models download over HTTPS only after you choose them. Sizes and SHA-256 hashes are in tiny-packs.json. The cache is under ~/.nabu-ink-models/tiny-languages.
+TinyASR-enabled Apple Silicon packages contain the Persian, English/Russian/Ukrainian and Arabic models. On Mac, install with Python 3.12 or 3.13 on macOS 14+ Apple Silicon to enable the TinyASR picker. Intel Mac uses Whisper. Additional models download over HTTPS only after you choose them. Sizes and SHA-256 hashes are in tiny-packs.json. The cache is under ~/.nabu-ink-models/tiny-languages.
 
-**Chrome 0.9.0** is optional. Enable the local Chrome bridge in Windows setup or in Chrome bridge settings on Mac. Load the extracted Chrome folder as an unpacked extension, then choose All tabs → Allow web tabs. Choose Connect all tabs separately to enable multi-window Pilot commands and local MCP access. See Chrome/README.md for site permissions and review steps.
+**Chrome 0.9.1** is optional. Enable the local Chrome bridge in Windows setup or in Chrome bridge settings on Mac. Load the extracted Chrome folder as an unpacked extension, then choose All tabs → Allow web tabs. Choose Connect all tabs separately to enable multi-window Pilot commands and local MCP access. See Chrome/README.md for site permissions and review steps.
 
 در نوار نقاشی، ASR را بزن، زبان را انتخاب کن و بعد Speak را بزن. برای فعال ماندن میکروفون نیازی به گفتن «نابو» نیست مگر اینکه حالت 24/7 را فعال کرده باشی. فرمان «یک آدم فضایی سبز بکش» را هم امتحان کن. زبان گفتار را جداگانه انتخاب کن. گزینهٔ دانلود همه، مدل‌ها را روی دستگاه نگه می‌دارد و نیازی به اجرای هم‌زمان آن‌ها ندارد.
 

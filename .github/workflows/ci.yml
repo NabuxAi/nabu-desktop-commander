@@ -53,6 +53,15 @@ jobs:
         run: |
           bash ../macos/build.sh "$RUNNER_TEMP/nabu-preview"
           codesign --verify --strict "$RUNNER_TEMP/nabu-preview/Nabu Desktop Commander.app"
+          ditto -c -k --keepParent "$RUNNER_TEMP/nabu-preview/Nabu Desktop Commander.app" "$RUNNER_TEMP/Nabu-Commander-Mac-preview.zip"
+      - name: Keep the verified Mac preview for this build
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: commander-mac-preview
+          path: ${{ runner.temp }}/Nabu-Commander-Mac-preview.zip
+          if-no-files-found: error
+          retention-days: 7
   cross-platform:
     runs-on: ubuntu-latest
     steps:

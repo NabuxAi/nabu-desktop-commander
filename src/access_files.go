@@ -18,7 +18,7 @@ import (
 
 // Account access is an interactive, locally authorized channel. No command
 // interpreter, arbitrary executables, file deletion or remote configuration.
-const accessVersion = "0.7.0-beta.17"
+const accessVersion = "0.7.0-beta.18"
 const accessLimit = 128 * 1024
 
 type accessRequest struct {

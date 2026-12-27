@@ -75,18 +75,28 @@ class DesktopTest(unittest.TestCase):
         self.assertTrue(cloud.grant("test")["checks"])
         cloud.checks.setChecked(False)
         self.assertFalse(cloud.grant("test")["checks"])
-        self.assertIn("App updates", [a.text() for a in self.h.make_menu().actions()])
+        actions = [a.text() for a in self.h.make_menu().actions()]
+        self.assertEqual(actions.count("App updates"), 1)
+        self.assertIn(self.r.update_report_label(), actions)
         with patch.object(self.r, "quit") as quit_app:
             for obj, key, value in (
                 (self.b.session, "busy", True),
                 (self.h, "decoding", True),
                 (self.h, "microphone_open", True),
                 (cloud, "proc", object()),
+                (self.h.media, "playing", Path("track.wav")),
+                (self.h.media, "searching", True),
+                (self.h.media, "audio_busy", True),
+                (self.h.media, "shades", [object()]),
                 (next(iter(self.b.boards.values())), "items", [object()]),
             ):
                 with patch.object(obj, key, value):
                     updater.apply_when_idle()
                     quit_app.assert_not_called()
+            from types import SimpleNamespace
+            with patch.object(self.r.panel, "win_access", SimpleNamespace(proc=object())):
+                updater.apply_when_idle()
+                quit_app.assert_not_called()
             self.b.entry.setText("unsent")
             updater.apply_when_idle()
             quit_app.assert_not_called()

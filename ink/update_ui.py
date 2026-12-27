@@ -67,6 +67,8 @@ class Updater(QObject):
         ctl = self.resident
         bar, cloud, hud = ctl.bar, ctl.panel.cloud, ctl.hud
         session = bar.session
+        media = getattr(hud, "media", None)
+        access = ctl.panel.win_access
         if (
             self.busy
             or self.dialog
@@ -76,6 +78,11 @@ class Updater(QObject):
             or (ctl.panel.isVisible() and not ctl.panel.isMinimized())
             or cloud.worker
             or cloud.proc
+            or (access is not None and access.proc is not None)
+            or (media is not None and (
+                media.active() or media.playing or media.searching or media.audio_busy
+                or media.selection or media.shades
+            ))
             or bar.isVisible()
             or bar.entry.text()
             or bar.cloud.isChecked()
