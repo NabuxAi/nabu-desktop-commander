@@ -1,5 +1,10 @@
 """Nabu Desktop Commander · local pen, Persian speech and opt-in cloud marks."""
 
+import pilot_updates
+
+if __name__ == "__main__":
+    pilot_updates.bootstrap()
+
 import desktop_locale as loc
 from desktop_locale import tr
 import sys
@@ -79,7 +84,7 @@ class Grip(QLabel):
 class Toolbar(QWidget):
     def __init__(self):
         super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
-        self.setWindowTitle("Nabu Ink 0.7.0-beta.10 · Nabu Pilot")
+        self.setWindowTitle(f"Nabu Ink {pilot_updates.version()} · Nabu Pilot")
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setStyleSheet(STYLE)
         self.boards, self.swatches = {}, {}

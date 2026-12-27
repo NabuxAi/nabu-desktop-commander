@@ -318,7 +318,7 @@ def rpc(request, grant, fa):
         result = {
             "protocolVersion": protocol if protocol in PROTOCOLS else PROTOCOLS[-1],
             "capabilities": {"tools": {}},
-            "serverInfo": {"name": "nabu-windows-checks", "version": "0.7.0-beta.10"},
+            "serverInfo": {"name": "nabu-windows-checks", "version": "0.7.0-beta.11"},
         }
     elif method == "ping":
         result = {}

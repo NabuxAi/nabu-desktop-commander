@@ -1,6 +1,7 @@
 """Resident desktop panel. Keeping the tray alive does not keep the microphone on."""
 
 import desktop_locale as loc
+import pilot_updates
 from desktop_locale import tr
 import sys
 
@@ -113,7 +114,7 @@ class Panel(Sky):
                 )
             top.addWidget(b)
         top.addStretch()
-        top.addWidget(label("Nabu Desktop Commander   ·   0.7.0 β10"))
+        top.addWidget(label("Nabu Desktop Commander   ·   " + pilot_updates.version().replace("-beta.", " β")))
         top.addStretch()
         top.addSpacing(62)
         self.views = QStackedWidget()
@@ -315,6 +316,11 @@ class Resident:
             self.menu.addAction(tr(t), lambda checked=False, n=i: self.open_mode(n))
         self.menu.addAction(tr('تنظیم مدل'), self.configure)
         self.menu.addAction(tr('اتصال به نابو'), self.connection)
+        self.updater = None
+        if tray_available is None and pilot_updates.store:
+            from update_ui import Updater, title
+            self.updater = Updater(self, pilot_updates.store)
+            self.menu.addAction(title(), self.updater.show)
         self.menu.addSeparator()
         self.menu.addAction(tr('توقف و بستن ابزارها'), self.park)
         self.menu.addAction(tr('خروج کامل'), self.quit)
@@ -521,6 +527,15 @@ def launch(app, bar):
     wake.unlink(missing_ok=True)
     cloud_wake.unlink(missing_ok=True)
     ctl = Resident(bar())
+    if ctl.updater and pilot_updates.store.state.get("trial"):
+        def ready():
+            if not ctl.quitting:
+                try:
+                    pilot_updates.store.healthy()
+                except OSError:
+                    pass  # Leave the trial unconfirmed, so the next start restores the old version.
+                ctl.updater.refresh()
+        QTimer.singleShot(5000, ctl.panel, ready)
 
     def check():
         if sys.platform=="win32" and cloud_wake.exists():

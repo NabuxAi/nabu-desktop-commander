@@ -1,8 +1,24 @@
-# Nabu Ink & Pilot · 0.7.0-beta.10
+# Nabu Ink & Pilot · 0.7.0-beta.11
 
 Desktop companion for Nabu Desktop Commander. The three modes are pen, screen guidance, and supervised computer use. GUI-Owl 1.5 is a selectable local provider. The Nabu Pilot engine prepares the prompt, validates each proposed action and dispatches locally approved input. No proprietary model weights are included.
 
-## Windows and Mac beta 10
+## Windows and Mac beta 11
+
+### Automatic app updates
+
+Install beta 11 once using **Upgrade-Windows.cmd** on Windows or **Install-Mac.command** on Mac. Quit older versions completely first. Use the installed shortcut. An extracted copy launched directly from Downloads will not install updates.
+
+Right-click the compact indicator or tray icon and choose **App updates**. While Pilot runs it checks the official GitHub releases after startup and once a day, with hourly retry after errors. This is enabled by default. Turning it off also cancels a pending automatic update. **Check now** still works on demand. GitHub receives a normal HTTPS request. The updater sends no recordings, device identifiers, account tokens or screen contents.
+
+Pilot stages a compatible application ZIP and tries it the next time you fully quit and reopen the app. The installed folder name stays at the original runtime version. The panel shows the active version. You can skip a pending release or select **Restore previous** before relaunching. If the first launch fails before the desktop event loop runs for five seconds, reopen Pilot to return to the previous version. The skipped build stays blocked. For recovery with Pilot closed, rename the installation’s `.pilot-updates` folder to return to the original installer.
+
+روی آیکون کوچک نابو راست‌کلیک کن و «به‌روزرسانی برنامه» را بزن. دانلود خودکار به‌صورت پیش‌فرض روشن است. برای فعال شدن نسخهٔ آماده، «خروج کامل» را بزن و برنامه را دوباره باز کن. در همان منو می‌توانی نسخهٔ آماده را رد کنی یا نسخهٔ قبلی را برگردانی.
+
+#### Publishing a desktop patch
+
+The channel accepts only immutable GitHub releases from NabuxAi/nabu-desktop-commander tagged `pilot-v0.7.0-beta.N` with a single matching `Nabu-Pilot-Desktop-0.7.0-beta.N.zip` asset. Release metadata and SHA-256 come from the GitHub API over HTTPS. This trusts the repository release maintainers and GitHub. A release digest is not an independent developer signature. Releases for the standalone Go agent are ignored.
+
+Keep the beta 11 runtime files unchanged. Update the Python modules listed in `pilot_updates.MODULES`, run the tests, then build a patch with `python scripts/package-pilot-update.py 0.7.0-beta.12 --out dist` (substitute the next free beta). For publication enable immutable releases in the repository, push the reviewed commit with the matching Pilot tag, and run the same command with `--publish` using an authorized GitHub CLI session. The script verifies the uploaded draft digest before publication. Building alone does not publish. The script blocks a changed runtime. Changes to native helpers, dependencies, the updater, language catalogs or browser extension need a separate installer or release.
 
 ### Follow a drawing across commands
 
@@ -61,7 +77,7 @@ rustc --edition=2024 --crate-name tinyasr --crate-type cdylib --cfg 'feature="st
 Place fa.tzf.gz and silero_vad.onnx.gz from the pinned URLs in catalog.json next to the DLL. Check both model hashes. When rebuilding, verify your local DLL and update DLL_SHA in tiny_windows.py to match the trusted build. Recreate the package manifest for a new version. The Go helper and launcher source is included in CommanderSource in the Windows ZIP. To build from there use Go with GOOS=windows and GOARCH=amd64.
 
 ```sh
-go build -trimpath -ldflags "-s -w -X main.version=0.7.0-beta.10" -o nabu-windows-amd64.exe .
+go build -trimpath -ldflags "-s -w -X main.version=0.7.0-beta.11" -o nabu-windows-amd64.exe .
 go build -trimpath -ldflags "-s -w" -o NabuChrome.exe ./cmd/chrome-pilot
 go build -trimpath -ldflags "-s -w -H=windowsgui" -o NabuPilot.exe ./cmd/pilot-launcher
 ```

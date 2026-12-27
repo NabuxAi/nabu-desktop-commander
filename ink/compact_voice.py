@@ -605,6 +605,9 @@ class CompactVoice(QWidget):
             act.triggered.connect(lambda checked=False, c=code: self.change_language(c))
         menu.addSeparator()
         menu.addAction(loc.label("panel"), self.ctl.present)
+        if getattr(self.ctl, "updater", None):
+            from update_ui import title
+            menu.addAction(title(), self.ctl.updater.show)
         menu.addAction(loc.label("models"), lambda: self.ctl.configure())
         if ready_cue.WINDOWS:
             from launch_settings import review
