@@ -95,12 +95,13 @@ func approveLocalMessage(ctx context.Context,msg string)error{
 end run`
   return exec.CommandContext(ctx,"/usr/bin/osascript","-e",script,msg).Run()
  case "linux":
-  return exec.CommandContext(ctx,"zenity","--question","--title=Nabu Commander","--text="+msg,"--no-wrap","--timeout=30","--default-cancel","--ok-label=Approve","--cancel-label=Deny").Run()
+  return exec.CommandContext(ctx,"/usr/bin/zenity","--question","--title=Nabu Commander","--text="+msg,"--no-wrap","--timeout=30","--default-cancel","--ok-label=Approve","--cancel-label=Deny").Run()
  case "windows":
   const script=`Add-Type -AssemblyName System.Windows.Forms
  $message=[Console]::In.ReadToEnd()
  if ([System.Windows.Forms.MessageBox]::Show($message,'Nabu Commander',[System.Windows.Forms.MessageBoxButtons]::YesNo,[System.Windows.Forms.MessageBoxIcon]::Question,[System.Windows.Forms.MessageBoxDefaultButton]::Button2) -ne 'Yes') {exit 1}`
-  _,e:=runTool(ctx,[]byte(msg),"powershell","-NoProfile","-NonInteractive","-EncodedCommand",psEncoded(script));return e
+  shell,e:=checkPowerShell();if e!=nil{return e}
+  _,e=runTool(ctx,[]byte(msg),shell,"-NoProfile","-NonInteractive","-EncodedCommand",psEncoded(script));return e
  }
  return errors.New("approval unavailable")
 }

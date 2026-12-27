@@ -3,7 +3,7 @@ package main
 import "testing"
 
 func TestCloudAdvancedCapabilityIsolation(t *testing.T) {
- caps := []CloudAdvancedCapability{cloudTerminal, cloudInput, cloudScreenshot, cloudFiles, cloudAudio}
+ caps := []CloudAdvancedCapability{cloudTerminal, cloudInput, cloudScreenshot, cloudFiles, cloudAudio, cloudSSH}
  for _, cap := range caps {
   t.Run(string(cap), func(t *testing.T) {
    grants := cloudAdvancedGrants{"alice": {"mac": {cap}}}

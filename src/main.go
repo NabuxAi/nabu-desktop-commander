@@ -32,6 +32,8 @@ const maxOutput = 128 * 1024
 const maxBody = 2 * 1024 * 1024
 
 type Device struct {
+	SSHProfile string `json:"ssh_profile,omitempty"`
+	SSHSession string `json:"ssh_session,omitempty"`
 	CloudAdvancedOptIns []CloudAdvancedCapability `json:"cloud_advanced_opt_ins,omitempty"`
 	ID             string     `json:"id"`
 	Name           string     `json:"name"`
@@ -51,6 +53,8 @@ type Device struct {
 	PilotEnabled      bool       `json:"pilot_enabled,omitempty"`
 }
 type Job struct {
+	SSHProfile string `json:"ssh_profile,omitempty"`
+	SSHSession string `json:"ssh_session,omitempty"`
 	CloudAdvancedScope string `json:"cloud_advanced_scope,omitempty"`
 	CloudAdvancedExpires time.Time `json:"cloud_advanced_expires,omitempty"`
 	CloudSubject string `json:"cloud_subject,omitempty"`
@@ -100,6 +104,7 @@ type Gateway struct {
 	notify chan struct{}
 }
 type Config struct {
+	ssh sshSession
 	ExecutionPolicy string `json:"execution_policy,omitempty"`
 	AutoUpdate *bool `json:"auto_update,omitempty"`
 	checksSince time.Time
@@ -136,6 +141,8 @@ type Config struct {
 	AllowDesktop           bool              `json:"allow_desktop_control"`
 }
 type Heartbeat struct {
+	SSHProfile string `json:"ssh_profile,omitempty"`
+	SSHSession string `json:"ssh_session,omitempty"`
 	CloudAdvancedOptIns []CloudAdvancedCapability `json:"cloud_advanced_opt_ins,omitempty"`
 	PilotInputEnabled bool `json:"pilot_input_enabled,omitempty"`
 	PilotEnabled      bool `json:"pilot_enabled,omitempty"`
@@ -360,6 +367,7 @@ func (g *Gateway) devices(w http.ResponseWriter, r *http.Request) {
 		}
 		c := *d
 		c.TokenHash = ""
+		c.SSHSession = ""
 		c.Owner = ""
 		c.PairHash = ""
 		c.PairExpires = nil
@@ -599,6 +607,10 @@ func (g *Gateway) heartbeat(w http.ResponseWriter, r *http.Request) {
 	d.ExecEnabled = in.ExecEnabled
 	d.FileEnabled = in.FileEnabled
 	d.DesktopActions = in.DesktopActions
+	d.SSHSession, d.SSHProfile = "", ""
+	if len(in.SSHSession) == 64 && sshAlias.MatchString(in.SSHProfile) {
+		d.SSHSession, d.SSHProfile = in.SSHSession, in.SSHProfile
+	}
 	d.DesktopApps = in.DesktopApps
 	d.PilotEnabled = in.PilotEnabled
 	d.PilotInputEnabled = in.PilotInputEnabled
@@ -687,6 +699,10 @@ func (g *Gateway) result(w http.ResponseWriter, r *http.Request) {
 	}
 	if j.Status != "running" {
 		fail(w, 409, "not dispatched")
+		return
+	}
+	if j.Operation == sshOp && (d.Owner != j.Owner || !validSSHResult(in)) {
+		fail(w, 409, "invalid SSH task result")
 		return
 	}
 	if j.Operation == downloadsOp {
@@ -832,6 +848,9 @@ func (l *limited) Write(p []byte) (int, error) {
 	return n, nil
 }
 func execute(ctx context.Context, j *Job, cfg Config) Result {
+	if j.Operation == sshOp {
+		return sshJob(ctx, j, cfg, approveLocalMessage, runSSH)
+	}
 	if j.Operation == downloadsOp {
 		return executeDownloads(ctx, j, cfg)
 	}
@@ -919,6 +938,8 @@ func sleep(ctx context.Context, d time.Duration) bool {
 }
 func agent(args []string) error {
 	f := flag.NewFlagSet("agent", flag.ContinueOnError)
+	var ssh sshSession
+	ssh.flags(f)
 	panel := f.Bool("panel", false, "restricted local desktop session over stdin")
 	path := f.String("config", "agent.json", "configuration file")
 	if e := f.Parse(args); e != nil {
@@ -942,10 +963,16 @@ func agent(args []string) error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
 	if *panel {
+		if ssh.host != "" || ssh.deploy {
+			return errors.New("panel sessions require a local panel SSH grant")
+		}
 		cfg, e = readPanelGrant(cfg, os.Stdin, cancel)
 		if e != nil {
 			return e
 		}
+	} else {
+		if e = ssh.activate(); e != nil { return e }
+		cfg.ssh = ssh
 	}
  defer closeBrowser()
 	if cfg.AllowExec && (cfg.ExecutionPolicy != "" || slices.Contains(cfg.AllowedExecutables, checkAlias)) && !diagnosticsEnabled(cfg) {
@@ -954,6 +981,7 @@ func agent(args []string) error {
 	host, _ := os.Hostname()
 	hb := Heartbeat{Host: host, OS: runtime.GOOS, Arch: runtime.GOARCH, ExecEnabled: cfg.AllowExec, FileEnabled: cfg.FileRoot != ""}
 	hb.DesktopActions, hb.DesktopApps = desktopCapabilities(cfg)
+	if e = cfg.ssh.advertise(&hb); e != nil { return e }
 	if diagnosticsEnabled(cfg) {
 		cfg.checksSince = time.Now().UTC()
 		hb.DesktopActions = append(hb.DesktopActions, checksOp)
@@ -994,7 +1022,7 @@ func agent(args []string) error {
 			}
 		}
 	}()
-	updates := agentUpdates(ctx, cfg, *panel)
+	updates := agentUpdates(ctx, cfg, *panel || cfg.ssh.valid())
 	delay := time.Second
 	for ctx.Err() == nil {
 		// No poll is in flight, and any previous result has been delivered.
@@ -1156,6 +1184,8 @@ func main() {
 		e = gateway(os.Args[2:])
 	case "agent":
 		e = agent(os.Args[2:])
+	case "ssh":
+		e = sshCLI(os.Args[2:])
 	case "admin":
 		e = admin(os.Args[2:])
 	case "pilot":

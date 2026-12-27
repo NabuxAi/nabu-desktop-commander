@@ -137,8 +137,12 @@ func connectDesktop(launchOnly bool) error {
 
 func connectDesktopProfile(launchOnly bool,args []string) error {
  flags := flag.NewFlagSet("connect",flag.ContinueOnError)
+ var ssh sshSession
+ ssh.flags(flags)
  profile := flags.String("profile","default","local account profile")
  if err:=flags.Parse(args);err!=nil{return err}
+ if err:=ssh.activate();err!=nil{return err}
+ if launchOnly && ssh.valid(){return errors.New("verification cannot start an SSH session")}
  if flags.NArg()!=0 || (*profile!="default"&&!regexp.MustCompile("^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$").MatchString(*profile)){return errors.New("invalid account profile")}
  root, err := os.UserConfigDir()
 	if err != nil {
@@ -233,7 +237,12 @@ func connectDesktopProfile(launchOnly bool,args []string) error {
 	if launchOnly {
 		return nil
 	}
-	return agent([]string{"--config", path})
+	agentArgs := []string{"--config", path}
+	if ssh.valid() {
+		agentArgs = append(agentArgs, "--ssh-host", ssh.host)
+		if ssh.deploy { agentArgs = append(agentArgs, "--ssh-deploy") }
+	}
+	return agent(agentArgs)
 }
 func (g *Gateway) linkStatus(w http.ResponseWriter, r *http.Request) {
 	g.mu.Lock()

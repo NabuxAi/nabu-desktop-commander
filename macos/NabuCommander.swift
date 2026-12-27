@@ -79,6 +79,10 @@ struct CommanderProfile: Codable, Identifiable {
     @Published var activeProfile = "default"
     @Published var newProfileName = ""
     @Published var profileBusy = false
+    @Published var sshEnabled = false
+    @Published var sshAlias = ""
+    @Published var sshDeploy = false
+    @Published var connectorActive = false
     private var healthGeneration = 0
     init() {
         if let data = UserDefaults.standard.data(forKey:"commander.profiles"),
@@ -339,13 +343,41 @@ struct CommanderProfile: Codable, Identifiable {
         process.executableURL = Bundle.main.url(forAuxiliaryExecutable: "nabu-commander")
         guard !profileBusy else { return }
         guard !updateBusy else { message = "An update check is in progress."; return }
-        process.arguments = [activeProfile == "default" && FileManager.default.fileExists(atPath:legacyService.path) ? "verify" : "connect", "--profile", activeProfile]
+        let legacy = activeProfile == "default" && FileManager.default.fileExists(atPath:legacyService.path)
+        var args = [legacy ? "verify" : "connect", "--profile", activeProfile]
+        if sshEnabled {
+            guard !legacy else { message = "Disconnect the legacy agent before starting an SSH session."; return }
+            guard sshAlias.range(of: #"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}\z"#, options: .regularExpression) != nil else {
+                message = "Enter one trusted OpenSSH alias on this Mac."
+                return
+            }
+            args += ["--ssh-host", sshAlias]
+            if sshDeploy { args.append("--ssh-deploy") }
+        }
+        process.arguments = args
+        process.terminationHandler = { [weak self] finished in
+            Task { @MainActor in
+                guard let self = self, self.connector === finished else { return }
+                self.clearSSH()
+                self.connectorActive = false
+                if finished.terminationStatus != 0 && finished.terminationReason == .exit {
+                    self.message = "The local agent exited. Check your connection and local settings."
+                }
+            }
+        }
         do {
             try process.run()
             connector = process
+            connectorActive = true
         } catch { message = error.localizedDescription }
     }
+    private func clearSSH() {
+        sshEnabled = false
+        sshDeploy = false
+        sshAlias = ""
+    }
     func stopConnector() {
+        clearSSH()
         if connector?.isRunning == true { connector?.interrupt() }
         healthGeneration += 1
         deviceOnline = false
@@ -603,6 +635,19 @@ struct MainView: View {
             Label(model.gatewayStatus,systemImage:"network").font(.headline)
             Label(model.deviceStatus,systemImage:"circle.fill").foregroundStyle(model.deviceOnline ? mint : .secondary)
             Text("Cloud gateway • link.nabuxai.com").foregroundStyle(.secondary)
+            VStack(alignment:.leading,spacing:8) {
+                Toggle("SSH tasks for this connection", isOn:$model.sshEnabled)
+                    .onChange(of:model.sshEnabled) { enabled in if !enabled { model.sshDeploy = false } }
+                if model.sshEnabled {
+                    HStack {
+                        TextField("Trusted OpenSSH alias", text:$model.sshAlias)
+                            .onChange(of:model.sshAlias) { _ in model.sshDeploy = false }
+                        Toggle("Allow deploy", isOn:$model.sshDeploy)
+                    }
+                    Text("Nabu receives the alias. Each SSH task requires approval on this Mac. Disconnect to end the session.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }.disabled(model.connectorActive || model.profileBusy)
             HStack {
                 Button("Check connection") { Task { await model.checkGateway() } }
                 Button("Connect / open command center") { model.openDashboard() }.buttonStyle(.borderedProminent).disabled(model.profileBusy)
