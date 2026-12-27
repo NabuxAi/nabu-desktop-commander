@@ -2,6 +2,10 @@
 
 Desktop companion for Nabu Desktop Commander. The three modes are pen, screen guidance, and supervised computer use. GUI-Owl 1.5 is a selectable local provider. The Nabu Pilot engine prepares the prompt, validates each proposed action and dispatches locally approved input. No proprietary model weights are included.
 
+**Public beta 19 downloads** · [Windows x64](https://github.com/NabuxAi/nabu-desktop-commander/raw/5d03888458e3cbaa060038ad138815fd13d97ad1ea17532f9e6456a9b1e04f36/downloads/Nabu-Pilot-Windows-0.7.0-beta.19.zip) · [Mac Intel and Apple Silicon](https://github.com/NabuxAi/nabu-desktop-commander/raw/5d03888458e3cbaa060038ad138815fd13d97ad1ea17532f9e6456a9b1e04f36/downloads/Nabu-Pilot-Mac-0.7.0-beta.19.zip) · [Checksums](https://github.com/NabuxAi/nabu-desktop-commander/blob/5d03888458e3cbaa060038ad138815fd13d97ad1ea17532f9e6456a9b1e04f36/downloads/SHA256SUMS)
+
+Verify and extract the entire ZIP. Use `Pilot/Install-Windows.cmd` or `Pilot/Install-Mac.command` with Python 3.12 or uv. These are manual preview builds without publisher signatures or Apple notarization. Sections about `Upgrade-Windows.cmd`, the Runtime folder and the owner-only Windows Access site apply to other bundles.
+
 ## Super Full Access · Pilot beta 19
 
 Install a complete beta 19 build for the new agent and panel. An earlier Pilot runtime cannot take these changes as an application patch. Quit the old Pilot after saving your work. If an existing standalone agent is connected, end that session before starting a new one.

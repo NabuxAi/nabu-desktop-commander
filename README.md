@@ -1,6 +1,21 @@
-# Nabu Desktop Commander v0.3.0 — preview
+# Nabu Desktop Commander 0.6.0 · Pilot 0.7.0-beta.19
 
 MIT-licensed self-hosted development connector for explicitly enrolled machines. Go 1.25+. Use a dedicated non-admin account and only authorized devices. No hidden installation, elevation or OS permission bypass.
+
+## Desktop downloads
+
+| Choose one | Windows | macOS |
+| --- | --- | --- |
+| **Pilot 0.7.0-beta.19** · desktop panel with Commander included | [Download x64](https://github.com/NabuxAi/nabu-desktop-commander/raw/5d03888458e3cbaa060038ad138815fd13d97ad1ea17532f9e6456a9b1e04f36/downloads/Nabu-Pilot-Windows-0.7.0-beta.19.zip) | [Download Apple Silicon and Intel](https://github.com/NabuxAi/nabu-desktop-commander/raw/5d03888458e3cbaa060038ad138815fd13d97ad1ea17532f9e6456a9b1e04f36/downloads/Nabu-Pilot-Mac-0.7.0-beta.19.zip) |
+| **Commander 0.6.0** · standalone agent for enrolled devices | [Download x64 and ARM64](https://github.com/NabuxAi/nabu-desktop-commander/raw/5d03888458e3cbaa060038ad138815fd13d97ad1ea17532f9e6456a9b1e04f36/downloads/Nabu-Commander-Windows-0.6.0.zip) | [Download Apple Silicon and Intel](https://github.com/NabuxAi/nabu-desktop-commander/raw/5d03888458e3cbaa060038ad138815fd13d97ad1ea17532f9e6456a9b1e04f36/downloads/Nabu-Commander-Mac-0.6.0.zip) |
+
+[SHA-256 checksums](https://github.com/NabuxAi/nabu-desktop-commander/blob/5d03888458e3cbaa060038ad138815fd13d97ad1ea17532f9e6456a9b1e04f36/downloads/SHA256SUMS) · [Installation instructions and build details](https://github.com/NabuxAi/nabu-desktop-commander/tree/5d03888458e3cbaa060038ad138815fd13d97ad1ea17532f9e6456a9b1e04f36/downloads)
+
+These cross-compiled previews are unsigned by a publisher and have not been tested on physical Windows or Mac devices. They are for manual installation. Verify the checksum and extract the entire ZIP.
+
+For the **Pilot panel**, quit any earlier instance and run `Pilot/Install-Windows.cmd` or `Pilot/Install-Mac.command` with Python 3.12 or uv and an internet connection. The public ZIP omits the private Windows Access site, bundled uv and optional offline models. Instructions for `Upgrade-Windows.cmd` apply only to bundles that include a Runtime folder.
+
+For **Commander alone**, use `installers/install-windows.ps1` or `installers/install-macos.command` with your enrolled agent profile. The installer requests confirmation for startup at login.
 
 ## [Super Full Access in Pilot beta 19](ink/README.md)
 
