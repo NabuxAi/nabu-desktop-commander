@@ -30,7 +30,7 @@ func (g *Gateway) pruneAdvancedResults(now time.Time)int{
 
 // Call under the Gateway lock. Do not persist output bytes, stdout or stderr.
 func (g *Gateway) prepareAdvancedResult(j *Job,in *Result)(*advancedTemporaryResult,error){
- if advancedJobCapability(j.Operation)==""{return nil,nil}
+ if advancedJobCapability(j.Operation)=="" && j.Operation!=downloadsOp{return nil,nil}
  if time.Since(j.Started)>time.Duration(j.Timeout+60)*time.Second{return nil,errors.New("result expired")}
  if len(in.Stdout)>maxOutput||len(in.Stderr)>maxOutput||len(in.Error)>4096{return nil,errors.New("result exceeds limit")}
  if j.Operation=="advanced_screenshot" && in.ExitCode==0 && in.Error==""{

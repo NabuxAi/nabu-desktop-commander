@@ -11,6 +11,7 @@
   "workspace_root": "/absolute/path/to/workspace",
   "file_root": "/absolute/path/to/workspace",
   "allow_file_write": false,
+  "allow_downloads_list": false,
   "allow_desktop_navigation": false,
   "allow_screen_draw": false,
   "model_search_roots": [],

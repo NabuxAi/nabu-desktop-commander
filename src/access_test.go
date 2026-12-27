@@ -133,6 +133,23 @@ func TestAccessFilesAndLimits(t *testing.T) {
 	}
 	call(accessRequest{Op: "list", Offset: 80}, true)
 }
+func TestAccessInstall(t *testing.T) {
+	dir := t.TempDir()
+	source := filepath.Join(dir, "input")
+	target := filepath.Join(dir, "app")
+	if e := os.WriteFile(source, []byte("executable fixture"), 0700); e != nil {
+		t.Fatal(e)
+	}
+	if e := installAccessFile(source, target); e != nil {
+		t.Fatal(e)
+	}
+	if b, e := os.ReadFile(target); e != nil || string(b) != "executable fixture" {
+		t.Fatal(e)
+	}
+	if e := installAccessFile(target, target); e != nil {
+		t.Fatal(e)
+	}
+}
 func TestAccessLoopback(t *testing.T) {
 	bridge := newTestAccess(t, func(string) bool { return true })
 	ln, e := net.Listen("tcp4", "127.0.0.1:0")

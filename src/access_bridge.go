@@ -9,7 +9,7 @@ import (
 	"net"
 	"net/http"
 	"os"
-
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -19,6 +19,7 @@ const accessListen = "127.0.0.1:49686"
 
 // Supplied at build time for one owner-private Nabu site. Never accept a host from a link.
 var accessOrigin string
+var accessDefault = "connect"
 
 type accessGrant struct {
 	Origin  string `json:"origin"`
@@ -191,6 +192,39 @@ func accessLabel(op string) string {
 		return op
 	}
 	return "unrecognized"
+}
+
+func installAccessFile(from, dest string) error {
+	a, e := os.Stat(from)
+	if e != nil {
+		return e
+	}
+	if s, e := os.Stat(dest); e == nil && os.SameFile(a, s) {
+		return nil
+	}
+	in, e := os.Open(from)
+	if e != nil {
+		return e
+	}
+	defer in.Close()
+	tmp, e := os.CreateTemp(filepath.Dir(dest), "access-install-*.tmp")
+	if e != nil {
+		return e
+	}
+	name := tmp.Name()
+	defer os.Remove(name)
+	n, e := io.Copy(tmp, io.LimitReader(in, 40<<20))
+	if e == nil {
+		e = tmp.Sync()
+	}
+	ce := tmp.Close()
+	if ce != nil || e != nil || a.Size() != n || n == 0 {
+		return errors.New("copy failed")
+	}
+	if err := os.Chmod(name, 0700); err != nil {
+		return err
+	}
+	return os.Rename(name, dest)
 }
 
 func serveAccess(ctx context.Context, b *accessBridge, open func(string) error) error {

@@ -7,17 +7,19 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-
+	"runtime"
 	"sort"
 	"strings"
-
+	"time"
 	"unicode"
 	"unicode/utf8"
 )
 
 const (
-	downloadsLimit = 1000
-	downloadsBytes = 100 * 1024
+	downloadsOp       = "list_downloads"
+	downloadsResultOp = "downloads_result"
+	downloadsLimit    = 1000
+	downloadsBytes    = 100 * 1024
 )
 
 type downloadEntry struct {
@@ -115,4 +117,45 @@ func downloadNames(ctx context.Context, dir string) (Result, error) {
 	})
 	b, err := json.Marshal(entries)
 	return Result{Stdout: string(b), Truncated: truncated}, err
+}
+
+func validDownloadsJob(j *Job) bool {
+	return j != nil && j.Operation == downloadsOp && j.DeviceID != "" && j.Owner != "" && j.CloudSubject == j.Owner &&
+		j.CloudAdvancedScope == cloudFiles.scope() && time.Now().Before(j.CloudAdvancedExpires) &&
+		j.Path == "" && len(j.Argv) == 0 && j.Data == "" && j.Cwd == "" && j.ExpectedHash == "" && len(j.PilotSteps) == 0
+}
+
+func approvedDownloads(ctx context.Context, j *Job, cfg Config, resolve func() (string, error), approve func(context.Context, string) error) Result {
+	deny := func(msg string) Result { return Result{ExitCode: 1, Error: msg} }
+	if !cfg.AllowDownloadsList || !validDownloadsJob(j) || cfg.DeviceID != j.DeviceID {
+		return deny("downloads unavailable")
+	}
+	ctx, cancel := context.WithDeadline(ctx, minTimeForDownloads(j.CloudAdvancedExpires, time.Now().Add(45*time.Second)))
+	defer cancel()
+	if ctx.Err() != nil || approve(ctx, "Share the names and types of up to 1,000 items in your Windows Downloads folder with your Nabu account for this request? No file contents or subfolder listings will be shared.") != nil || ctx.Err() != nil {
+		return deny("approval declined or expired")
+	}
+	dir, err := resolve()
+	if err != nil || ctx.Err() != nil {
+		return deny("downloads unavailable")
+	}
+	r, err := downloadNames(ctx, dir)
+	if err != nil || ctx.Err() != nil {
+		return deny("downloads unavailable")
+	}
+	return r
+}
+
+func minTimeForDownloads(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
+}
+
+func executeDownloads(ctx context.Context, j *Job, cfg Config) Result {
+	if runtime.GOOS != "windows" {
+		return Result{ExitCode: 1, Error: "Windows required"}
+	}
+	return approvedDownloads(ctx, j, cfg, windowsDownloads, approveLocalMessage)
 }
