@@ -9,9 +9,12 @@ from pathlib import Path
 import subprocess
 import sys
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QTimer, QProcess
 from PySide6.QtWidgets import (
     QWidget,
+    QDialog,
+    QSlider,
+    QSpinBox,
     QLabel,
     QVBoxLayout,
     QHBoxLayout,
@@ -106,6 +109,155 @@ def run_local(args, grant=None):
     return p
 
 
+
+def monitor_text(en, fa, ar):
+    return {"fa": fa, "ar": ar}.get(loc.LANG, en)
+
+
+class MonitorBrightness(QDialog):
+    """Use the bundled Windows agent. Reading a level never writes it back."""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setWindowTitle(monitor_text("Monitor brightness", "روشنایی مانیتورها", "سطوع الشاشات"))
+        self.setLayoutDirection(Qt.RightToLeft if loc.rtl() else Qt.LeftToRight)
+        self.setMinimumWidth(420)
+        self.setStyleSheet("""
+            QDialog {background:#17192a;color:#fff}
+            QLabel,QCheckBox {color:#efeffb;font-size:14px}
+            QLabel#detail {color:#bfbbd7;font-size:13px}
+            QPushButton,QSpinBox {border:1px solid #535670;border-radius:7px;
+                background:#2c2e46;color:white;padding:7px 12px}
+            QPushButton#minimum {background:#5b46ad;border-color:#9388d5}
+            QPushButton:disabled {color:#979ab0;background:#292b41}
+            QPushButton:hover {border-color:#bfb5fc}
+            QSlider::groove:horizontal {height:5px;background:#464968;border-radius:2px}
+            QSlider::sub-page:horizontal {background:#a190fc;border-radius:2px}
+            QSlider::handle:horizontal {width:15px;margin:-5px 0;background:white;border-radius:7px}
+        """)
+        box = QVBoxLayout(self)
+        box.setContentsMargins(20, 20, 20, 20)
+        box.setSpacing(12)
+        box.addWidget(QLabel(monitor_text("Monitors in desktop order, left to right",
+            "ترتیب مانیتورها در ویندوز، از چپ به راست", "ترتيب الشاشات من اليسار إلى اليمين")))
+        self.rows = {}
+        for n in (1, 2):
+            line = QHBoxLayout()
+            line.addWidget(QLabel(monitor_text("Monitor", "مانیتور", "الشاشة") + f" {n}"))
+            slider = QSlider(Qt.Horizontal)
+            slider.setLayoutDirection(Qt.LeftToRight)
+            number = QSpinBox()
+            number.setSuffix(" %")
+            number.setButtonSymbols(QSpinBox.NoButtons)
+            number.setAlignment(Qt.AlignCenter)
+            number.setLayoutDirection(Qt.LeftToRight)
+            number.setAccessibleName(f"Monitor {n} (%)")
+            slider.setAccessibleName(f"Monitor {n} (%)")
+            for widget in (slider, number):
+                widget.setRange(0, 100)
+                line.addWidget(widget)
+            number.valueChanged.connect(slider.setValue)
+            slider.valueChanged.connect(number.setValue)
+            apply = QPushButton(monitor_text("Apply", "اعمال", "تطبيق"))
+            apply.clicked.connect(lambda checked=False, i=n: self.apply_level(i))
+            line.addWidget(apply)
+            box.addLayout(line)
+            state = QLabel()
+            state.setObjectName("detail")
+            state.setWordWrap(True)
+            state.setTextFormat(Qt.PlainText)
+            box.addWidget(state)
+            self.rows[n] = (slider, number, apply, state)
+        self.link = QCheckBox(monitor_text("Apply changes to both monitors",
+            "تغییر را روی هر دو مانیتور اعمال کن", "تطبيق التغيير على الشاشتين"))
+        box.addWidget(self.link)
+        actions = QHBoxLayout()
+        self.minimum = QPushButton(monitor_text("Both to 0%", "هر دو روی صفر", "أدنى سطوع للشاشتين"))
+        self.minimum.setObjectName("minimum")
+        self.minimum.clicked.connect(lambda: self.request("both", "0"))
+        self.refresh = QPushButton(monitor_text("Refresh", "بازخوانی", "تحديث"))
+        self.refresh.clicked.connect(lambda: self.request("status"))
+        actions.addWidget(self.minimum)
+        actions.addWidget(self.refresh)
+        box.addLayout(actions)
+        self.message = QLabel()
+        self.message.setWordWrap(True)
+        self.message.hide()
+        self.message.setTextFormat(Qt.PlainText)
+        box.addWidget(self.message)
+        for button in self.findChildren(QPushButton):
+            button.setAutoDefault(False)
+        self.proc = QProcess(self)
+        self.proc.finished.connect(self.finished)
+        self.proc.errorOccurred.connect(self.process_error)
+        self.limit = QTimer(self, singleShot=True, interval=15000)
+        self.limit.timeout.connect(self.proc.kill)
+        self.request("status")
+
+    def apply_level(self, n):
+        target = "both" if self.link.isChecked() else str(n)
+        self.request(target, str(self.rows[n][1].value()))
+
+    def request(self, *args):
+        if self.proc.state() != QProcess.NotRunning:
+            return
+        self.targets = (1, 2) if args[0] in ("both", "status") else (int(args[0]),)
+        self.setEnabled(False)
+        self.message.show()
+        self.message.setText(monitor_text("Checking brightness…", "در حال بررسی روشنایی…", "جارٍ التحقق من السطوع…"))
+        self.limit.start()
+        self.proc.start(str(binary()), ["brightness", *args])
+
+    def process_error(self, error):
+        if error == QProcess.FailedToStart:
+            self.finished(-1)
+
+    def finished(self, code, *unused):
+        self.limit.stop()
+        self.setEnabled(True)
+        try:
+            rows = json.loads(bytes(self.proc.readAllStandardOutput()))
+            readings = {v["monitor"]: v for v in rows if isinstance(v, dict)}
+        except (ValueError, KeyError, TypeError):
+            readings = {}
+        for i in self.targets:
+            slider, number, apply, state = self.rows[i]
+            row = readings.get(i, {})
+            value = row.get("percent")
+            verified = row.get("verified") is True and type(value) is int and 0 <= value <= 100
+            for control in (slider, number, apply):
+                control.setEnabled(verified)
+            number.setSpecialValueText("" if verified else "—")
+            if verified:
+                number.setValue(value)
+                state.setText(monitor_text("Confirmed", "تأییدشده", "تم التحقق") + f"  \u2066{value}%\u2069")
+            else:
+                number.setValue(0)
+                state.setText(monitor_text("No verified reading", "مقدار تأیید نشد", "لم يتم التحقق من السطوع"))
+        both = all(row[2].isEnabled() for row in self.rows.values())
+        self.minimum.setEnabled(both)
+        self.link.setEnabled(both)
+        if not both:
+            self.link.setChecked(False)
+        self.message.setVisible(not both or code != 0)
+        self.message.setText("" if both and code == 0 else monitor_text(
+            "Check the monitor connection and DDC/CI, then refresh.",
+            "اتصال و DDC/CI مانیتور را بررسی کن و بازخوانی را بزن.",
+            "تحقق من توصيل الشاشة وإعداد DDC/CI ثم اضغط على تحديث."))
+
+    def done(self, result):
+        if self.proc.state() != QProcess.NotRunning:
+            self.proc.kill()
+            self.proc.waitForFinished(1000)
+        super().done(result)
+
+
+def show_brightness(parent):
+    dialog = MonitorBrightness(parent)
+    dialog.exec()
+    dialog.deleteLater()
+
+
 class Cloud(QWidget):
     def __init__(self):
         super().__init__()
@@ -135,6 +287,11 @@ class Cloud(QWidget):
         for btn in (self.inspect, self.connect):
             top.addWidget(btn)
         stack.addLayout(top)
+        self.brightness = None
+        if sys.platform == "win32":
+            local = QPushButton(monitor_text("Monitor brightness", "روشنایی مانیتورها", "سطوع الشاشات"))
+            local.clicked.connect(lambda: show_brightness(self))
+            stack.addWidget(local)
         self.options = QWidget()
         opts = QVBoxLayout(self.options)
         opts.setContentsMargins(0, 6, 0, 0)
@@ -144,6 +301,12 @@ class Cloud(QWidget):
         self.draw = QCheckBox(tr('دریافت شکل با روشن کردن دکمهٔ ابر روی نوار قلم'))
         for b in (self.web, self.draw):
             opts.addWidget(b)
+        if sys.platform == "win32":
+            self.brightness = QCheckBox(monitor_text(
+                "Allow remote brightness changes during this session",
+                "اجازهٔ تغییر نور مانیتورها از راه دور در این نشست",
+                "السماح بتغيير السطوع عن بُعد خلال هذه الجلسة"))
+            opts.addWidget(self.brightness)
         row = QHBoxLayout()
         for name, f in (
             (tr('برنامه'), self.pick_app),
@@ -273,6 +436,7 @@ class Cloud(QWidget):
             apps=dict(self.apps) if nav else {},
             models=list(self.roots),
             draw=self.draw.isChecked(),
+            **({"brightness": True} if self.brightness is not None and self.brightness.isChecked() else {}),
         )
 
     def checked(self, result):
@@ -286,6 +450,13 @@ class Cloud(QWidget):
                 "other": tr('این پروفایل به سرور دیگری متصل است.'),
             }[state]
         )
+        if (self.launch and state == "online" and self.brightness is not None
+                and self.brightness.isChecked() and not self.proc):
+            self.message.setText(monitor_text(
+                "An agent is already connected. End that session before starting this one.",
+                "یک عامل دیگر متصل است. ابتدا اتصال قبلی را در این کامپیوتر قطع کن.",
+                "هناك اتصال نشط. أنهِ الاتصال السابق على هذا الجهاز أولاً."))
+            return
         if not self.launch or state in ("online", "other") or self.proc:
             return
         pair = state in ("new", "unlinked")
@@ -303,6 +474,9 @@ class Cloud(QWidget):
                 [
                     tr('اتصال این پنل تا زمان قطع یا خروج فعال می\u200cماند.'),
                     tr('جست\u200cوجو و وب') if grant["navigate"] else tr('وب خاموش'),
+                    monitor_text("Read and change monitor brightness",
+                        "خواندن و تغییر روشنایی مانیتورها", "قراءة سطوع الشاشات وتغييره")
+                    if grant.get("brightness") else "",
                     *grant["apps"].values(),
                     grant["folder"],
                     *(tr('نام مدل\u200cها در ') + p for p in self.roots),
@@ -351,6 +525,8 @@ class Cloud(QWidget):
         )
 
     def stop(self):
+        if self.brightness is not None:
+            self.brightness.setChecked(False)
         self.timer.stop()
         p, self.proc = self.proc, None
         if p:

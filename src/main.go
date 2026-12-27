@@ -118,6 +118,8 @@ type Config struct {
  BrowserAllowedHosts []string `json:"browser_allowed_hosts,omitempty"`
  AllowRemoteInput bool `json:"allow_remote_input"`
 	AllowRemoteAudio bool `json:"allow_remote_audio"`
+	AllowRemoteBrightness bool `json:"allow_remote_brightness,omitempty"`
+	brightnessSince time.Time
 	DesktopFolderRoot string `json:"desktop_folder_root,omitempty"`
 	ModelSearchRoots []string `json:"model_search_roots,omitempty"`
 	AllowScreenDraw bool `json:"allow_screen_draw,omitempty"`
@@ -408,7 +410,7 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 	}
 	switch in.Operation {
 	case "exec", "list", "read", "download", "edit":
-	case "open_url", "search_web", "open_folder", "open_app", "draw", "find_model", "android_tasker", "android_action", "android_file":
+	case brightnessOp, "open_url", "search_web", "open_folder", "open_app", "draw", "find_model", "android_tasker", "android_action", "android_file":
 		if err := validateDesktopTarget(in.Operation, in.Path); err != nil {
 			fail(w, 400, err.Error())
 			return
@@ -441,6 +443,10 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 		fail(w, 404, "unknown device")
 		return
 	}
+	if in.Operation == brightnessOp && (owner == "" || d.OS != "windows" || len(in.Argv) != 0 || in.Cwd != "") {
+		fail(w, 403, "brightness requires a linked Windows device and a fixed action")
+		return
+	}
 	if owner != "" && !isDesktopOperation(in.Operation) {
 		fail(w, 403, "this operation requires the private administrator console")
 		return
@@ -467,7 +473,7 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 
 	pending := 0
 	for _, j := range g.state.Jobs {
-		if j.DeviceID == in.DeviceID && j.Status == "queued" && !inkExpired(j) && time.Since(j.Created) < time.Hour {
+		if j.DeviceID == in.DeviceID && j.Status == "queued" && !desktopRequestExpired(j) && time.Since(j.Created) < time.Hour {
 			pending++
 		}
 	}
@@ -491,7 +497,7 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 		}
 		candidates := []*Job{}
 		for _, j := range g.state.Jobs {
-			if j.Status == "completed" || j.Status == "failed" || j.Status == "cancelled" || (j.Status == "queued" && inkExpired(j)) {
+			if j.Status == "completed" || j.Status == "failed" || j.Status == "cancelled" || (j.Status == "queued" && desktopRequestExpired(j)) {
 				candidates = append(candidates, j)
 			}
 		}
@@ -549,7 +555,7 @@ func (g *Gateway) job(w http.ResponseWriter, r *http.Request) {
 		fail(w, 404, "not found")
 		return
 	}
-	if j.Status == "queued" && (inkExpired(j) || time.Since(j.Created) >= time.Hour || ((j.Operation=="pilot" || isAndroidOperation(j.Operation)) && time.Since(j.Created)>=2*time.Minute)) {
+	if j.Status == "queued" && (desktopRequestExpired(j) || time.Since(j.Created) >= time.Hour || ((j.Operation=="pilot" || isAndroidOperation(j.Operation)) && time.Since(j.Created)>=2*time.Minute)) {
 		c := *j
 		c.Status = "expired"
 		write(w, 200, c)
@@ -612,9 +618,9 @@ func (g *Gateway) poll(w http.ResponseWriter, r *http.Request) {
 		}
 		var selected *Job
 		for _, j := range g.state.Jobs {
-			if j.DeviceID == d.ID && j.Status == "queued" && !inkExpired(j) && time.Since(j.Created) < time.Hour &&
+			if j.DeviceID == d.ID && j.Status == "queued" && !desktopRequestExpired(j) && time.Since(j.Created) < time.Hour &&
 				(j.Operation != "pilot" || time.Since(j.Created) < 2*time.Minute) && mobileDispatchAllowed(d,j) && desktopControlDispatchAllowed(d,j) && advancedJobDispatchAllowed(d,j) && browserDispatchAllowed(d,j) &&
-				(!isDesktopOperation(j.Operation) || slices.Contains(d.DesktopActions, j.Operation)) &&
+				brightnessDispatchAllowed(d, j) && (!isDesktopOperation(j.Operation) || slices.Contains(d.DesktopActions, j.Operation)) &&
 				(!isAndroidOperation(j.Operation) || (d.OS=="android" && slices.Contains(d.DesktopApps,j.Path) && time.Since(j.Created)<2*time.Minute)) &&
 				(selected == nil || j.Created.Before(selected.Created)) {
 				selected = j
@@ -912,6 +918,10 @@ func agent(args []string) error {
 	host, _ := os.Hostname()
 	hb := Heartbeat{Host: host, OS: runtime.GOOS, Arch: runtime.GOARCH, ExecEnabled: cfg.AllowExec, FileEnabled: cfg.FileRoot != ""}
 	hb.DesktopActions, hb.DesktopApps = desktopCapabilities(cfg)
+	if cfg.AllowRemoteBrightness && runtime.GOOS == "windows" {
+		cfg.brightnessSince = time.Now().UTC()
+		hb.DesktopActions = append(hb.DesktopActions, brightnessOp)
+	}
 	hb.DesktopActions = append(hb.DesktopActions, controlCapabilities(cfg)...)
 	hb.CloudAdvancedOptIns = cloudAdvancedLocalOptIns(cfg)
  hb.DesktopActions = append(hb.DesktopActions, browserCapabilities(cfg)...)
@@ -1061,6 +1071,8 @@ func main() {
 		e = connectDesktopProfile(false,os.Args[2:])
 	case "verify":
 		e = connectDesktopProfile(true,os.Args[2:])
+	case brightnessOp:
+		e = brightnessCLI(os.Args[2:])
 	case "version":
 		fmt.Println(version)
 	case "update":

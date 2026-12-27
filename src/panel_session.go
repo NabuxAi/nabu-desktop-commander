@@ -16,12 +16,13 @@ import (
 // Only enrollment is reused. Do not implicitly inherit shell, transfer, browser,
 // audio, screenshot, pilot or remote input permissions from a full agent.
 type panelGrant struct {
-	Device   string            `json:"device"`
-	Navigate bool              `json:"navigate"`
-	Apps     map[string]string `json:"apps"`
-	Folder   string            `json:"folder"`
-	Models   []string          `json:"models"`
-	Draw     bool              `json:"draw"`
+	Device     string            `json:"device"`
+	Navigate   bool              `json:"navigate"`
+	Apps       map[string]string `json:"apps"`
+	Folder     string            `json:"folder"`
+	Models     []string          `json:"models"`
+	Draw       bool              `json:"draw"`
+	Brightness bool              `json:"brightness"`
 }
 
 func panelConfig(base Config, raw []byte) (Config, error) {
@@ -56,7 +57,7 @@ func panelConfig(base Config, raw []byte) (Config, error) {
 			return Config{}, bad
 		}
 	}
-	return Config{Server: base.Server, DeviceID: base.DeviceID, Token: base.Token, AllowDesktopNavigation: g.Navigate, DesktopApps: g.Apps, DesktopFolderRoot: g.Folder, ModelSearchRoots: g.Models, AllowScreenDraw: g.Draw}, nil
+	return Config{Server: base.Server, DeviceID: base.DeviceID, Token: base.Token, AllowDesktopNavigation: g.Navigate, DesktopApps: g.Apps, DesktopFolderRoot: g.Folder, ModelSearchRoots: g.Models, AllowScreenDraw: g.Draw, AllowRemoteBrightness: g.Brightness && runtime.GOOS == "windows"}, nil
 }
 
 func readPanelGrant(base Config, r io.Reader, stop func()) (Config, error) {

@@ -2,6 +2,25 @@
 
 MIT-licensed self-hosted development connector for explicitly enrolled machines. Go 1.25+. Use a dedicated non-admin account and only authorized devices. No hidden installation, elevation or OS permission bypass.
 
+## Windows monitor brightness
+
+Open **Monitor brightness** from the Pilot indicator menu or the Cloud panel. Use a slider or enter a percentage, then choose **Apply**. Select the checkbox for linked adjustments, or click **Both to 0%** to set both panels to their hardware minimum. Monitor 1 is the leftmost display in the Windows desktop layout. Vertically stacked displays are ordered from top to bottom. Mirrored panels sharing a single logical screen use the driver’s physical order.
+
+The bundled Windows agent reads and writes monitor brightness through DDC/CI, without changing gamma or switching off display power. Enable DDC/CI on each supported monitor. Zero means the device minimum, which may still emit light. Each result includes a percentage, raw hardware level and verification flag when available. A failed operation can still have changed one display. Check each result before retrying.
+
+Local use needs no cloud connection. In PowerShell, the built-in commands are:
+
+```powershell
+.\nabu-commander.exe brightness status
+.\nabu-commander.exe brightness both 0
+.\nabu-commander.exe brightness 1 25
+.\nabu-commander.exe brightness 2 60
+```
+
+For remote control, enable **Allow remote brightness changes during this session** before connecting the Windows panel. A standalone agent can instead opt in with `allow_remote_brightness` in its local configuration. The default is off. This setting grants no shell, keyboard, screenshot or file access.
+
+A matching gateway and Windows agent must both be updated. Check that `device_status` advertises `brightness` before using `desktop_action` with `operation` set to `brightness` and `path` set to `status`, `both 0`, `1 25` or `2 60`. Write levels must be whole percentages from 0 to 100. Read `request_result` with the returned ID. The JSON array in `result.stdout` carries a separate `verified` flag for each target. If a pair cannot be identified, a paired write is refused. Queued brightness requests expire after one minute.
+
 ## [Nabu Pilot for Windows · 0.7.0-beta.6](ink/README.md)
 
 Run Upgrade-Windows.cmd from the extracted Windows x64 package. Local review can allow Nabu Commander Cloud to open the installed Pilot through the existing open_app operation. After the enrolled agent restarts, check that its app list contains Nabu Pilot. A cloud launch leaves the microphone off. Click the indicator to listen.
