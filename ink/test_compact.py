@@ -57,6 +57,65 @@ class DesktopTest(unittest.TestCase):
             w.deleteLater()
         app.processEvents()
 
+    def test_update_waits_for_idle_and_trials_without_prompt(self):
+        import pilot_updates as updates
+        from test_pilot_updates import make_package
+        from update_ui import Updater
+
+        for name in updates.FROZEN:
+            (models.CACHE / name).write_bytes((updates.ROOT / name).read_bytes())
+        store = updates.Store(models.CACHE)
+        updater = Updater(self.r, store)
+        self.r.updater = updater
+        version = f"0.7.0-beta.{store.floor + 1}"
+        updater.reply.put(("ok", make_package(version)))
+        updater.finish()
+        self.assertTrue(updater.apply.isActive())
+        cloud = self.r.panel.cloud
+        self.assertTrue(cloud.grant("test")["checks"])
+        cloud.checks.setChecked(False)
+        self.assertFalse(cloud.grant("test")["checks"])
+        self.assertIn("App updates", [a.text() for a in self.h.make_menu().actions()])
+        with patch.object(self.r, "quit") as quit_app:
+            for obj, key, value in (
+                (self.b.session, "busy", True),
+                (self.h, "decoding", True),
+                (self.h, "microphone_open", True),
+                (cloud, "proc", object()),
+                (next(iter(self.b.boards.values())), "items", [object()]),
+            ):
+                with patch.object(obj, key, value):
+                    updater.apply_when_idle()
+                    quit_app.assert_not_called()
+            self.b.entry.setText("unsent")
+            updater.apply_when_idle()
+            quit_app.assert_not_called()
+            self.b.entry.clear()
+            updater.apply_when_idle()
+            quit_app.assert_called_once()
+        self.assertTrue(store.restart)
+        self.assertTrue(store.choose())
+        updater.confirm_launch()
+        self.assertEqual(store.state["current"]["version"], version)
+
+    def test_update_opt_out_cancels_pending(self):
+        import pilot_updates as updates
+        from test_pilot_updates import make_package
+        from update_ui import Updater
+
+        for name in updates.FROZEN:
+            (models.CACHE / name).write_bytes((updates.ROOT / name).read_bytes())
+        store = updates.Store(models.CACHE)
+        updater = Updater(self.r, store)
+        updater.reply.put(("ok", make_package(f"0.7.0-beta.{store.floor + 1}")))
+        updater.finish()
+        updater.toggle(False)
+        with patch.object(self.r, "quit") as quit_app:
+            updater.apply_when_idle()
+            quit_app.assert_not_called()
+        self.assertFalse(store.state["pending"])
+        self.assertFalse(store.due(9999999999))
+
     def test_position_and_opt_in(self):
         h = self.h
         self.assertEqual(loc.LANG, "en")

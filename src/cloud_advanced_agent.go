@@ -21,7 +21,7 @@ func cloudAdvancedLocalOptIns(cfg Config) []CloudAdvancedCapability {
   allowed := false
   switch c {
   case cloudTerminal:
-   allowed = cfg.AllowExec && len(cfg.AllowedExecutables)>0 && strings.TrimSpace(cfg.WorkspaceRoot)!=""
+   allowed = cfg.AllowExec && !diagnosticsEnabled(cfg) && len(cfg.AllowedExecutables)>0 && strings.TrimSpace(cfg.WorkspaceRoot)!=""
    for _, executable := range cfg.AllowedExecutables {
     if strings.TrimSpace(executable)=="" { allowed=false }
    }

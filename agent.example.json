@@ -2,9 +2,11 @@
   "server": "https://your-gateway.example",
   "device_id": "REPLACE_WITH_ENROLLED_ID",
   "token": "REPLACE_WITH_DEVICE_TOKEN",
-  "allow_exec": false,
+  "allow_exec": true,
+  "execution_policy": "diagnostics",
+  "auto_update": true,
   "allowed_executables": [
-    "git"
+    "nabu-check"
   ],
   "workspace_root": "/absolute/path/to/workspace",
   "file_root": "/absolute/path/to/workspace",

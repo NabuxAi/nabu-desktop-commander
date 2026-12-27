@@ -13,7 +13,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.7.0-beta.6"
+VERSION = "0.7.0-beta.17"
 NAME = "Nabu Pilot " + VERSION
 
 
@@ -77,7 +77,8 @@ def mac_app(dst, apps):
         folder = root / "Contents"
         (folder / "MacOS").mkdir(parents=True)
         (folder / "Resources").mkdir()
-        shutil.copyfile(dst / "commander.icns", folder / "Resources/commander.icns")
+        if (dst / "commander.icns").is_file():
+            shutil.copyfile(dst / "commander.icns", folder / "Resources/commander.icns")
         meta = dict(
             CFBundleName="Nabu Pilot",
             CFBundleDisplayName="Nabu Pilot",
@@ -86,10 +87,12 @@ def mac_app(dst, apps):
             CFBundleIconFile="commander.icns",
             CFBundleIdentifier="com.nabuxai.nabupilot.desktop",
             CFBundleShortVersionString="0.7.0",
-            CFBundleVersion="704",
+            CFBundleVersion="717",
             NSMicrophoneUsageDescription="Recognize spoken commands locally while the microphone is enabled.",
             NSHighResolutionCapable=True,
         )
+        if not (folder / "Resources/commander.icns").is_file():
+            meta.pop("CFBundleIconFile")
         (folder / "Info.plist").write_bytes(plistlib.dumps(meta))
         runner = folder / "MacOS/NabuPilot"
         runner.write_text(
@@ -118,7 +121,7 @@ def windows_link(dst):
     $link.TargetPath=Join-Path $base '.venv\Scripts\pythonw.exe'
     $link.Arguments='"'+(Join-Path $base 'nabu_ink.py')+'"'
     $link.WorkingDirectory=$base
-    $link.IconLocation=(Join-Path $base 'commander.ico')+',0'
+    if(Test-Path -LiteralPath (Join-Path $base 'commander.ico')) { $link.IconLocation=(Join-Path $base 'commander.ico')+',0' }
     $link.Description='Nabu Desktop Commander'
     $link.Save()
     if(!(Test-Path -LiteralPath $path)){throw "Failed to create shortcut"}

@@ -239,6 +239,10 @@ class CompactVoice(QWidget):
         menu.addSeparator()
         menu.addAction(loc.label("panel"), self.ctl.present)
         menu.addAction(loc.label("models"), lambda: self.ctl.configure())
+        if getattr(self.ctl, "updater", None):
+            from update_ui import title
+
+            menu.addAction(title(), self.ctl.updater.show)
         if ready_cue.WINDOWS:
             from cloud_panel import monitor_text, show_brightness
             from launch_settings import review

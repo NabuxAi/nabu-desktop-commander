@@ -325,7 +325,12 @@ class Cloud(QWidget):
         self.web = QCheckBox(tr('باز کردن سایت، جست\u200cوجوی وب و مقصدهای انتخابی'))
         self.web.setChecked(True)
         self.draw = QCheckBox(tr('دریافت شکل با روشن کردن دکمهٔ ابر روی نوار قلم'))
-        for b in (self.web, self.draw):
+        self.checks = QCheckBox(monitor_text(
+            "Allow fixed system, disk and process checks",
+            "اجازهٔ بررسی سیستم، دیسک و پردازش‌ها با فرمان‌های ثابت",
+            "السماح بفحوصات النظام والقرص والعمليات المحددة"))
+        self.checks.setChecked(True)
+        for b in (self.web, self.draw, self.checks):
             opts.addWidget(b)
         if sys.platform == "win32":
             self.brightness = QCheckBox(monitor_text(
@@ -467,6 +472,7 @@ class Cloud(QWidget):
             apps=dict(self.apps) if nav else {},
             models=list(self.roots),
             draw=self.draw.isChecked(),
+            checks=self.checks.isChecked(),
             **({"display_off": True} if self.display_off is not None and self.display_off.isChecked() else {}),
             **({"brightness": True} if self.brightness is not None and self.brightness.isChecked() else {}),
         )
@@ -509,6 +515,7 @@ class Cloud(QWidget):
                     monitor_text("Read and change monitor brightness",
                         "خواندن و تغییر روشنایی مانیتورها", "قراءة سطوع الشاشات وتغييره")
                     if grant.get("brightness") else "",
+                    self.checks.text() if grant["checks"] else "",
                     monitor_text("Turn off both monitors", "خاموش کردن هر دو مانیتور", "إطفاء الشاشتين")
                     if grant.get("display_off") else "",
                     *grant["apps"].values(),

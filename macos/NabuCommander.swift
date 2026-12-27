@@ -34,6 +34,7 @@ enum Access: String, CaseIterable, Identifiable {
 private struct CloudPermissionSnapshot: Decodable {
     var cloud_advanced_opt_ins: [String]?
     var allow_exec: Bool?
+    var execution_policy: String?
     var allowed_executables: [String]?
     var workspace_root: String?
     var allow_remote_input: Bool?
@@ -53,7 +54,7 @@ private struct CloudPermissionSnapshot: Decodable {
         switch capability {
         case "terminal":
             let executables = allowed_executables ?? []
-            configured = allow_exec == true && nonempty(workspace_root) && !executables.isEmpty && executables.allSatisfy { nonempty($0) }
+            configured = allow_exec == true && execution_policy == nil && nonempty(workspace_root) && !executables.isEmpty && executables.allSatisfy { nonempty($0) }
         case "input": configured = allow_remote_input == true
         case "screenshot": configured = allow_remote_screenshot == true
         case "files": configured = nonempty(file_root)
@@ -86,6 +87,13 @@ struct CommanderProfile: Codable, Identifiable {
         }
         let chosen = UserDefaults.standard.string(forKey:"commander.activeProfile") ?? "default"
         if profiles.contains(where:{$0.id == chosen}) { activeProfile = chosen }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 15_000_000_000)
+            while !Task.isCancelled, self != nil {
+                self?.automaticUpdateIfIdle()
+                try? await Task.sleep(nanoseconds: 60_000_000_000)
+            }
+        }
     }
     private func persistProfiles() {
         if let data = try? JSONEncoder().encode(profiles) { UserDefaults.standard.set(data,forKey:"commander.profiles") }
@@ -107,7 +115,7 @@ struct CommanderProfile: Codable, Identifiable {
         message = "Profile created. Select it and verify the correct NabuAuth account in the browser."
     }
     func selectProfile(_ id: String) async {
-        guard id != activeProfile, profiles.contains(where:{$0.id == id}), !profileBusy else {return}
+        guard id != activeProfile, profiles.contains(where:{$0.id == id}), !profileBusy, !updateBusy else {return}
         guard !FileManager.default.fileExists(atPath:legacyService.path) else {
             message = "A legacy login agent is configured. Disable it explicitly before switching local accounts."
             return
@@ -146,6 +154,31 @@ struct CommanderProfile: Codable, Identifiable {
     @Published var deviceOnline = false
     @Published var updateStatus = "Not checked"
     @Published var updateBusy = false
+    @Published var automaticUpdates = (UserDefaults.standard.object(forKey: "commander.autoUpdate") as? Bool) ?? true {
+        didSet { UserDefaults.standard.set(automaticUpdates, forKey: "commander.autoUpdate") }
+    }
+    private var nextAutomaticCheck = Date.distantPast
+    private func automaticUpdateIfIdle() {
+        guard automaticUpdates, Date() >= nextAutomaticCheck, !updateBusy, !profileBusy,
+              connector?.isRunning != true, NSApp.modalWindow == nil, !NSApp.isActive else { return }
+        nextAutomaticCheck = Date().addingTimeInterval(3600)
+        checkUpdate(automatic: true)
+    }
+    private func reopenVerifiedApp() {
+        let config = NSWorkspace.OpenConfiguration()
+        config.createsNewApplicationInstance = true
+        config.activates = false
+        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config) { [weak self] app, error in
+            Task { @MainActor in
+                if app != nil {
+                    NSApplication.shared.terminate(nil)
+                } else {
+                    self?.updateBusy = false
+                    self?.updateStatus = error?.localizedDescription ?? "Update installed. Reopen Commander."
+                }
+            }
+        }
+    }
     @Published var loginStatus = "Not configured"
     @Published var message = ""
     @Published var page = "Overview"
@@ -244,7 +277,7 @@ struct CommanderProfile: Codable, Identifiable {
             alert.runModal()
         }
     }
-    func checkUpdate(download: Bool = false, install: Bool = false) {
+    func checkUpdate(download: Bool = false, install: Bool = false, automatic: Bool = false) {
         guard !updateBusy, let executable = Bundle.main.url(forAuxiliaryExecutable: "nabu-commander") else { return }
         if install {
             let alert = NSAlert()
@@ -258,7 +291,7 @@ struct CommanderProfile: Codable, Identifiable {
         updateStatus = download ? "Downloading verified package…" : "Checking for updates…"
         let process = Process()
         process.executableURL = executable
-        process.arguments = install ? ["update","--install"] : download ? ["update", "--download"] : ["update"]
+        process.arguments = automatic ? ["update", "--apply-app"] : install ? ["update","--install"] : download ? ["update", "--download"] : ["update"]
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = pipe
@@ -267,6 +300,11 @@ struct CommanderProfile: Codable, Identifiable {
             let output = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let success = finished.terminationStatus == 0
             Task { @MainActor in
+                if automatic && success && output.components(separatedBy: .newlines).contains(where: { $0.hasPrefix("Installed ") }) {
+                    self?.reopenVerifiedApp()
+                    return
+                }
+                if automatic && !success { self?.nextAutomaticCheck = Date().addingTimeInterval(900) }
                 self?.updateBusy = false
                 self?.updateStatus = output.isEmpty ? (success ? "Update check complete" : "Update unavailable") : output
                 if success && install && output.contains("Verified installer started") {
@@ -300,6 +338,7 @@ struct CommanderProfile: Codable, Identifiable {
         let process = Process()
         process.executableURL = Bundle.main.url(forAuxiliaryExecutable: "nabu-commander")
         guard !profileBusy else { return }
+        guard !updateBusy else { message = "An update check is in progress."; return }
         process.arguments = [activeProfile == "default" && FileManager.default.fileExists(atPath:legacyService.path) ? "verify" : "connect", "--profile", activeProfile]
         do {
             try process.run()
@@ -599,6 +638,8 @@ struct MainView: View {
             }
             Divider()
             Text("Software updates").font(.headline)
+            Toggle("Install verified updates automatically when idle", isOn: $model.automaticUpdates)
+                .disabled(model.updateBusy)
             Text(model.updateStatus).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
             HStack {
                 Button("Check for updates") { model.checkUpdate() }

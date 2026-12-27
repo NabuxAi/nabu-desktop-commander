@@ -100,6 +100,9 @@ type Gateway struct {
 	notify chan struct{}
 }
 type Config struct {
+	ExecutionPolicy string `json:"execution_policy,omitempty"`
+	AutoUpdate *bool `json:"auto_update,omitempty"`
+	checksSince time.Time
 	CloudCommandAliases map[string][]string `json:"cloud_command_aliases,omitempty"`
 	AllowRemoteScreenshot bool `json:"allow_remote_screenshot"`
 	CloudAdvancedOptIns []CloudAdvancedCapability `json:"cloud_advanced_opt_ins,omitempty"`
@@ -412,7 +415,7 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 	}
 	switch in.Operation {
 	case "exec", "list", "read", "download", "edit":
-	case displayOffOp, brightnessOp, "open_url", "search_web", "open_folder", "open_app", "draw", "find_model", "android_tasker", "android_action", "android_file":
+	case checksOp, displayOffOp, brightnessOp, "open_url", "search_web", "open_folder", "open_app", "draw", "find_model", "android_tasker", "android_action", "android_file":
 		if err := validateDesktopTarget(in.Operation, in.Path); err != nil {
 			fail(w, 400, err.Error())
 			return
@@ -443,6 +446,10 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 	d := g.state.Devices[in.DeviceID]
 	if !deviceVisible(r, d) {
 		fail(w, 404, "unknown device")
+		return
+	}
+	if in.Operation == checksOp && (in.Data != "" || in.ExpectedHash != "" || owner == "" || !d.ExecEnabled || len(in.Argv) != 0 || in.Cwd != "") {
+		fail(w, 403, "diagnostics require a linked device and a named check")
 		return
 	}
 	if (in.Operation == displayOffOp || in.Operation == brightnessOp) && (owner == "" || d.OS != "windows" || len(in.Argv) != 0 || in.Cwd != "") {
@@ -622,7 +629,7 @@ func (g *Gateway) poll(w http.ResponseWriter, r *http.Request) {
 		for _, j := range g.state.Jobs {
 			if j.DeviceID == d.ID && j.Status == "queued" && !desktopRequestExpired(j) && time.Since(j.Created) < time.Hour &&
 				(j.Operation != "pilot" || time.Since(j.Created) < 2*time.Minute) && mobileDispatchAllowed(d,j) && desktopControlDispatchAllowed(d,j) && advancedJobDispatchAllowed(d,j) && browserDispatchAllowed(d,j) &&
-				displayOffAllowed(d, j) && brightnessDispatchAllowed(d, j) && (!isDesktopOperation(j.Operation) || slices.Contains(d.DesktopActions, j.Operation)) &&
+				checkDispatchAllowed(d, j) && displayOffAllowed(d, j) && brightnessDispatchAllowed(d, j) && (!isDesktopOperation(j.Operation) || slices.Contains(d.DesktopActions, j.Operation)) &&
 				(!isAndroidOperation(j.Operation) || (d.OS=="android" && slices.Contains(d.DesktopApps,j.Path) && time.Since(j.Created)<2*time.Minute)) &&
 				(selected == nil || j.Created.Before(selected.Created)) {
 				selected = j
@@ -830,6 +837,14 @@ func execute(ctx context.Context, j *Job, cfg Config) Result {
 		r.Error = "execution disabled in local agent configuration"
 		return r
 	}
+	if cfg.ExecutionPolicy != "" || slices.Contains(cfg.AllowedExecutables, checkAlias) {
+		if j.Operation != "exec" || len(j.Argv) != 2 || j.Argv[0] != checkAlias || j.Cwd != "" || j.Timeout < 1 || j.Timeout > 900 {
+			return Result{ExitCode: 1, Error: "only named device checks are enabled"}
+		}
+		bounded, cancel := context.WithTimeout(ctx, time.Duration(j.Timeout)*time.Second)
+		defer cancel()
+		return runDeviceCheck(bounded, cfg, j.Argv[1])
+	}
 	if len(j.Argv) == 0 || j.Timeout < 1 || j.Timeout > 900 {
 		r.Error = "invalid job"
 		return r
@@ -917,9 +932,16 @@ func agent(args []string) error {
 		}
 	}
  defer closeBrowser()
+	if cfg.AllowExec && (cfg.ExecutionPolicy != "" || slices.Contains(cfg.AllowedExecutables, checkAlias)) && !diagnosticsEnabled(cfg) {
+		return errors.New("invalid execution policy or diagnostic allowlist")
+	}
 	host, _ := os.Hostname()
 	hb := Heartbeat{Host: host, OS: runtime.GOOS, Arch: runtime.GOARCH, ExecEnabled: cfg.AllowExec, FileEnabled: cfg.FileRoot != ""}
 	hb.DesktopActions, hb.DesktopApps = desktopCapabilities(cfg)
+	if diagnosticsEnabled(cfg) {
+		cfg.checksSince = time.Now().UTC()
+		hb.DesktopActions = append(hb.DesktopActions, checksOp)
+	}
 	if cfg.AllowRemoteBrightness && runtime.GOOS == "windows" {
 		cfg.brightnessSince = time.Now().UTC()
 		hb.DesktopActions = append(hb.DesktopActions, brightnessOp)
@@ -950,8 +972,21 @@ func agent(args []string) error {
 			}
 		}
 	}()
+	updates := agentUpdates(ctx, cfg, *panel)
 	delay := time.Second
 	for ctx.Err() == nil {
+		// No poll is in flight, and any previous result has been delivered.
+		select {
+		case pkg := <-updates:
+			current, err := os.ReadFile(*path)
+			if err == nil && bytes.Equal(current, b) && ctx.Err() == nil {
+				if err = otaRestartAgent(pkg, *path); err == nil {
+					return nil
+				}
+				log.Printf("automatic update deferred: %v", err)
+			}
+		default:
+		}
 		var j *Job
 		e := c.call(ctx, "POST", "/v1/agent/poll", nil, &j)
 		if e != nil {
@@ -1086,7 +1121,7 @@ func main() {
 	case "update":
 		e = update(os.Args[2:])
 	case "update-apply":
-		e = otaApply(os.Args[2:])
+		e = otaApplyAndResume(os.Args[2:])
 	case "mcp":
 		e = mcp(os.Args[2:])
 	case "gateway":

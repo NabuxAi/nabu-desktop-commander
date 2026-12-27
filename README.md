@@ -2,6 +2,24 @@
 
 MIT-licensed self-hosted development connector for explicitly enrolled machines. Go 1.25+. Use a dedicated non-admin account and only authorized devices. No hidden installation, elevation or OS permission bypass.
 
+## Automatic updates and device checks
+
+New desktop pairings enable a fixed set of checks. The heartbeat reports the actual local `allow_exec` value as `exec_enabled`. A diagnostic profile uses `execution_policy` set to `diagnostics` and the single allowed executable alias `nabu-check`. It does not accept shell text, extra arguments, working directories or terminal access. Set `allow_exec` to false locally to disable execution in a standalone agent. Existing profiles keep their own policy. The Pilot connection screen has its own checks toggle for the reviewed session.
+
+With matching gateway and agent versions, look for `diagnostic` in the linked device's actions. Use `desktop_action` with operation `diagnostic` and one of these exact paths. Requests expire after one minute.
+
+| Path | Windows via built-in PowerShell | macOS |
+| --- | --- | --- |
+| `system` | OS version, boot time and memory | Uptime and load |
+| `disks` | Per-disk operations, throughput and queue length | Root volume capacity |
+| `processes` | Top 12 processes by I/O operation rate | Process names, PID, CPU and memory |
+
+Windows process counters include network and other I/O. A busy process alone does not establish which physical drive it accessed. Monitor control has a separate local permission.
+
+Signed standalone Windows and Mac agents check the stable channel shortly after startup and hourly thereafter. A failed check retries after 15 minutes. The agent waits until the previous job has finished and its result is settled before applying an update. Set `auto_update` to false in the local profile to opt out. The native Mac app waits until it is in the background with no active connector and has its own Settings switch. The signed release manifest, expiration, platform, version, file digest and executable probe are checked before replacement. A failed post-install probe restores the previous binary. Unsigned development builds without a pinned key skip background checks.
+
+Pilot uses a [separate compatible application channel](ink/README.md) for installed desktop bundles. Updating the gateway, installing the first OTA-capable desktop build and publishing an authorized release are separate operations. A merge alone does not upgrade existing devices.
+
 ## Turn off both Windows monitors
 
 Use **Monitor brightness → Turn off both monitors** in Pilot, run `nabu-commander.exe display_off both`, or build the offline shortcut from `src` with `go build -ldflags="-H windowsgui" -o Nabu-Monitors-Off.exe ./cmd/monitors-off` on Windows. Move the mouse or press a key to wake the displays. The PC stays running and its power plan and brightness levels are unchanged. Windows may apply an existing lock policy.
@@ -117,18 +135,18 @@ Training data: `nabu-commander pilot export --in DIR --out train.jsonl` turns lo
 
 ## Release automation
 
-`.github/workflows/ci.yml` tests on three OSes; `release.yml` builds six architectures, packages installer scripts, calculates SHA256SUMS and publishes a GitHub Release on pushed `v*` tags. This workflow is supplied but has not run on GitHub. To publish, create a public repository in your GitHub account, push this source (no credentials or state), then push tag `v0.3.0`. See `.gitignore`. SHA256SUMS is for integrity checks, not publisher authenticity. Automatic agent updating requires signed manifests, pinned trusted keys and rollback; it is not implemented. No auto-install of unsigned remote code.
+The CI workflow tests the agent on three operating systems. Protected stable version tags trigger the signed six-platform release workflow. Pilot application updates use their own prerelease tags and preserve the stable release channel.
 
 ## Status and remaining work
 
-Implemented: existing gateway/agent, reconnect, local stdio MCP, dashboard, binary download and guarded existing-file replacement, read-only HTTP MCP, user-login installer scripts and tag-triggered GitHub Release workflow. Not implemented: native tray/menu bar, interactive PTY/ConPTY terminal, remote screen viewing/control (the local `pilot run` preview above is opt-in and not remotely triggerable), signed installers, signed auto-updater, NabuAuth OIDC integration (issuer/client details not available), direct NabuDev job orchestration. No live deployment or security audit. Only Linux runtime tests executed here. Do not deploy broadly before review and native platform tests.
+Implemented: existing gateway/agent, reconnect, local stdio MCP, dashboard, binary download and guarded existing-file replacement, read-only HTTP MCP, user-login installer scripts and tag-triggered GitHub Release workflow. Not implemented: native tray/menu bar, interactive PTY/ConPTY terminal, remote screen viewing/control (the local `pilot run` preview above is opt-in and not remotely triggerable), signed Windows installers, NabuAuth OIDC integration (issuer/client details not available), direct NabuDev job orchestration. No live deployment or security audit. Only Linux runtime tests executed here. Do not deploy broadly before review and native platform tests.
 
 ## Build
 
 `cd src && go test -race ./... && go vet ./... && go build .`
 
 
-## OTA release preview (0.6.0)
+## Stable OTA release requirements
 
 The common updater supports macOS, Windows and Linux, each for amd64 and arm64. Run the installed `nabu-commander update` to check availability, or `nabu-commander update --download` to stage a verified package in the current user's cache. macOS Settings also exposes these operations. Download does not replace a running agent, move credentials or grant OS permissions. Use the explicit `nabu-commander update --install` action to stage and install a signed release (Windows and Linux binaries; macOS application bundle). The short-lived installer verifies the package again, preserves the previous version, probes the replacement, and restores the original if the probe fails. Stop separately running agents before installation. macOS Settings includes Install update; reopen the app after installation. Unattended scheduling and service restart are not enabled.
 

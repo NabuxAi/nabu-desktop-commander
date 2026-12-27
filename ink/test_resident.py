@@ -150,6 +150,7 @@ class PanelTests(unittest.TestCase):
                     "folder": "",
                     "models": ["models"],
                     "draw": False,
+                    "checks": True,
                     "navigate": False,
                     "device": "testid",
                 },

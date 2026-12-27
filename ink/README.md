@@ -1,6 +1,18 @@
-# Nabu Ink & Pilot · 0.7.0-beta.6
+# Nabu Ink & Pilot · 0.7.0-beta.17
 
 Desktop companion for Nabu Desktop Commander. The three modes are pen, screen guidance, and supervised computer use. GUI-Owl 1.5 is a selectable local provider. The Nabu Pilot engine prepares the prompt, validates each proposed action and dispatches locally approved input. No proprietary model weights are included.
+
+## Automatic application updates
+
+Windows x64 and macOS Intel or Apple Silicon use the installed 0.7.0-beta.17 runtime. The indicator and tray menus expose **App updates**. Automatic installation starts enabled. Turn it off, check manually, skip a staged version or request a rollback in that menu. An automatic restart does not replay a microphone request. A running cloud session, a visible editor, a drawing, a recording or a pending operation postpones the restart.
+
+Pilot checks the official repository about once an hour while open, retrying a failed check after 15 minutes. Each release must be immutable and carry GitHub's SHA-256 digest. The updater checks the exact release URL, archive members, size, syntax and installed runtime fingerprint. Only the listed application modules can change through this channel. User data, the updater, permissions and native binaries stay outside the update archive. The previous version remains available until the new process starts and passes its five-second health check. An interrupted trial is skipped on the next launch.
+
+For a first install, run the **Pilot desktop OTA** workflow manually to build the base preview, or build it locally using `python scripts/package-pilot-base.py --out dist` from the repository root. Extract the entire bundle and use Install-Windows.cmd or Install-Mac.command. A checkout and a pre-OTA installation cannot self-bootstrap. The base archive uses the existing Python installer and requires the platform prerequisites. The base is a build artifact for local review.
+
+For later compatible releases protect `pilot-v0.7.0-beta.*` tags and the release environment, then enable immutable releases on the official repository. Pushing a newer reviewed tag runs the UI and isolated restart tests and publishes an immutable prerelease. No publication runs on a regular main push. If the native helper, frozen modules or dependencies change, produce a new reviewed base and runtime fingerprint. The build script rejects incompatible patches.
+
+در نسخهٔ نصب‌شده، پایلوت هر ساعت نسخهٔ جدید را بررسی می‌کند. هنگام ضبط صدا، نقاشی یا اتصال فعال صبر می‌کند و سپس بدون سؤال دوباره اجرا می‌شود. از منوی «به‌روزرسانی برنامه» می‌توانی نصب خودکار را خاموش کنی یا به نسخهٔ قبلی برگردی.
 
 ## Windows beta 6 · open Pilot through Nabu Commander Cloud
 

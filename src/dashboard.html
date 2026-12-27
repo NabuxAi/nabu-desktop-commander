@@ -791,7 +791,7 @@ $('enroll').onclick=()=>safe(async()=>{
   $('enroll').disabled=true;
   try{
     const data=await api('/v1/devices','POST',{name:$('name').value});
-    $('pair').textContent=JSON.stringify({server:location.origin,...data,allow_exec:false,allowed_executables:[],workspace_root:'',file_root:'',allow_file_write:false,allow_desktop_navigation:true,desktop_apps:{}},null,2);
+    $('pair').textContent=JSON.stringify({server:location.origin,...data,allow_exec:true,execution_policy:'diagnostics',allowed_executables:['nabu-check'],auto_update:true,workspace_root:'',file_root:'',allow_file_write:false,allow_desktop_navigation:true,desktop_apps:{}},null,2);
     for(const id of ['pair','clearPair','savePair'])$(id).classList.remove('hidden');
     $('name').value='';
     await refresh();

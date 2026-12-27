@@ -5,6 +5,7 @@ from desktop_locale import tr
 import sys
 
 import psutil
+import pilot_updates
 from PySide6.QtCore import Qt, QTimer, QLockFile, QSize
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
@@ -290,6 +291,7 @@ class Resident:
         self.app.setWindowIcon(self.icon)
         bar.setWindowIcon(self.icon)
         self.quitting = False
+        self.updater = None
         self.panel = Panel(self)
         bar.resident = self
         if loc.DESKTOP:
@@ -315,6 +317,11 @@ class Resident:
             self.menu.addAction(tr(t), lambda checked=False, n=i: self.open_mode(n))
         self.menu.addAction(tr('تنظیم مدل'), self.configure)
         self.menu.addAction(tr('اتصال به نابو'), self.connection)
+        if tray_available is None and pilot_updates.store:
+            from update_ui import Updater, title
+
+            self.updater = Updater(self, pilot_updates.store)
+            self.menu.addAction(title(), self.updater.show)
         self.menu.addSeparator()
         self.menu.addAction(tr('توقف و بستن ابزارها'), self.park)
         self.menu.addAction(tr('خروج کامل'), self.quit)
@@ -328,7 +335,9 @@ class Resident:
         self.app.applicationStateChanged.connect(self.reopened)
         self.away()
         if tray_available is None:
-            if sys.platform == "win32" and "--cloud-open" in self.app.arguments():
+            if "--after-update" in self.app.arguments() and loc.DESKTOP:
+                self.open_voice(False)
+            elif sys.platform == "win32" and "--cloud-open" in self.app.arguments():
                 self.cloud_open()
             else:
                 self.startup(listen_once=sys.platform == "win32" and "--listen-once" in self.app.arguments())
@@ -531,6 +540,10 @@ def launch(app, bar):
     tick = QTimer(ctl.panel, interval=750)
     tick.timeout.connect(check)
     tick.start()
+    if ctl.updater:
+        QTimer.singleShot(5000, ctl.updater, ctl.updater.confirm_launch)
     code = app.exec()
     lock.unlock()
+    if code == 0 and pilot_updates.store and pilot_updates.store.restart:
+        pilot_updates.relaunch()
     return code

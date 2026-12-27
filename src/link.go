@@ -157,7 +157,7 @@ func connectDesktopProfile(launchOnly bool,args []string) error {
 	if fresh {
 		data, err = os.ReadFile(pending)
 		if os.IsNotExist(err) {
-			cfg = Config{Server: nabuOrigin, DeviceID: token()[:24], Token: token(), AllowDesktopNavigation: true}
+			cfg = newDesktopConfig()
 			data, err = json.Marshal(cfg)
 			if err != nil {
 				return err

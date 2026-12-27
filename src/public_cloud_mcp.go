@@ -70,10 +70,10 @@ func publicCloudTools() []any {
 	add("device_status", "List my linked computers, last contact, online status and enabled desktop actions.", map[string]any{}, nil, true)
 	add("recent_requests", "Show my recent desktop requests and their status.", map[string]any{}, nil, true)
 	add("request_result", "Read the result of one of my requests.", map[string]any{"id": map[string]string{"type": "string"}}, []string{"id"}, true)
-	add("desktop_action", "Open a web address, search Google, open a configured app or a workspace folder, draw a temporary shape, or find model filenames in approved folders on a selected online computer. Read or set monitor brightness only on a Windows device that advertises brightness. Turn off both displays on an authorized Windows computer.", map[string]any{
+	add("desktop_action", "Open a web address, search Google, open a configured app or a workspace folder, draw a temporary shape, or find model filenames in approved folders on a selected online computer. Read or set monitor brightness only on a Windows device that advertises brightness. Turn off both displays on an authorized Windows computer. Run a fixed check on a device advertising diagnostic.", map[string]any{
 		"device_id": map[string]string{"type": "string"},
-		"operation": map[string]any{"type": "string", "enum": []string{"open_url", "search_web", "open_app", "open_folder", "draw", "find_model", brightnessOp, displayOffOp}},
-		"path":      map[string]string{"type": "string", "description": "HTTP(S) URL, search terms, approved app name, or folder path. " + inkHelp + " " + inkFindHelp + " " + brightnessHelp + " " + displayOffHelp},
+		"operation": map[string]any{"type": "string", "enum": []string{"open_url", "search_web", "open_app", "open_folder", "draw", "find_model", brightnessOp, displayOffOp, checksOp}},
+		"path":      map[string]string{"type": "string", "description": "HTTP(S) URL, search terms, approved app name, or folder path. " + inkHelp + " " + inkFindHelp + " " + brightnessHelp + " " + displayOffHelp + " " + checksHelp},
 	}, []string{"device_id", "operation", "path"}, false)
 	if publicBrowserEnabled(){tools=append(tools,browserToolDefinition(true),publicBrowserResultTool())}
 	return append(tools, commanderProfileTool())
