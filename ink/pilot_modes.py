@@ -20,6 +20,8 @@ def wake_command(text):
         "میکروفون خاموش",
         "stop",
         "stop listening",
+        "توقف عن الاستماع",
+        "اوقف الاستماع",
         "microphone off",
     }:
         return "stop"

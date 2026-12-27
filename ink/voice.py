@@ -130,6 +130,7 @@ class Voice(QThread):
                     self.loaded = engine
                 self.asr.language = lang
                 self.asr.wake = self.continuous
+                self.asr.use_shortcuts=loc.prefs().value("handsFreeLocal",False,type=bool)
                 self.asr.begin()
             elif self.model is None:
                 import vosk

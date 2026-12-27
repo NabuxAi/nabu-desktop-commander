@@ -22,7 +22,7 @@ import desktop_locale as loc
 import ready_cue
 from localized_commands import adapt
 from commands import parse
-from voice_hud import launch_approved, open_target
+from voice_hud import launch_approved, open_target, QuickMedia, media_request
 
 
 def top_center(area, size):
@@ -48,6 +48,7 @@ class CompactVoice(QWidget):
         self.setWindowIcon(ctl.icon)
         self.ctl = ctl
         self.bar = ctl.bar
+        self.media = QuickMedia(self)
         self.chrome_busy = False
         self.standby = False
         self.intent = 0
@@ -124,6 +125,8 @@ class CompactVoice(QWidget):
         self.notice = ""
         self.flash_until = 0
         b.voice.engine = loc.engine(b.session.settings.get("speech", "vosk"))
+        from accessibility import begin,enabled
+        if enabled() and not begin(self):return
         b.voice.app_names = list(self.ctl.panel.cloud.apps)
         if self.standby:
             b.voice.continuous.set()
@@ -135,6 +138,8 @@ class CompactVoice(QWidget):
         self.sync()
 
     def stop(self):
+        self.media.until = 0
+        self.media.cancel_selection()
         if self.transfer is None:
             self.resume_requested = False
             self.standby = False
@@ -173,6 +178,7 @@ class CompactVoice(QWidget):
         self.preparing = self.decoding = self.microphone_open = False
         self.sync()
         if not self.transfer and not self.in_pilot:
+            if self.media.until==float("inf"):self.media.until=0
             self.standby = False
             self.bar.voice.continuous.clear()
         if self.isVisible() and self.transfer:
@@ -476,7 +482,7 @@ class CompactVoice(QWidget):
         menu = QMenu(self)
         menu.setLayoutDirection(Qt.RightToLeft if loc.rtl() else Qt.LeftToRight)
         menu.setStyleSheet(
-            "QMenu{background:#17192a;color:#f8f9ff;border:1px solid #444760;border-radius:11px;padding:5px;font-size:14px} QMenu::item{padding:7px 24px;border-radius:7px} QMenu::item:selected{background:#53419b} QMenu::separator{background:#393851;height:1px;margin:5px 8px}"
+            "QMenu{menu-scrollable:1;background:#17192a;color:#f8f9ff;border:1px solid #444760;border-radius:11px;padding:5px;font-size:14px} QMenu::item{padding:7px 24px;border-radius:7px} QMenu::item:selected{background:#53419b} QMenu::separator{background:#393851;height:1px;margin:5px 8px}"
         )
         if self.notice:
             menu.addAction(self.notice).setEnabled(False)
@@ -489,6 +495,9 @@ class CompactVoice(QWidget):
         switch.setEnabled(
             not (self.in_pilot and (self.bar.session.pending or self.bar.session.busy))
         )
+        from accessibility import title
+        menu.addAction(title(), self.ctl.permissions)
+        self.media.menu(menu)
         menu.addAction(loc.label("enter"), self.typed)
         auto = menu.addAction(loc.label("auto"))
         auto.setCheckable(True)
@@ -660,6 +669,15 @@ class CompactVoice(QWidget):
         if not raw.strip() or "[unk]" in raw:
             self.show_state("error")
             return
+        from accessibility import shortcut
+        if shortcut(self,raw):
+            return
+        if spoken and QApplication.activeModalWidget():
+            return
+        quick = media_request(raw)
+        if quick:
+            self.media.run(quick, spoken=spoken)
+            return
         text = adapt(raw, loc.speech_language())
         if not text:
             self.show_state("error")
@@ -780,6 +798,7 @@ class CompactVoice(QWidget):
 
     def hideEvent(self, event):
         self.pulse.stop()
+        self.media.until = 0
         if not self.in_capture:
             self.transfer = None
             self.stop()
@@ -804,7 +823,8 @@ class CompactVoice(QWidget):
                 26,
                 "#ff5566" if self.bar.session.full else "#ffac42",
             ),
-            (self.bar.cloud.isChecked(), 8, "#39dffe"),
+            (self.media.active(), 33, "#bb84ff"),
+            (self.bar.cloud.isChecked() or self.ctl.panel.cloud.media_bridge.nonce, 8, "#39dffe"),
             (self.standby, 17, "#52ff95"),
         ]:
             if on:

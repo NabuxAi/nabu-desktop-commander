@@ -24,7 +24,7 @@ var inkPattern = regexp.MustCompile("^(clear|(arrow|line)" + inkAt + "|(circle|b
 var inkNonce = regexp.MustCompile("^[a-f0-9]{32}$")
 var errInk = errors.New("open Nabu Ink and enable the cloud button on this computer")
 
-func inkExpired(j *Job) bool { return j.Operation == "draw" && time.Since(j.Created) >= inkTTL }
+func inkExpired(j *Job) bool { return (j.Operation == "draw" || j.Operation == "media") && time.Since(j.Created) >= inkTTL }
 
 // Never send microphone control, arbitrary text, paths, or OS input to the helper.
 // The owner must enable both this agent and the active overlay session.

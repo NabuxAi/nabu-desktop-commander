@@ -2,6 +2,9 @@ import { enabled, grant, inventory, changeTab } from "./tabs.js";
 import { identify, run } from "./page.js";
 const $ = (id) => document.getElementById(id);
 const copy = {
+  trouble: ["Installation & permissions", "نصب و مجوزها"],
+  installed: ["Extension loaded. For browser controls choose All tabs, then Allow web tabs. Test on a regular site.", "افزونه نصب شده. در یک صفحهٔ وب عادی، «همهٔ تب‌ها» و بعد «اجازهٔ دسترسی به تب‌های وب» را بزن."],
+  local: ["To add local voice, open Pilot → Permissions → Chrome bridge → Enable, then connect here.", "برای اتصال صوتی در پایلوت «مجوزها» و سپس «اتصال کروم» و «فعال‌سازی» را بزن و از همین‌جا وصل شو."],
   page: ["Page tools", "ابزار صفحه"],
   allTabs: ["All tabs", "همهٔ تب‌ها"],
   enable: ["Allow web tabs", "اجازهٔ دسترسی به تب‌های وب"],
@@ -101,6 +104,12 @@ let scope = null,
   items = [],
   busy = false;
 function staticText() {
+  if (chrome.runtime?.getManifest) {
+    const expected = "lielllmijckbcdpdgmmpblchcfifddkg";
+    const info = chrome.runtime.getManifest();
+    $("installStatus").textContent = "v" + info.version + " · " +
+      (chrome.runtime.id === expected ? "ID ✓" : "Unexpected extension ID");
+  }
   document.documentElement.lang = lang ? "fa" : "en";
   document.documentElement.dir = lang ? "rtl" : "ltr";
   $("lang").textContent = lang ? "English" : "فارسی";
@@ -208,7 +217,10 @@ async function refresh() {
   const db = await chrome.storage.session.get(["link", "review", "reason"]);
   link = db.link;
   review = db.review;
-  if (db.reason && !link) status(db.reason);
+  if (db.reason && !link) {
+    status(db.reason);
+    if (db.reason.includes("bridge")) $("setup").open = true;
+  }
   paint();
 }
 async function perform(fn) {

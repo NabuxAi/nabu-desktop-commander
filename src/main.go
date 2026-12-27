@@ -100,6 +100,8 @@ type Gateway struct {
 	notify chan struct{}
 }
 type Config struct {
+	panelMedia string
+	mediaSince time.Time
 	CloudCommandAliases map[string][]string `json:"cloud_command_aliases,omitempty"`
 	AllowRemoteScreenshot bool `json:"allow_remote_screenshot"`
 	CloudAdvancedOptIns []CloudAdvancedCapability `json:"cloud_advanced_opt_ins,omitempty"`
@@ -408,7 +410,7 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 	}
 	switch in.Operation {
 	case "exec", "list", "read", "download", "edit":
-	case "open_url", "search_web", "open_folder", "open_app", "draw", "find_model", "android_tasker", "android_action", "android_file":
+	case "open_url", "search_web", "open_folder", "open_app", "draw", "find_model", "media", "android_tasker", "android_action", "android_file":
 		if err := validateDesktopTarget(in.Operation, in.Path); err != nil {
 			fail(w, 400, err.Error())
 			return
@@ -922,6 +924,9 @@ func agent(args []string) error {
 			current := hb
 			if _, _, err := inkSession(cfg); err == nil {
 				current.DesktopActions = append(slices.Clone(hb.DesktopActions), "draw")
+			}
+			if _, err := mediaSession(cfg); err == nil {
+				current.DesktopActions = append(slices.Clone(current.DesktopActions), "media")
 			}
 			if inkSearchEnabled(cfg) {
 				current.DesktopActions = append(slices.Clone(current.DesktopActions), "find_model")

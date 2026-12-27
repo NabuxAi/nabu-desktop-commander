@@ -211,8 +211,10 @@ class Session(QObject):
             or getattr(hud, "resume_requested", False)
             or getattr(hud, "standby", False)
         )
+        quick = getattr(hud, "media", None)
+        quick_active = quick is not None and quick.active()
         if (
-            self.yolo_until or listening or self.screen_grants
+            self.yolo_until or listening or self.screen_grants or quick_active
         ) and time.monotonic() > self.checked_at:
             self.checked_at = time.monotonic() + 0.4
             if not modes.interactive():
@@ -233,6 +235,7 @@ class Session(QObject):
         if esc and not self.prev[0]:
             if (
                 self.yolo_until
+                or quick_active
                 or listening
                 or self.screen_grants
                 or self.screen_declined

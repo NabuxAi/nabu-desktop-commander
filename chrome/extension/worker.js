@@ -110,7 +110,7 @@ async function connect(multi = false) {
     try {
       await stop(
         why
-          ? "Install the Nabu Chrome bridge from Pilot settings."
+          ? "Chrome bridge unavailable. Check Pilot → Permissions → Chrome bridge → Enable."
           : "Disconnected",
         key,
       );

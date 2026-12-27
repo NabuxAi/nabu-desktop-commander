@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-const version = "0.7.0-beta.11"
+const version = "0.7.0-beta.14"
 
 func command(local, exe string, args []string) (*exec.Cmd, error) {
 	if len(args) != 0 || !filepath.IsAbs(local) || strings.HasPrefix(local, `\\`) {

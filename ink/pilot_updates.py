@@ -28,6 +28,7 @@ DAY = 86400
 MODULES = frozenset(
     name + ".py"
     for name in [
+        "accessibility",
         "artwork",
         "assistant_engine",
         "bridge",
@@ -61,6 +62,8 @@ FROZEN = (
     "pilot_updates.py",
     "update_ui.py",
     "chrome_link.py",
+    "media_inbox.py",
+    "offline_shortcuts.py",
     "launch_settings.py",
     "windows_checks.py",
 )

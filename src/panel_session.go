@@ -10,12 +10,14 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 )
 
 // The resident panel starts a separate, bounded session after local review.
 // Only enrollment is reused. Do not implicitly inherit shell, transfer, browser,
 // audio, screenshot, pilot or remote input permissions from a full agent.
 type panelGrant struct {
+	Media    string            `json:"media"`
 	Device   string            `json:"device"`
 	Navigate bool              `json:"navigate"`
 	Apps     map[string]string `json:"apps"`
@@ -56,7 +58,14 @@ func panelConfig(base Config, raw []byte) (Config, error) {
 			return Config{}, bad
 		}
 	}
-	return Config{Server: base.Server, DeviceID: base.DeviceID, Token: base.Token, AllowDesktopNavigation: g.Navigate, DesktopApps: g.Apps, DesktopFolderRoot: g.Folder, ModelSearchRoots: g.Models, AllowScreenDraw: g.Draw}, nil
+	var start time.Time
+	if g.Media != "" {
+		if !inkNonce.MatchString(g.Media) {
+			return Config{}, bad
+		}
+		start = time.Now()
+	}
+	return Config{panelMedia: g.Media, mediaSince: start, Server: base.Server, DeviceID: base.DeviceID, Token: base.Token, AllowDesktopNavigation: g.Navigate, DesktopApps: g.Apps, DesktopFolderRoot: g.Folder, ModelSearchRoots: g.Models, AllowScreenDraw: g.Draw}, nil
 }
 
 func readPanelGrant(base Config, r io.Reader, stop func()) (Config, error) {

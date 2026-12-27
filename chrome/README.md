@@ -1,4 +1,4 @@
-# Nabu Chrome Pilot 0.9.0
+# Nabu Chrome Pilot 0.9.1
 
 Extract the ZIP. In chrome://extensions enable Developer mode and choose **Load unpacked**. Select the folder containing manifest.json. If upgrading in place, replace the contents of the original extension folder and press Reload on its card. The extension ID stays lielllmijckbcdpdgmmpblchcfifddkg. Local popup tools work without Pilot.
 
@@ -13,7 +13,7 @@ Extract the ZIP. In chrome://extensions enable Developer mode and choose **Load 
 
 ## Local voice and MCP
 
-For the new commands install Pilot 0.7.0-beta.10. On Windows enable the Chrome bridge in setup. On Mac use **Chrome bridge settings → Enable** in the Pilot menu. The per-user Native Messaging host is com.nabuxai.pilot. Use the same menu to unregister it.
+For the new commands install Pilot 0.7.0-beta.14. On Windows enable the Chrome bridge in setup. On Mac use **Chrome bridge settings → Enable** in the Pilot menu. The per-user Native Messaging host is com.nabuxai.pilot. Use the same menu to unregister it.
 
 Use **Connect all tabs** to share web tabs across windows with local Pilot and local MCP clients for up to 15 minutes, including new pages opened during that time. The ALL badge indicates a multi-tab session. Single-tab sessions disconnect on tab or document changes. You can disconnect either session at any time.
 

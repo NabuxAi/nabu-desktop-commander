@@ -1,8 +1,14 @@
-# Nabu Ink & Pilot · 0.7.0-beta.11
+# Nabu Ink & Pilot · 0.7.0-beta.13
 
 Desktop companion for Nabu Desktop Commander. The three modes are pen, screen guidance, and supervised computer use. GUI-Owl 1.5 is a selectable local provider. The Nabu Pilot engine prepares the prompt, validates each proposed action and dispatches locally approved input. No proprietary model weights are included.
 
-## Windows and Mac beta 11
+## Windows and Mac beta 13
+
+Right-click the top-center indicator. Choose **Brightness, audio & music** to dim all displays with a software overlay, reset it, mute or unmute system output, adjust volume, or select a local music folder. The dimmer leaves at least 20% visibility and clears on quit. It does not change the monitor's hardware setting. Use **Find and play** to locate audio by filename or artist folder. The default path is the system Music folder. The player supports local MP3, WAV, FLAC, M4A, AAC, OGG and Opus files that the installed decoder can read. A choice appears for multiple matches.
+
+Select **YOLO+ · Quick controls** for a 10-minute local voice session. It covers only these quick controls. Click the indicator to start listening if needed. Stop listening or hide the indicator to revoke the session. Full desktop input remains a separate Windows control. Cloud tools only offer the operations advertised by each device.
+
+روی آیکون کوچک بالای صفحه راست‌کلیک کن. از «نور، صدا و موسیقی» پوشهٔ آهنگ‌ها را انتخاب کن. بگو «نور صفحه رو کم کن»، «صدا ۴۰ درصد»، «میوت کن»، «آهنگ باران رو پخش کن» یا «موزیک رو قطع کن». حالت YOLO+ با تأیید محلی تا ده دقیقه برای همین فرمان‌ها فعال می‌ماند. اگر نام فایل را اشتباه شنید، نام را با «پیدا کن و پخش کن» تایپ کن.
 
 ### Beta 12 application patch
 
@@ -12,7 +18,7 @@ Once beta 12 has started from the beta 11 runtime, choose **Update report** from
 
 ### Automatic app updates
 
-Install beta 11 once using **Upgrade-Windows.cmd** on Windows or **Install-Mac.command** on Mac. Quit older versions completely first. Use the installed shortcut. An extracted copy launched directly from Downloads will not install updates.
+Install the full build once using **Upgrade-Windows.cmd** on Windows or **Install-Mac.command** on Mac. Quit older versions completely first. Use the installed shortcut. An extracted copy launched directly from Downloads will not install updates.
 
 Right-click the compact indicator or tray icon and choose **App updates**. While Pilot runs it checks the official GitHub releases after startup and once a day, with hourly retry after errors. This is enabled by default. Turning it off also cancels a pending automatic update. **Check now** still works on demand. GitHub receives a normal HTTPS request. The updater sends no recordings, device identifiers, account tokens or screen contents.
 

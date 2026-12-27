@@ -189,6 +189,9 @@ class Panel(Sky):
             self.net_btn,
         ):
             sr.addWidget(b)
+        if loc.DESKTOP:
+            from accessibility import title as permissions_title
+            sr.addWidget(button(permissions_title(), "model", ctl.permissions))
         sr.addStretch()
         self.state = label(tr('پردازش روی دستگاه'))
         sr.addWidget(self.state)
@@ -310,6 +313,11 @@ class Resident:
         self.tray = None
         self.menu = QMenu()
         self.menu.addAction(self.icon, "Nabu Desktop Commander", self.present)
+        if hasattr(self.hud, "media"):
+            from accessibility import title as permissions_title
+            self.panel.cloud.media_receiver=self.hud.media.online
+            self.menu.addAction(permissions_title(),self.permissions)
+            self.hud.media.menu(self.menu, allow_mode=False)
         self.menu.addAction(tr('شروع فرمان صوتی'), lambda: self.open_voice(True))
         self.menu.addSeparator()
         for i, t in enumerate(TITLES):
@@ -541,6 +549,10 @@ class Resident:
             self.bar.tell(tr('برای رسم آزاد «قلم» یا برای فرمان صوتی «بگو» را بزن'))
         self.bar.entry.setFocus()
 
+    def permissions(self):
+        from accessibility import show
+        show(self)
+
     def configure(self, search=False):
         if self.blocked():
             return
@@ -583,6 +595,8 @@ class Resident:
         self.app.quit()
 
     def cleanup(self):
+        if hasattr(self.hud, "media"):
+            self.hud.media.close()
         self.hud.hide()
         if self.tray:
             self.tray.hide()

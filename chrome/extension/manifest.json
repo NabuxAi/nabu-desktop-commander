@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "minimum_chrome_version": "116",
   "name": "Nabu Chrome Pilot",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "Search, organize and control web tabs across Chrome windows. Optionally connect local Nabu Pilot voice or MCP.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA8HEMKQz3qGcibbNilS57Ap6nTTa2vjTFW2cy62GFjuSBgReCSzPXzmUFx7HC1uo864jwA98qEBYfaHhjOQTU3tqXQCisWzC3w7vBWoJvjCcMP1mXE7Ks7kM+Yqll2vrFMeLNOvs9yY+OO488OLoEiVv8NXKD29geyoiX62YGYonnT8stSBzamBWXZBVaUM6uqRLGsw2KZbxirUj6/watRf8DOjaWKN9Jzo53GQBEIKUw6LG9Dj8RN0AFe8kzpuonTZ90xIUF7TwGJzLfmZgzV4mSV/jaFOEJMxP2omKOzT1Ji0I1mpZzG+MOAXKcwCXmexPqXFEOQp1CLx6av+fohQIDAQAB",
   "permissions": ["activeTab", "scripting", "storage", "nativeMessaging"],

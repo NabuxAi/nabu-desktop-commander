@@ -569,7 +569,13 @@ class Toolbar(QWidget):
         if self.command(self.entry.text()):
             self.entry.clear()
 
-    def command(self, text):
+    def command(self, text, spoken=False):
+        if self.resident and hasattr(self.resident.hud, "media"):
+            from voice_hud import media_request
+            request = media_request(text)
+            if request:
+                self.resident.hud.media.run(request, spoken=spoken)
+                return True
         if self.session.mode.currentIndex():
             return self.session.request(text.strip())
         cmd = parse(text)
@@ -649,6 +655,10 @@ class Toolbar(QWidget):
                     from chrome_link import voice_command
 
                     raw = text.strip()
+                    from voice_hud import media_request
+                    if self.resident and hasattr(self.resident.hud, "media") and media_request(raw):
+                        self.command(raw, spoken=True)
+                        return
                     if not self.entry.isModified() and self.entry.text() in (
                         "",
                         self.last_transcript,

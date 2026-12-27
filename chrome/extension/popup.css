@@ -298,3 +298,8 @@ input[type="checkbox"] {
 #legend {
   overflow-wrap: anywhere;
 }
+
+#setup { margin:6px 0 9px; color:#d6deff; line-height:1.55; }
+#setup summary { cursor:pointer; font-weight:600; }
+#setup p { margin:4px 0; }
+:focus-visible { outline:2px solid #62ddc7; outline-offset:2px; }

@@ -56,8 +56,10 @@ class UpdateTests(unittest.TestCase):
         for name in u.FROZEN:
             (self.root / name).write_bytes((u.ROOT / name).read_bytes())
         self.store = u.Store(self.root)
-        self.one = make_package("0.7.0-beta.12")
-        self.two = make_package("0.7.0-beta.13")
+        self.base = u.number(u.VERSION)
+        self.next_version = f"0.7.0-beta.{self.base + 1}"
+        self.one = make_package(self.next_version)
+        self.two = make_package(f"0.7.0-beta.{self.base + 2}")
 
     def boot(self):
         self.store = u.Store(self.root)
@@ -71,8 +73,8 @@ class UpdateTests(unittest.TestCase):
             {"tag_name": "v1.0.0", "draft": False},
             {**release(self.two[0]), "draft": True},
         ]
-        self.assertEqual(u.select(releases, 11), self.one[0])
-        self.assertIsNone(u.select(releases, 12))
+        self.assertEqual(u.select(releases, self.base), self.one[0])
+        self.assertIsNone(u.select(releases, self.base + 1))
         self.assertGreater(u.number("0.7.0-beta.100"), u.number("0.7.0-beta.99"))
         for version in (
             "1.0.0",
@@ -86,14 +88,14 @@ class UpdateTests(unittest.TestCase):
         ref, data = self.one
         index = json.dumps([release(ref)]).encode()
         with patch.object(u, "fetch", side_effect=[index, data]) as fetch:
-            self.assertEqual(u.download(11), self.one)
+            self.assertEqual(u.download(self.base), self.one)
             self.assertEqual(fetch.call_count, 2)
         for bad in (data[:-1], data[:-1] + b"!"):
             with (
                 patch.object(u, "fetch", side_effect=[index, bad]),
                 self.assertRaises(u.InvalidUpdate),
             ):
-                u.download(11)
+                u.download(self.base)
 
     def test_untrusted_metadata_rejected(self):
         ref = self.one[0]
@@ -106,7 +108,7 @@ class UpdateTests(unittest.TestCase):
             row = release(ref)
             row["assets"][0][name] = value
             with self.assertRaises(u.InvalidUpdate):
-                u.select([row], 11)
+                u.select([row], self.base)
         with self.assertRaises(u.InvalidUpdate):
             u.select([{**release(ref), "immutable": False}], 11)
 
@@ -130,9 +132,9 @@ class UpdateTests(unittest.TestCase):
     def test_unexpected_files_and_incompatible_runtime(self):
         for extra in ("../file", "start.py", "nabu_ink.pyc", "sub/path", "NABU_INK.PY"):
             with self.assertRaises(u.InvalidUpdate):
-                self.store.stage(*make_package("0.7.0-beta.12", extra=extra))
+                self.store.stage(*make_package(self.next_version, extra=extra))
         with self.assertRaises(u.InvalidUpdate):
-            self.store.stage(*make_package("0.7.0-beta.12", runtime="wrong"))
+            self.store.stage(*make_package(self.next_version, runtime="wrong"))
         self.assertEqual(self.boot(), u.VERSION)
 
     def test_deferred_trial_and_restore(self):
@@ -146,7 +148,7 @@ class UpdateTests(unittest.TestCase):
         self.store.rollback()
         self.assertEqual(self.boot(), self.one[0]["version"])
         self.assertTrue(self.store.state["restored"])
-        self.assertEqual(self.store.floor, 13)
+        self.assertEqual(self.store.floor, self.base + 2)
         with self.assertRaises(u.InvalidUpdate):
             self.store.stage(*self.two)
 
@@ -157,7 +159,7 @@ class UpdateTests(unittest.TestCase):
         self.store.stage(*self.two)
         self.boot()
         self.assertEqual(self.boot(), self.one[0]["version"])
-        self.assertEqual(self.store.floor, 13)
+        self.assertEqual(self.store.floor, self.base + 2)
         self.assertFalse(self.store.package(self.two[0]).exists())
 
     def test_first_launch_failure_and_corruption(self):
@@ -190,7 +192,7 @@ class UpdateTests(unittest.TestCase):
         self.store.stage(*self.one)
         self.store.discard()
         self.assertEqual(self.boot(), u.VERSION)
-        self.assertEqual(self.store.floor, 12)
+        self.assertEqual(self.store.floor, self.base + 1)
 
 
 if __name__ == "__main__":

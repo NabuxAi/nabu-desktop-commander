@@ -178,11 +178,22 @@ class ContextDecoder(Whisper):
             return ""
         wav = wav * min(5.0, 0.9 / peak)
         text = self.decode(wav)
+        # Never allow the constrained drawing grammar to replace a media command.
+        from pilot_modes import wake_command
+        from voice_hud import media_request,phrase
+        clean=wake_command(text) or text
+        if media_request(clean) or phrase(clean) in {"stop","توقف","مجوزها","گزینه یک","گزینه دو","گزینه سه","قطع اتصال نابو"}:
+            return text
         if self.grammar is None or len(wav) > 16000 * 7:
             return text
         import voice
 
         waiting = getattr(self, "wake", None) is not None and self.wake.is_set()
+        if waiting and getattr(self, "use_shortcuts",False):
+            from offline_shortcuts import detect
+            matched = detect(self.grammar,(wav * 32767).astype("<i2").tobytes(),text)
+            if matched:
+                return matched
         rec = voice.recognizer(self.grammar, 16000, wake=waiting)
         pcm = (wav * 32767).astype("<i2").tobytes()
         rec.AcceptWaveform(pcm)

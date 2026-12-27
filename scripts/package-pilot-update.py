@@ -23,7 +23,7 @@ def build(version):
     }
     if (
         manifest["runtime"]
-        != "0daba66f302801c384a18929283043d1dc0e843fbf550681c3687627eec50e6b"
+        != "c314465663c4f9f63454cf00403ad85fdd407dd73cdd51cd08a58095a72247cb"
     ):
         raise SystemExit(
             "Runtime has changed. Build a new full installer for this release."
