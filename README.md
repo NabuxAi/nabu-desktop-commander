@@ -2,7 +2,7 @@
 
 Manage enrolled computers and Linux servers from a browser. Run a private gateway on your own machine, or pair a foreground agent with [Nabu Commander Cloud](https://link.nabuxai.com/connect). Each agent enforces the permissions configured on that device.
 
-[Quick start](#quick-start) · [Linux servers](docs/linux.md) · [Desktop downloads](#desktop-downloads) · [Operator guide](docs/operator-guide.md) · [Signed updates](docs/SIGNED_UPDATES.md) · [MIT license](LICENSE)
+[Mac Assist](docs/MAC_ASSIST.md) · [Quick start](#quick-start) · [Linux servers](docs/linux.md) · [Desktop downloads](#desktop-downloads) · [Operator guide](docs/operator-guide.md) · [Signed updates](docs/SIGNED_UPDATES.md) · [MIT license](LICENSE)
 
 <div dir="rtl">
 
@@ -96,6 +96,10 @@ For an existing private deployment, configure `NABULINK_ADMIN_TOKEN` with a stro
 | Pilot, Ink and local models | [Pilot setup](ink/README.md) · [Computer use](docs/COMPUTER_USE.md) |
 | Native desktop apps | [macOS](macos/README.md) · [Windows](docs/WINDOWS_ACCESS.md) |
 | Mobile previews and the drawing board | [Mobile](docs/MOBILE_COMMANDER.md) · [Android](android/README.md) · [iOS](ios/README.md) |
+
+## Mac Assist
+
+[Open the setup guide](https://link.nabuxai.com/?view=mac) or read [the local instructions](docs/MAC_ASSIST.md). Run `bash Assist-Mac.command --doctor` on your Mac to check prerequisites. For Codex CLI use `bash Assist-Mac.command --codex`. ChatGPT requires a separately configured private MCP tunnel. Each still image, document-window input, fixed diagnostic and workspace document request needs local review. Stop the active session with Control+C.
 
 ## Desktop downloads
 

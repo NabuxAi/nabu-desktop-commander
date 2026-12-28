@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mac Assist · Nabu Commander</title>
+<link rel="icon" href="/web/nabu.svg">
+<link rel="stylesheet" href="/web/base.css">
+<style>
+.wrap{width:min(1080px,92%);margin:auto}
+header,.line,.tabs,.links,footer{display:flex;align-items:center;gap:18px}
+header,footer{padding:21px 0;justify-content:space-between;border-bottom:1px solid var(--line)}
+.hero{display:grid;grid-template-columns:1.13fr 1fr;gap:4%;align-items:center;padding:52px 0 36px}
+h1{font-size:clamp(42px,5vw,68px);margin:12px 0 14px}
+.lead{font-size:18px;max-width:48ch;color:var(--muted);margin-bottom:20px}
+.links{flex-wrap:wrap;font-weight:600}
+.features{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;padding:22px 0;border-block:1px solid var(--line)}
+.features b{font-size:18px}
+.features p,small{color:var(--muted);font-size:15px}
+.setup{padding:44px 0;display:grid;grid-template-columns:300px 1fr;gap:48px}
+h2{font-size:31px;margin-bottom:16px}
+.tabs{gap:3px;background:var(--wash);padding:5px;border-radius:12px;display:inline-flex}
+.tabs button{border-color:transparent;padding:11px 16px;background:none}
+.tabs [aria-pressed=true]{background:var(--surface);border-color:var(--line);color:var(--solid)}
+.box{min-width:0}
+h3{font-size:21px;margin:6px 0 10px;letter-spacing:-.025em}
+.step{margin-bottom:26px}
+.snip{background:#112e26;color:#f1f9e8;display:flex;align-items:center;gap:14px;justify-content:space-between;border-radius:12px;padding:15px 15px 15px 18px;margin:14px 0;direction:ltr}
+code{font:14px/1.7 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;direction:ltr;unicode-bidi:isolate}
+.snip button{flex-shrink:0;border:1px solid #81968b;min-height:38px;padding:7px 14px;color:inherit}
+.snip button:hover{background:#355547}
+.note{background:var(--wash);border-radius:12px;padding:18px 20px;margin-top:22px;font-size:15px}
+details{margin-top:16px;font-size:14px}summary{font-weight:600;color:var(--accent)}
+details code{font-size:12px;display:block;margin-top:6px}
+footer{border-block:1px solid var(--line);font-size:14px;flex-wrap:wrap}
+@media(max-width:780px){.setup,.hero{grid-template-columns:1fr;gap:22px;padding:30px 0}.hero-art{max-width:360px;margin:auto}.features{grid-template-columns:1fr;gap:14px}.snip{flex-wrap:wrap}.snip button{margin-left:auto}.brand{font-size:17px}header{padding:15px 0}.lead{font-size:16px}.tabs button{padding-inline:11px}}
+</style>
+</head>
+<body>
+<header class="wrap">
+<a href="/" class="brand" dir="ltr"><img src="/web/nabu.svg" alt="">Nabu Commander</a>
+<button id="lang" class="lang" data-fa="English">فارسی</button>
+</header>
+<main class="wrap">
+<section class="hero">
+<div>
+<div class="eyebrow" dir="ltr">MAC ASSIST · PREVIEW</div>
+<h1 data-fa="همراه شما روی مک">Help on your Mac</h1>
+<p class="lead" data-fa="برای هر درخواست روی مک تصمیم بگیرید. قبل از اشتراک تصویر، پیش‌نمایش را ببینید و قبل از ذخیره، تغییرات را بررسی کنید.">Choose what to share for each request. Preview the screen image before sending it and review document changes before saving.</p>
+<div class="links"><a class="button primary" href="/?download=mac-assist" data-fa="دانلود سورس مک ↓">Download Mac source ↓</a><a href="#setup" data-fa="راهنمای اتصال">Connection guide</a></div>
+<details><summary data-fa="بررسی بستهٔ دریافتی">Check the download</summary><code dir="ltr">shasum -a 256 Nabu-Mac-Assist.zip</code><code dir="ltr">BUNDLE_DIGEST</code></details>
+</div>
+<img class="hero-art" src="/web/commander.webp" alt="">
+</section>
+<section class="features">
+<div><b data-fa="تصویر و ورودی">Screen and input</b><p data-fa="هر بار یک عکس و یک حرکت، کلیک، اسکرول یا ورودی در پنجرهٔ پشتیبانی‌شده.">One still image and one approved mouse or keyboard action in a supported window.</p></div>
+<div><b data-fa="ترمینال">Terminal</b><p data-fa="شش فرمان مشخص برای بررسی سیستم، فضای دیسک و ساعت.">Six fixed commands for system information, storage and time.</p></div>
+<div><b data-fa="سندهای متنی">Text documents</b><p data-fa="فقط فایل‌های متنی داخل پوشهٔ NabuWorkspace، با تأیید جداگانه برای خواندن و ویرایش.">Review each read and edit of text files in your NabuWorkspace folder.</p></div>
+</section>
+<section class="setup" id="setup">
+<div>
+<h2 data-fa="اتصال دستیار">Connect an assistant</h2>
+<div class="tabs" role="group" aria-label="MCP client" dir="ltr">
+<button id="gpt" aria-pressed="true">ChatGPT</button>
+<button id="codex" aria-pressed="false">Codex</button>
+</div>
+<div class="note"><b data-fa="پایان دسترسی">End access</b><p data-fa="برای توقف، در ترمینال دستیار کلیدهای Control + C را بزنید. هر نشست حداکثر ۲۰ دقیقه طول می‌کشد.">Press Control + C in the Assist terminal to stop. Each local session lasts up to 20 minutes.</p></div>
+</div>
+<div class="box">
+<div class="step">
+<h3 data-fa="۱. آماده‌سازی مک">1. Prepare your Mac</h3>
+<p data-fa="به macOS 13 یا بالاتر، ابزارهای خط فرمان Xcode و Go 1.25 یا بالاتر نیاز دارید. بسته را از حالت فشرده خارج و کد را بررسی کنید. در ترمینال همان پوشه، دستور زیر را اجرا کنید.">Use macOS 13+, Xcode Command Line Tools and Go 1.25+. Unzip and review the source. Run this command in the extracted folder.</p>
+<div class="snip"><code id="start">bash Assist-Mac.command --chatgpt</code><button data-copy="start" data-fa="کپی">Copy</button></div>
+<small data-fa="پنجره را باز نگه دارید. وضعیت دسترسی به صفحه و کنترل را در خروجی بخوانید.">Keep this terminal open. It prints the screen and Accessibility permission indicators.</small>
+<details><summary data-fa="اگر مجوز صفحه یا کنترل فعال نیست">If screen or input permission is off</summary><p data-fa="این دستور را روی مک اجرا و درخواست‌های سیستم را بررسی کنید. سپس نشست را دوباره شروع کنید.">Request the macOS permission dialogs locally and restart the session.</p><code dir="ltr">bash Assist-Mac.command --permissions</code></details>
+</div>
+<div class="step" id="cloud">
+<h3 data-fa="۲. اتصال خصوصی به ChatGPT">2. Connect privately to ChatGPT</h3>
+<p data-fa="این مسیر به تونل خصوصی OpenAI، ابزار tunnel-client و مجوز افزودن MCP در حساب شما نیاز دارد. ابتدا طبق راهنمای رسمی، شناسه و دسترسی اجرای تونل را روی مک آماده کنید. کلیدها را در این صفحه یا گفتگو وارد نکنید.">This requires an OpenAI tunnel, tunnel-client and permission to add custom MCP servers. Follow the official guide to prepare a tunnel ID and runtime credentials locally. Keep keys out of chat and this page.</p>
+<a href="https://developers.openai.com/api/docs/guides/secure-mcp-tunnels" data-fa="راهنمای رسمی تونل OpenAI ↗">OpenAI tunnel setup ↗</a>
+<p data-fa="در ترمینال دوم در همان پوشه، به‌جای YOUR_TUNNEL_ID شناسهٔ خود را قرار دهید. پروفایل را فقط بار اول بسازید.">In a second terminal in the same folder, replace YOUR_TUNNEL_ID. Create this profile only once.</p>
+<div class="snip"><code id="init">tunnel-client init --sample sample_mcp_stdio_local --profile nabu-mac --tunnel-id YOUR_TUNNEL_ID --mcp-command "$PWD/bin/mac-assist/nabu-assist --stdio"</code><button data-copy="init" data-fa="کپی">Copy</button></div>
+<div class="snip"><code id="tunnel">tunnel-client doctor --profile nabu-mac --explain &amp;&amp; tunnel-client run --profile nabu-mac</code><button data-copy="tunnel" data-fa="کپی">Copy</button></div>
+<p data-fa="در ChatGPT از بخش افزونه‌ها، افزودن سرور MCP سفارشی را انتخاب کنید و همان Tunnel را وصل کنید. این اتصال از افزونهٔ فعلی Nabu Cloud جداست.">In ChatGPT Plugins, add a custom MCP server and select the same Tunnel. This connection is separate from the existing Nabu Cloud plugin.</p>
+</div>
+<div class="step" id="local" hidden>
+<h3 data-fa="۲. باز کردن Codex روی همین مک">2. Open Codex on this Mac</h3>
+<p data-fa="دستور بالا به Codex CLI نیاز دارد. سرور محلی nabu-mac را ثبت می‌کند. یک گفت‌وگوی جدید در Codex محلی باز کنید و در فهرست MCP فعال بودن آن را بررسی کنید.">The command requires Codex CLI. It registers nabu-mac as a local stdio server. Open a new local Codex session and check its MCP list.</p>
+</div>
+<div class="step">
+<h3 data-fa="۳. بررسی اتصال">3. Verify the connection</h3>
+<p data-fa="از دستیار بخواهید mac_status را اجرا کند. برای آزمایش ورودی، یک سند خالی TextEdit را جلو بیاورید، سپس درخواست mac_screen بدهید. فقط تصویر مورد تأییدتان را بفرستید.">Ask the assistant to run mac_status. To try input, bring a blank TextEdit document to the front and request mac_screen. Share only a preview you approve.</p>
+</div>
+<a href="https://github.com/NabuxAi/nabu-desktop-commander/blob/main/docs/MAC_ASSIST.md" data-fa="برنامه‌های پشتیبانی‌شده و رفع اشکال ↗">Supported apps and troubleshooting ↗</a>
+</div>
+</section>
+</main>
+<footer class="wrap"><a href="/connect" data-fa="ورود به پنل">Open workspace</a><a href="https://github.com/NabuxAi/nabu-desktop-commander/tree/main/macos" data-fa="اپ بومی مک">Native Mac app</a><a href="/privacy" data-fa="حریم خصوصی">Privacy</a></footer>
+<script>
+const el=id=>document.getElementById(id);
+let fa=navigator.language.startsWith('fa');
+try{fa=(localStorage.getItem('nabu.lang')||(fa?'fa':'en'))==='fa'}catch{}
+const labels=[...document.querySelectorAll('[data-fa]')];
+labels.forEach(a=>a.dataset.en=a.textContent);
+function translate(){
+ document.documentElement.dir=fa?'rtl':'ltr';document.documentElement.lang=fa?'fa':'en';
+ labels.forEach(a=>a.textContent=fa?a.dataset.fa:a.dataset.en);
+}
+translate();
+el('lang').onclick=()=>{fa=!fa;translate();try{localStorage.setItem('nabu.lang',fa?'fa':'en')}catch{}};
+function choose(local){
+ el('local').hidden=!local;el('cloud').hidden=local;
+ el('codex').setAttribute('aria-pressed',String(local));el('gpt').setAttribute('aria-pressed',String(!local));
+ el('start').textContent=local?'bash Assist-Mac.command --codex':'bash Assist-Mac.command --chatgpt';
+}
+el('codex').onclick=()=>choose(true);el('gpt').onclick=()=>choose(false);
+for(const b of document.querySelectorAll('[data-copy]'))b.onclick=async()=>{
+ const code=el(b.dataset.copy);
+ try{await navigator.clipboard.writeText(code.textContent);b.textContent=fa?'کپی شد':'Copied'}
+ catch{const range=document.createRange();range.selectNodeContents(code);const sel=window.getSelection();sel.removeAllRanges();sel.addRange(range);b.textContent=fa?'انتخاب شد':'Selected'}
+ setTimeout(()=>b.textContent=fa?b.dataset.fa:b.dataset.en,1800);
+};
+</script>
+</body></html>

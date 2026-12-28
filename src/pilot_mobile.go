@@ -13,6 +13,10 @@ var pilotMobileHTML string
 func gatewayIndex(w http.ResponseWriter, r *http.Request) {
 	if os.Getenv("NABU_CLOUD_MCP_MODE") == "public" {
 		switch {
+		case r.URL.RawQuery == "view=mac":
+			macSetup(w, r)
+		case r.URL.RawQuery == "download=mac-assist":
+			macBundle(w, r)
 		case r.URL.RawQuery == "view=pilot":
 			mobileBoard(w, r)
 		case r.URL.Query().Has("asset"):

@@ -57,8 +57,8 @@ func webAsset(w http.ResponseWriter, r *http.Request) {
 // Some hosted proxies only forward / and /connect for the web UI. Keep the
 // original paths for private gateways. Build the public aliases once on demand.
 type publicSite struct {
-	assets             map[string]webResource
-	landing, dashboard string
+	assets                  map[string]webResource
+	landing, dashboard, mac string
 }
 
 var hostedSite = sync.OnceValue(func() publicSite {
@@ -94,6 +94,7 @@ var hostedSite = sync.OnceValue(func() publicSite {
 	rewrite := strings.NewReplacer(links...)
 	site.landing = rewrite.Replace(landingHTML)
 	site.dashboard = rewrite.Replace(dashboardHTML)
+	site.mac = rewrite.Replace(macSetupHTML)
 	return site
 })
 
