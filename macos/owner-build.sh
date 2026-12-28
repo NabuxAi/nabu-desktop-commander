@@ -11,7 +11,6 @@ prepare_owner_build() {
         identity="$SIGN_IDENTITY"
     fi
     tools=$(mktemp -d)
-    trap 'rm -rf -- "$tools"' EXIT
     signer="$tools/nabu-owner-signer"
     xcrun swiftc -swift-version 5 -target "$(uname -m)-apple-macos13.0" macos/OwnerSigner.swift -o "$signer"
     /usr/bin/codesign --force --sign - "$signer"

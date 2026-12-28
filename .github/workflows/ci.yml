@@ -44,6 +44,15 @@ jobs:
           name: ci-test-${{ matrix.os }}
           path: src/ci-test.log
           if-no-files-found: warn
+      - uses: actions/setup-python@v5
+        if: runner.os == 'macOS'
+        with:
+          python-version: '3.12'
+      - name: Check Mac installer behavior and publisher tool
+        if: runner.os == 'macOS'
+        run: |
+          python3 ../tests/test_mac_build_flow.py
+          xcrun swiftc -swift-version 5 -typecheck ../macos/OwnerSigner.swift
       - name: Typecheck native app
         if: runner.os == 'macOS'
         run: xcrun swiftc -swift-version 5 -typecheck -parse-as-library ../macos/NabuCommander.swift
@@ -51,9 +60,12 @@ jobs:
         if: runner.os == 'macOS'
         shell: bash
         run: |
-          bash ../macos/build.sh "$RUNNER_TEMP/nabu-preview"
-          codesign --verify --strict "$RUNNER_TEMP/nabu-preview/Nabu Desktop Commander.app"
-          ditto -c -k --keepParent "$RUNNER_TEMP/nabu-preview/Nabu Desktop Commander.app" "$RUNNER_TEMP/Nabu-Commander-Mac-preview.zip"
+          set -euo pipefail
+          bash ../Build-Mac.command --ci
+          root=$(sed -n 's/^nabu_mac_output=//p' "$GITHUB_OUTPUT")
+          test -d "$root/Nabu Desktop Commander.app"
+          codesign --verify --strict --deep "$root/Nabu Desktop Commander.app"
+          ditto -c -k --keepParent "$root/Nabu Desktop Commander.app" "$RUNNER_TEMP/Nabu-Commander-Mac-preview.zip"
       - name: Keep the verified Mac preview for this build
         if: runner.os == 'macOS'
         uses: actions/upload-artifact@v4

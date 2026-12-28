@@ -12,13 +12,19 @@ With macOS 13 or later, Xcode command line tools, Go 1.25+ and Python 3.10–3.1
 
 The builder leaves existing windows, login agents and permissions alone. After dragging the app into Applications, click **Open installed copy**. It checks the copy against the local build and opens it separately. Check for 0.6.2 in the sidebar. An older gateway can leave diagnostic status unknown.
 
-## 0.6.3 Mac publisher build
+## 0.6.4 Mac publisher build
 
-Only the release owner should double-click `Build-Signed-Mac.command`. The launcher asks before creating or reusing a dedicated Ed25519 key in the login Keychain. It records only the public key in `~/Library/Application Support/NabuCommander/Publisher/mac-ota-public.txt`. Keep this Keychain item for future builds. If a previous public pin exists, a missing or mismatched key stops signing. An existing CI signing key is independent. If the project already uses another signing key, use that established release workflow instead. A locally generated key cannot sign updates for clients pinned to another key.
+Only the release owner should double-click `Start-Nabu-0.6.4.command`. Its first line must say `Nabu Desktop Commander 0.6.4 | OTA publisher`. The earlier `Build-Signed-Mac.command` entry point still works in this directory. The launcher asks before creating or reusing a dedicated Ed25519 key in the login Keychain. It records only the public key in `~/Library/Application Support/NabuCommander/Publisher/mac-ota-public.txt`. Keep this Keychain item for future builds. If a previous public pin exists, a missing or mismatched key stops signing. An existing CI signing key is independent. If the project already uses another signing key, use that established release workflow instead. A locally generated key cannot sign updates for clients pinned to another key.
 
 The local publisher tests the code, binds the public key to the native app and verifies the signed manifest with the packaged Go executable. It checks the extracted app signature and version before moving the ZIP and `ota-manifest.json` into `Signed-Mac` beside the DMG. The owner build targets this Mac's architecture. For a build with both `SIGN_IDENTITY` (Developer ID Application) and `NOTARY_PROFILE` (an existing notarytool Keychain profile) configured, the launcher submits the app to Apple and requires acceptance and staple verification before signing the archive. Without these settings, the app is signed ad hoc for local testing. No private key goes into the ZIP, DMG or repository.
 
 This launcher does not publish to GitHub. Never replace the six-target release manifest with a single-Mac test manifest. The stable updater requires a newer release at the official GitHub location signed by the same key. A keyless build must be replaced manually once. For the first installation, drag the app to Applications and select **Open installed copy**.
+
+## If a build stops
+
+The first lines of `build.log` identify the source directory, version and build mode. A new directory is used for every run. The builder resolves macOS temporary directory aliases before testing. It never disables Chrome's private directory checks.
+
+The core build requires the Go and connection checks, package validation, the application signature and matching executable and app versions. A separate Pilot stage tests the native protocol, rebuilds the ZIP and checks the packaged host in a temporary home. It registers no browser and opens no tabs. A failure in that stage withholds the Pilot ZIP and the signed OTA archive. A local build may still offer the verified Commander DMG. The terminal reports incomplete status with exit code 2 and records details in `pilot-checks.log`. Distribution builds and CI stop on any such failure.
 
 ## Local preview and updates
 
@@ -26,7 +32,7 @@ Local builds without a release verification key show **Manual updates only** and
 
 Maintainers can export the project's trusted base64 Ed25519 public key as `OTA_PUBLIC_KEY` in the build environment. The builder passes it to the Go verifier and enables the corresponding Swift controls. Leave it unset for a manual preview. Never supply a private key or a signing seed to the Mac builder.
 
-Run `Build-Mac.command` from the extracted source. It runs the connection and packaging checks and creates a disk image in Downloads alongside the Pilot ZIP. The image uses the illustrated installer when dmgbuild and Pillow are available. An offline build uses the macOS disk image utility. Drag Nabu Desktop Commander onto Applications and launch the installed copy. The disk image does not change any login items.
+Run `Build-Mac.command` from the extracted source. It runs the connection and packaging checks and creates a disk image under `Downloads/Nabu-Mac-0.6.4.*`. The verified Pilot ZIP and checksum are in the adjacent `Pilot` subfolder. The image uses the illustrated installer when dmgbuild and Pillow are available. An offline build uses the macOS disk image utility. Drag Nabu Desktop Commander onto Applications and launch the installed copy. The disk image does not change any login items.
 
 - **Connection** shows the matching agent, PID and executable path. Finish any active requests, then choose **Disconnect previous session**. The controller rechecks the selected device profile, user, executable and process start time. For a matching user login agent it unloads only the running job. For a matching foreground agent it sends an interrupt. It prefers PowerShell 7 when present and otherwise uses native macOS commands. It does not remove the login configuration. A login agent can return at the next sign-in. If the source is ambiguous the disconnect button remains unavailable.
 - After the previous heartbeat expires, choose **Start connection here** to reuse the same local enrollment. The previous agent's permissions are unchanged. Optional SSH remains a separately reviewed feature.

@@ -1,30 +1,68 @@
 #!/bin/bash
-# Local preview only. Leave existing applications, enrollment and startup untouched.
+# Mac builder. Existing installations, profiles and login agents are untouched.
 set -euo pipefail
 cd "$(dirname "$0")"
+version=0.6.4
+mode="${1:-}"
+[[ -n "$mode" ]] || mode=--preview
+case "$mode" in
+    --preview) label="Local preview" ;;
+    --owner-sign) label="OTA publisher" ;;
+    --ci) label="CI verification" ;;
+    *) echo "Unknown Mac build mode" >&2; exit 2 ;;
+esac
+printf '\nNabu Desktop Commander %s | %s\n' "$version" "$label"
+printf 'Source  %s\n' "$PWD"
 export PATH="/opt/homebrew/bin:/usr/local/go/bin:/usr/local/bin:$PATH"
 export PYTHONDONTWRITEBYTECODE=1
 umask 077
 unset OTA_SIGNING_SEED
 fail() { printf '%s\n' "$1" >&2; exit 1; }
 
-[[ "$(uname -s)" == Darwin ]] || fail "Run this preview builder on a Mac."
+[[ "$(uname -s)" == Darwin ]] || fail "Run the Mac builder on macOS."
+[[ "$(id -u)" != 0 ]] || fail "Run as the signed-in Mac user."
+if [[ "$mode" = --owner-sign ]]; then
+    /usr/bin/osascript -e 'display dialog "Build an OTA-signed copy on this Mac? This creates or reuses a dedicated signing key in your login Keychain. Keep using this Mac for subsequent signed builds. Nothing is uploaded to GitHub. If you already use a different signing key, cancel." with title "Nabu Commander '"$version"' • Publisher build" buttons {"Cancel", "Build and sign"} default button "Build and sign" cancel button "Cancel"' >/dev/null || exit 0
+fi
+
+tmp_root=$(cd -P "${TMPDIR:-/tmp}" && pwd -P) || fail "Could not open the temporary folder."
+[[ -d "$tmp_root" && -w "$tmp_root" ]] || fail "The temporary folder is not writable."
+export TMPDIR="$tmp_root"
+parent="$HOME/Downloads"
+if [[ "$mode" = --ci ]]; then parent="${RUNNER_TEMP:?Missing CI temporary folder}"; fi
+mkdir -p "$parent"
+out=$(mktemp -d "$parent/Nabu-Mac-$version.XXXXXXXX")
+printf 'Build folder  %s\n' "$out"
+phase="checking build tools"
+pilot_ready=0
+tools=""
+finish_build() {
+    status=$?
+    trap - EXIT
+    if [[ -n "$tools" && -d "$tools" ]]; then rm -rf -- "$tools"; fi
+    if [[ "$status" -ne 0 && "$phase" != "partial" ]]; then
+        printf 'Nabu %s | %s | Stopped while %s\nDetails in %s\n' "$version" "$label" "$phase" "$out" >&2
+    fi
+}
+trap finish_build EXIT
+printf 'Nabu Desktop Commander %s | %s\nSource  %s\n' "$version" "$label" "$PWD" >"$out/build.log"
+exec > >(/usr/bin/tee -a "$out/build.log") 2>&1
 command -v go >/dev/null && go version | grep -q 'go version go' ||
     fail "Install Go 1.25 or later from https://go.dev/dl/ and retry."
 xcrun --find swiftc >/dev/null || fail "Install the Xcode command line tools and retry."
 python=""
 for candidate in python3.12 python3.13 python3.11 python3.10 python3; do
     if command -v "$candidate" >/dev/null && "$candidate" -c 'import sys; sys.exit(not (3, 10) <= sys.version_info[:2] <= (3, 13))'; then
-        python="$candidate"
+        python=$(command -v "$candidate")
         break
     fi
 done
 [[ -n "$python" ]] || fail "Install Python 3.12 from https://www.python.org/downloads/macos/ and retry."
+"$python" --version
+go version
 
-mkdir -p "$HOME/Downloads"
-out=$(mktemp -d "$HOME/Downloads/Nabu-Mac.XXXXXXXX")
-printf 'Local build folder  %s\n' "$out"
-echo "Testing the agent and connection state..."
+phase="testing the Commander agent"
+echo "[1/5] $phase"
 checks="$out/agent-checks.log"
 if ! (cd src && go test -count=1 ./... && go vet ./...) >"$checks" 2>&1; then
     if ! grep -A 4 -E '^--- FAIL:|^panic:|^# ' "$checks"; then
@@ -32,44 +70,74 @@ if ! (cd src && go test -count=1 ./... && go vet ./...) >"$checks" 2>&1; then
     fi
     fail "Agent checks failed. No app was installed. Full log  $checks"
 fi
-echo "Agent tests and go vet passed."
-"$python" tests/test_mac_connection.py
+phase="checking accounts, permissions and package validation"
+echo "[2/5] $phase"
+"$python" tests/test_mac_connection.py Session ChromeSetup
 "$python" tests/test_mac_update_mode.py
 "$python" tests/test_owner_build.py
-(cd ink && "$python" -m unittest test_cloud_readiness test_pilot_updates test_session_access test_persian_commands test_chrome_link)
+(cd ink && "$python" -m unittest test_cloud_readiness test_pilot_updates test_session_access test_persian_commands)
 
-version=0.6.3
+phase="building and verifying Commander"
+echo "[3/5] $phase"
 identity=-
-if [[ "${1:-}" == "--owner-sign" ]]; then
+if [[ "$mode" = --owner-sign ]]; then
     source macos/owner-build.sh
     prepare_owner_build
 fi
-echo "Building the Mac app and verifying the local signature..."
 SIGN_IDENTITY="$identity" NABU_RELEASE_VERSION="$version" /bin/bash macos/build.sh "$out"
 app="$out/Nabu Desktop Commander.app"
 codesign --verify --strict --deep "$app"
+[[ "$("$app/Contents/MacOS/nabu-commander" version)" = "$version" ]] || fail "Agent version mismatch."
+[[ "$(/usr/bin/plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist")" = "$version" ]] ||
+    fail "App version mismatch."
 
-if [[ "${1:-}" == "--owner-sign" ]]; then
+phase="checking the optional Chrome bridge and packaging Pilot"
+echo "[4/5] $phase"
+if "$python" -E -s -B macos/prepare_pilot.py "$out" >"$out/pilot-checks.log" 2>&1; then
+    pilot_ready=1
+    echo "Pilot and native messaging passed. Use the ZIP in $out/Pilot."
+else
+    echo "Pilot details  $out/pilot-checks.log" >&2
+    echo "Pilot failed validation. No Pilot installer or signed OTA archive will be offered." >&2
+    if [[ "$mode" = --ci || "$identity" != "-" ]]; then
+        fail "Release and CI builds require all checks."
+    fi
+fi
+
+phase="verifying the Mac installer"
+echo "[5/5] $phase"
+if [[ "$mode" = --owner-sign && "$pilot_ready" = 1 ]]; then
     sign_owner_archive
 fi
-echo "Building the complete Pilot installer..."
-"$python" scripts/package-pilot-base.py --mac --out "$out"
-(cd "$out" && shasum -a 256 Nabu-Pilot-Mac-*.zip > SHA256SUMS && shasum -a 256 -c SHA256SUMS)
-echo "Building the drag-to-Applications installer…"
-/bin/bash macos/make-local-dmg.sh "$app" "$out/Nabu-Commander-0.6.3.dmg" "$python"
-echo "Drag Nabu Desktop Commander to Applications, then open the installed app."
-echo "For the Chrome bridge, select the Pilot ZIP in $out from Connection → Set up Chrome Pilot."
-open "$out/Nabu-Commander-0.6.3.dmg"
-choice=$(/usr/bin/osascript -e 'button returned of (display dialog "1. Drag Nabu Desktop Commander onto Applications in the disk image.\n2. After copying, click Open installed copy.\n3. Under Connection, identify the previous agent before disconnecting it.\n4. Follow the steps in Permissions." with title "Install Nabu Desktop Commander" buttons {"Later", "Open installed copy"} default button "Open installed copy")') || exit 0
+dmg="$out/Nabu-Commander-$version.dmg"
+/bin/bash macos/make-local-dmg.sh "$app" "$dmg" "$python"
+if [[ "$mode" = --ci ]]; then
+    printf '%s\n' "nabu_mac_output=$out" >> "${GITHUB_OUTPUT:?Missing CI output file}"
+    exit 0
+fi
+if [[ "$pilot_ready" = 1 ]]; then
+    notice="Commander and Pilot passed. The Pilot ZIP is in the Pilot subfolder."
+else
+    notice="Commander only. Chrome Pilot failed its checks. See pilot-checks.log. No signed OTA archive was produced."
+fi
+printf '%s\n' "$notice"
+printf 'Drag Nabu Desktop Commander %s to Applications and open the installed copy.\n' "$version"
+phase="opening the verified installer"
+open "$dmg"
+choice=$(/usr/bin/osascript -e 'button returned of (display dialog "'"$notice"'\n\n1. Drag Nabu Desktop Commander onto Applications in the disk image.\n2. When the copy finishes, click Open installed copy.\n3. Under Connection, identify the previous agent before disconnecting it." with title "Install Nabu '"$version"'" buttons {"Later", "Open installed copy"} default button "Open installed copy")') || choice="Later"
 if [[ "$choice" = "Open installed copy" ]]; then
     installed="/Applications/Nabu Desktop Commander.app"
     if [[ -d "$installed" && ! -L "$installed" ]] &&
        /usr/bin/codesign --verify --strict --deep "$installed" &&
        /usr/bin/cmp -s "$app/Contents/MacOS/NabuCommander" "$installed/Contents/MacOS/NabuCommander" &&
        /usr/bin/cmp -s "$app/Contents/_CodeSignature/CodeResources" "$installed/Contents/_CodeSignature/CodeResources"; then
-        # Target this exact copy when Launch Services already knows an older window.
         /usr/bin/open -n "$installed"
     else
-        /usr/bin/osascript -e 'display dialog "The new copy was not found in Applications. Finish dragging it there, then open Nabu Desktop Commander 0.6.3 from Applications." buttons {"OK"} default button "OK"'
+        /usr/bin/osascript -e 'display dialog "The new copy was not found in Applications. Finish dragging it there, then open the installed copy." buttons {"OK"} default button "OK"'
     fi
+fi
+if [[ "$pilot_ready" != 1 ]]; then
+    echo "Commander DMG ready. Only the optional Pilot stage failed. See $out/pilot-checks.log" >&2
+    phase="partial"
+    exit 2
 fi

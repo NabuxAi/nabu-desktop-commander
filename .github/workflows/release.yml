@@ -61,6 +61,18 @@ jobs:
         with:
           go-version: '1.25.x'
           cache: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate Commander and packaged Pilot before loading signing credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tests/test_mac_build_flow.py
+          python3 tests/test_mac_connection.py Session ChromeSetup
+          python3 tests/test_mac_update_mode.py
+          python3 tests/test_owner_build.py
+          python3 -E -s -B macos/prepare_pilot.py "$RUNNER_TEMP"
       - name: Sign, notarize and verify native macOS package
         env:
           MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}

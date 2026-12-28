@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import signal
+import shlex
 import sys
 import tempfile
 import unittest
@@ -163,10 +164,14 @@ class ChromeSetup(unittest.TestCase):
             with self.assertRaises(chrome.SetupError):
                 chrome.validate_archive(self.path)
 
+
+class ChromeProtocol(unittest.TestCase):
     def test_native_protocol_in_clean_temporary_home(self):
-        # Exercise the actual Python native messaging implementation, not Chrome.
-        wrapper=self.root/"test-host"
-        wrapper.write_text('#!/bin/sh\nexec "'+sys.executable+'" -I "'+str(REPO/"ink/chrome_link.py")+'" --native\n')
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        wrapper = Path(tmp.name).resolve() / "test-host"
+        argv = [sys.executable, "-I", str(REPO / "ink/chrome_link.py"), "--native"]
+        wrapper.write_text("#!/bin/sh\nexec " + shlex.join(argv) + "\n")
         wrapper.chmod(0o700)
         chrome.check_host(wrapper)
 
