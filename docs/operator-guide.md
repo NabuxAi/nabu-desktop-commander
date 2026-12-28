@@ -14,9 +14,24 @@ Extract the full binary bundle. On macOS run `installers/install-macos.command` 
 
 Sign in at `https://link.nabuxai.com/` with NabuAuth to see your devices, connection status and recent requests. Link a desktop from its local Commander app, or verify the private link printed by `connect --no-browser` on a server. The agent connects over outbound HTTPS and returns the result to the panel.
 
-The public reverse proxy must route the landing page, the embedded assets at `/web/`, `/connect`, `/pilot`, the trust pages, `/auth/nabu/`, `/v1/workspace/`, `/v1/agent/`, and `/health`. The raw administrator routes are private. Configure the confidential OAuth client `nabu-desktop-commander` at NabuAuth with the redirect URI `https://link.nabuxai.com/auth/nabu/callback` and scopes `openid profile`. Provide its secret using `NABUAUTH_CLIENT_SECRET` or `NABUAUTH_CLIENT_SECRET_FILE`. On the managed deployment the secret is read from `/state/nabuauth-client-secret`. `NABUAUTH_ALLOWED_SUBJECTS` is an optional extra sign-in allowlist. Account ownership and device capabilities are checked independently of this allowlist.
+The public reverse proxy must preserve query strings on `/` and `/connect`. Styles, fonts and images use content-versioned `/?asset=…` URLs. The drawing board uses `/?view=pilot`. Route the trust pages, `/auth/nabu/`, `/v1/workspace/`, `/v1/agent/` and `/health` to the existing gateway. The raw administrator routes are private. Configure the confidential OAuth client `nabu-desktop-commander` at NabuAuth with the redirect URI `https://link.nabuxai.com/auth/nabu/callback` and scopes `openid profile`. Provide its secret using `NABUAUTH_CLIENT_SECRET` or `NABUAUTH_CLIENT_SECRET_FILE`. On the managed deployment the secret is read from `/state/nabuauth-client-secret`. `NABUAUTH_ALLOWED_SUBJECTS` is an optional extra sign-in allowlist. Account ownership and device capabilities are checked independently of this allowlist.
 
 `POST /v1/devices/{id}/pairing` on the private administrator API issues a one-hour, single-use code for an unclaimed device. The public workspace supports website, search, folder and approved app actions when advertised by the device. The private operator console can also send the terminal and file operations enabled in the device configuration.
+
+### Deploy the website separately
+
+To upgrade the web interface on an existing HTTPS origin, build [Dockerfile.web](../Dockerfile.web) from the repository root. Its `public-web` process serves only the web interface and an internal health check on container port 8080. Run it without a state volume, admin token or OAuth secrets. Keep the container on the reverse proxy's network. To test locally, run these commands from the repository root in separate terminals.
+
+```sh
+docker build -f Dockerfile.web -t commander-web .
+docker run --rm -p 127.0.0.1:8080:8080 commander-web
+```
+
+```sh
+python3 scripts/check-public-web.py http://127.0.0.1:8080
+```
+
+On the Commander hostname, route only GET and HEAD requests for `/`, `/connect`, `/landing`, `/pilot` and `/web/*` to this frontend. Leave every other path with the existing gateway, including authentication, APIs, MCP and public health. Run `python3 scripts/check-public-web.py` to verify the production pages, board, health and seven asset digests. Check that the authentication status endpoint still reaches the gateway. If a rollout fails, stop the frontend and remove its routing rule to return to the gateway's built-in pages. A frontend-only deployment leaves all gateway code and device state unchanged.
 
 ## Desktop commands
 

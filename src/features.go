@@ -21,6 +21,9 @@ func dashboard(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
 	page := dashboardHTML
 	if r.URL.Path == "/connect" {
+		if os.Getenv("NABU_CLOUD_MCP_MODE") == "public" {
+			page = hostedSite().dashboard
+		}
 		page = strings.Replace(page, "<html lang=\"en\">", "<html lang=\"en\" data-interface=\"cloud\">", 1)
 	}
 	io.WriteString(w, page)
