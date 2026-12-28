@@ -49,7 +49,7 @@ jobs:
         include:
           - runner: macos-15-intel
             arch: amd64
-          - runner: macos-14
+          - runner: macos-15
             arch: arm64
     runs-on: ${{ matrix.runner }}
     environment: release
@@ -129,6 +129,14 @@ jobs:
           OTA_SIGNING_SEED: ${{ secrets.OTA_SIGNING_SEED }}
           OTA_PUBLIC_KEY: ${{ vars.OTA_PUBLIC_KEY }}
         run: go run scripts/sign-ota.go "$GITHUB_REF_NAME" release
+      - name: Verify the signed manifest with the packaged Linux client
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$(mktemp -d)"
+          trap 'rm -rf -- "$proof"' EXIT
+          unzip -q release/nabu-commander-linux-amd64.zip bin/nabu-commander-linux-amd64 -d "$proof"
+          "$proof/bin/nabu-commander-linux-amd64" update --verify-local "$PWD/release"
       - name: Publish signed release
         env:
           GH_TOKEN: ${{ github.token }}
