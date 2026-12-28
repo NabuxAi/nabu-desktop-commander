@@ -27,6 +27,10 @@ class MacBuildController(unittest.TestCase):
         script = (ROOT / "Build-Mac.command").read_text()
         version = re.search(r"^version=([.0-9]+)$", script, re.M).group(1)
         script = script.replace("/opt/homebrew/bin:/usr/local/go/bin:/usr/local/bin", "$PWD/helpers")
+        # Never detect or launch the developer's actual /Applications copy.
+        script = script.replace('"/Applications/Nabu Desktop Commander.app"', '"$HOME/Mock Applications/Nabu Desktop Commander.app"')
+        if problem == "installed":
+            (home / "Mock Applications" / "Nabu Desktop Commander.app").mkdir(parents=True)
         for name in ("open", "osascript", "plutil", "codesign"):
             script = script.replace("/usr/bin/"+name, name)
         (root/"Build-Mac.command").write_text(script)
@@ -44,6 +48,15 @@ class MacBuildController(unittest.TestCase):
         tool("open", 'echo "$1" > "$HOME/opened"')
         tool("python3.12", r'''
 [[ "$TMPDIR" == "$HOME/private/var/folder name" ]]
+if [[ "$*" == *macos/upgrade.py* ]]; then
+    [[ -z "${NABU_MAC_ARCH:-}" ]]
+    if [[ "$*" == *--install* ]]; then
+        [[ "$*" == *--expected* && "${OTA_PUBLIC_KEY:-}" == "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" ]]
+        echo "local-upgrade" > "$HOME/upgrade"
+    else
+        printf '%064d:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n' 0
+    fi
+fi
 if [[ "$*" == *prepare_pilot.py* ]]; then
     [[ "$PROBLEM" != pilot ]] || { echo "Chrome failed" >&2; exit 1; }
     mkdir -p "${!#}/Pilot"
@@ -66,7 +79,8 @@ sign_owner_archive() { mkdir "$out/Signed-Mac"; }
         (root/"macos/make-local-dmg.sh").write_text('test "$PROBLEM" != dmg || exit 1\ntouch "$2"\n')
         log = home/"output"
         env = dict(HOME=str(home), PATH="/usr/bin:/bin", TMPDIR=str(home/"var/folder name"),
-                   RUNNER_TEMP=str(home), GITHUB_OUTPUT=str(log), VERSION=version, PROBLEM=problem)
+                   RUNNER_TEMP=str(home), GITHUB_OUTPUT=str(log), VERSION=version, PROBLEM=problem,
+                   NABU_MAC_ARCH="amd64", OTA_PUBLIC_KEY="ignore-this-environment-pin")
         proc = subprocess.run(["/bin/bash", str(root/"Build-Mac.command"), mode],
                               env=env, capture_output=True, text=True, timeout=15)
         parent = home if mode == "--ci" else home/"Downloads"
@@ -94,6 +108,20 @@ sign_owner_archive() { mkdir "$out/Signed-Mac"; }
             result = start_here()
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout.strip(), "--owner-sign")
+
+    def test_upgrade_uses_preserved_pin_without_publisher_or_dmg(self):
+        proc, out, home = self.run_build("--upgrade", "installed")
+        self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+        self.assertEqual((home / "upgrade").read_text().strip(), "local-upgrade")
+        self.assertFalse((out / "Signed-Mac").exists())
+        self.assertFalse((home / "opened").exists())
+        self.assertFalse(list(out.glob("*.dmg")))
+
+    def test_preview_never_offers_overwrite_of_existing_app(self):
+        proc, out, home = self.run_build("--preview", "installed")
+        self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+        self.assertIn("Upgrade-Mac.command", proc.stdout)
+        self.assertFalse((home / "opened").exists())
 
     def test_signed_happy_path(self):
         proc, out, home = self.run_build("--owner-sign")

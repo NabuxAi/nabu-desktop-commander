@@ -71,6 +71,8 @@ jobs:
           python3 tests/test_mac_build_flow.py
           python3 tests/test_mac_connection.py Session ChromeSetup
           python3 tests/test_mac_update_mode.py
+          python3 tests/test_mac_upgrade.py
+          xcrun swiftc -swift-version 5 -typecheck macos/UpgradeSession.swift
           python3 tests/test_mac_permissions.py
           python3 tests/test_owner_build.py
           python3 -E -s -B macos/prepare_pilot.py "$RUNNER_TEMP"

@@ -1203,6 +1203,9 @@ struct MainView: View {
                     if model.automaticUpdates {
                         Text("Commander will check again in about an hour when idle.").font(.caption)
                     }
+                    Text("For a local build, review the source and run Upgrade-Mac.command from the extracted folder. For a Developer ID build, wait for a verified release from the same publisher.")
+                        .font(.caption).fixedSize(horizontal: false, vertical: true)
+                    Link("Review the Mac upgrade guide", destination: URL(string: "https://github.com/NabuxAi/nabu-desktop-commander/blob/main/macos/README.md#upgrade-a-local-mac-app")!)
                     Link("View releases on GitHub", destination: URL(string: "https://github.com/NabuxAi/nabu-desktop-commander/releases")!)
                 }
                 Text(model.updateStatus).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
@@ -1217,7 +1220,8 @@ struct MainView: View {
             } else {
                 Label("Manual updates only", systemImage: "info.circle").font(.headline)
                 Text("This build has no release verification key. To enable automatic updates, manually install a newer official Mac release that includes the key.").fixedSize(horizontal: false, vertical: true)
-                Text("For local previews, run Build-Mac.command from the updated source and drag the new app to Applications.").font(.caption).foregroundStyle(.secondary)
+                Text("For a local app, review the new source and run Upgrade-Mac.command from the extracted folder.").font(.caption).foregroundStyle(.secondary)
+                Link("Review the Mac upgrade guide", destination: URL(string: "https://github.com/NabuxAi/nabu-desktop-commander/blob/main/macos/README.md#upgrade-a-local-mac-app")!)
                 Link("View releases on GitHub", destination: URL(string: "https://github.com/NabuxAi/nabu-desktop-commander/releases")!)
             }
             Divider()

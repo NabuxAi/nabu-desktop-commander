@@ -52,7 +52,9 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           python3 ../tests/test_mac_build_flow.py
+          python3 ../tests/test_stable_publisher.py
           xcrun swiftc -swift-version 5 -typecheck ../macos/OwnerSigner.swift
+          xcrun swiftc -swift-version 5 -typecheck ../macos/UpgradeSession.swift
       - name: Typecheck native app
         if: runner.os == 'macOS'
         run: xcrun swiftc -swift-version 5 -typecheck -parse-as-library ../macos/PermissionRoutes.swift ../macos/NabuCommander.swift

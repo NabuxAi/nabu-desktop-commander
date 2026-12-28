@@ -1,0 +1,240 @@
+"""Upgrade a user-owned, ad-hoc Mac app from this reviewed source build only."""
+import argparse
+import base64
+import ctypes
+import hashlib
+import json
+import os
+from pathlib import Path
+import plistlib
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+
+APP = "Nabu Desktop Commander.app"
+BUNDLE_ID = "com.nabuxai.commander.mac"
+CLI = Path("Contents/MacOS/nabu-commander")
+GUI = Path("Contents/MacOS/NabuCommander")
+
+
+class UpgradeError(RuntimeError):
+    pass
+
+
+def run(*args, timeout=30):
+    result = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+    if result.returncode:
+        raise UpgradeError(f"{Path(args[0]).name} failed. {result.stderr.strip()[:400]}")
+    return result.stdout + result.stderr
+
+
+def version_number(text):
+    if not isinstance(text, str) or not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", text):
+        raise UpgradeError("Expected a stable three-part version number.")
+    return tuple(map(int, text.split(".")))
+
+
+def installed_app():
+    copies = [p for p in (Path("/Applications") / APP, Path.home() / "Applications" / APP)
+              if p.exists() or p.is_symlink()]
+    if not copies:
+        raise UpgradeError("No installed app found. For a first install use Build-Mac.command.")
+    if len(copies) != 1:
+        raise UpgradeError("Found two installed copies. Choose which one to keep in Applications first.")
+    return copies[0]
+
+
+def public_pin(executable):
+    """Read the Go linker's public pin without executing an older CLI.
+
+    Versions through 0.6.5 lack 'update --status'. The normal builder emits a
+    thin Mach-O binary and retains Go symbols. Reject other formats instead of
+    clearing a pin or trusting a value from the network or environment.
+    """
+    symbols = {}
+    for line in run("go", "tool", "nm", executable).splitlines():
+        match = re.fullmatch(r"\s*([0-9a-fA-F]+)\s+\w\s+_?(main\.updatePublicKey(?:\.str)?)", line)
+        if match:
+            symbols[match[2]] = int(match[1], 16)
+    if "main.updatePublicKey" not in symbols:
+        raise UpgradeError("Cannot identify the existing public key. Keep this app and use a signed release.")
+    with executable.open("rb") as binary:
+        header = struct.unpack("<8I", binary.read(32))
+        if header[0] != 0xfeedfacf or header[4] > 256:
+            raise UpgradeError("Unsupported Mac executable format.")
+        segments = []
+        for _ in range(header[4]):
+            pos = binary.tell()
+            command, size = struct.unpack("<II", binary.read(8))
+            if size < 8 or size > 1 << 20:
+                raise UpgradeError("Invalid Mac executable header.")
+            if command == 0x19:  # LC_SEGMENT_64
+                segments.append(struct.unpack("<16s4Q", binary.read(48)))
+            binary.seek(pos + size)
+
+        def read(address, size):
+            for name, base, length, offset, stored in segments:
+                if name.rstrip(b"\0") not in (b"__DATA", b"__DATA_CONST", b"__TEXT"):
+                    continue
+                start = address - base
+                if 0 <= start and start + size <= length:
+                    if start >= stored:
+                        return bytes(size)  # zero-initialized data
+                    if start + size <= stored:
+                        binary.seek(offset + start)
+                        return binary.read(size)
+            raise UpgradeError("Cannot verify the existing public key location.")
+
+        _, length = struct.unpack("<QQ", read(symbols["main.updatePublicKey"], 16))
+        if length == 0:
+            return ""
+        if length != 44 or "main.updatePublicKey.str" not in symbols:
+            raise UpgradeError("Cannot preserve the existing public key. Use a signed release.")
+        pin = read(symbols["main.updatePublicKey.str"], length)
+        decoded = base64.b64decode(pin, validate=True)
+        if len(decoded) != 32 or base64.b64encode(decoded) != pin:
+            raise UpgradeError("The existing public key is invalid.")
+        return pin.decode("ascii")
+
+
+def inspect_bundle(app):
+    if app.name != APP or app.resolve(strict=True) != app or not app.is_dir():
+        raise UpgradeError("Choose a real, installed Commander app, without links.")
+    info = app / "Contents/Info.plist"
+    for path in (app, info, app / CLI, app / GUI):
+        if (path.resolve(strict=True) != path or path.stat().st_uid != os.getuid()
+                or (path != app and not path.is_file())):
+            raise UpgradeError("Only an intact application owned by this Mac user can be upgraded.")
+    plist = plistlib.loads(info.read_bytes())
+    if plist.get("CFBundleIdentifier") != BUNDLE_ID or plist.get("CFBundleExecutable") != GUI.name:
+        raise UpgradeError("Unexpected app identity.")
+    version = plist.get("CFBundleShortVersionString")
+    version_number(version)
+    run("/usr/bin/codesign", "--verify", "--deep", "--strict", app)
+    signature = run("/usr/bin/codesign", "--display", "--verbose=4", app)
+    if ("Signature=adhoc" not in signature.splitlines()
+            or "Identifier=" + BUNDLE_ID not in signature.splitlines()
+            or "Authority=" in signature):
+        raise UpgradeError("This app has a different signing identity. Keep it and install a verified release from the same publisher.")
+    pin = public_pin(app / CLI)
+    # The signed app's CodeDirectory covers executable code and the resource seal.
+    code_hash = re.search(r"^CDHash=([a-fA-F0-9]{40,64})$", signature, re.M)
+    if not code_hash:
+        raise UpgradeError("Missing code signature fingerprint.")
+    return version, pin, code_hash[1]
+
+
+def snapshot(app, next_version):
+    old, pin, fingerprint = inspect_bundle(app)
+    if version_number(old) >= version_number(next_version):
+        raise UpgradeError(f"Installed version {old} is already at least {next_version}. Nothing changed.")
+    ident = json.dumps([str(app), app.stat().st_ino, old, pin, fingerprint])
+    return old, pin, hashlib.sha256(ident.encode()).hexdigest()
+
+
+def verify_candidate(app, version, pin):
+    candidate = inspect_bundle(app)
+    if candidate[:2] != (version, pin):
+        raise UpgradeError("The new app's version or update key differs from the reviewed build.")
+    status = json.loads(run(app / CLI, "update", "--status"))
+    expected = hashlib.sha256(base64.b64decode(pin)).hexdigest() if pin else None
+    if (status.get("version") != version or status.get("mode") != ("pinned" if pin else "manual")
+            or status.get("public_key_sha256") != expected):
+        raise UpgradeError("The bundled agent failed its offline version or signing key check.")
+    return candidate
+
+
+def exchange(first, second):
+    # Both directories are on the same volume. No window with a missing app,
+    # and the old app is retained under the private backup directory.
+    swap = ctypes.CDLL(None, use_errno=True).renamex_np
+    swap.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint]
+    swap.restype = ctypes.c_int
+    if swap(os.fsencode(first), os.fsencode(second), 0x00000002):  # RENAME_SWAP
+        number = ctypes.get_errno()
+        raise OSError(number, os.strerror(number))
+
+
+def replace(app, built, version, expected, session):
+    old, pin, current = snapshot(app, version)
+    if expected != current:
+        raise UpgradeError("The installed app changed during the build. Start again.")
+    original_inode = app.stat().st_ino
+    candidate = verify_candidate(built, version, pin)
+    folder = Path(tempfile.mkdtemp(prefix=f".nabu-backup-{old}-", dir=app.parent))
+    backup = folder / APP
+    swapped = False
+    try:
+        run("/usr/bin/ditto", built, backup, timeout=90)
+        if verify_candidate(backup, version, pin) != candidate:
+            raise UpgradeError("The staged app differs from the local build.")
+        staged_inode = backup.stat().st_ino
+        if not session("review", app, old, version):
+            print("Upgrade cancelled. The existing app is unchanged.")
+            return
+        if (snapshot(app, version)[2] != expected or backup.stat().st_ino != staged_inode
+                or inspect_bundle(backup) != candidate):
+            raise UpgradeError("The app changed during review. Nothing was replaced.")
+        session("idle", app)
+        exchange(app, backup)
+        swapped = True
+        print("Previous app retained at", backup, flush=True)
+        try:
+            if verify_candidate(app, version, pin) != candidate:
+                raise UpgradeError("The installed copy does not match the staged app.")
+            session("launch", app)
+        except Exception:
+            # Do not swap under a running app or overwrite another user's change.
+            session("idle", app)
+            if (app.lstat().st_ino != staged_inode or backup.lstat().st_ino != original_inode
+                    or inspect_bundle(backup)[:2] != (old, pin)):
+                raise UpgradeError(f"Could not verify rollback. Previous app retained at {backup}")
+            exchange(app, backup)
+            swapped = False
+            print("Restored the previous app. Reopen it from Applications.", file=sys.stderr)
+            raise
+        print(f"Opened Commander {version} from {app}. Check the active profile under Connection.")
+    finally:
+        # Even if the process was interrupted between exchange() and the
+        # bookkeeping above, never delete a directory holding the original.
+        if not swapped and (not backup.exists() or backup.lstat().st_ino != original_inode):
+            shutil.rmtree(folder, ignore_errors=True)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("version")
+    parser.add_argument("--install", type=Path)
+    parser.add_argument("--expected")
+    args = parser.parse_args()
+    if sys.platform != "darwin" or os.getuid() == 0:
+        raise UpgradeError("Run as the signed-in Mac user.")
+    app = installed_app()
+    if not args.install:
+        _, pin, expected = snapshot(app, args.version)
+        print(expected + ":" + pin)
+        return
+    with tempfile.TemporaryDirectory() as temp:
+        helper = Path(temp) / "NabuUpgrade"
+        run("/usr/bin/xcrun", "swiftc", "-swift-version", "5",
+            Path(__file__).with_name("UpgradeSession.swift"), "-o", helper, timeout=180)
+
+        def session(action, *params):
+            result = subprocess.run([helper, action, *params], timeout=300 if action == "review" else 30)
+            if action == "review" and result.returncode == 2:
+                return False
+            if result.returncode:
+                raise UpgradeError("Could not verify the active app. Close Commander and check the reported backup path.")
+            return True
+
+        replace(app, args.install, args.version, args.expected, session)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, RuntimeError, subprocess.TimeoutExpired, ValueError, struct.error, plistlib.InvalidFileException) as exc:
+        sys.exit("Commander upgrade stopped. " + str(exc))
