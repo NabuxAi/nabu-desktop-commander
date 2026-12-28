@@ -30,6 +30,7 @@ iconutil -c icns "$tmp/Commander.iconset" -o "$app/Contents/Resources/Commander.
 identity="${SIGN_IDENTITY:--}"
 codesign --force --sign "$identity" "$app/Contents/MacOS/nabu-commander"
 if [ "$identity" = "-" ]; then
+  codesign --force --sign - "$app/Contents/MacOS/nabu-pilot-hud"
   codesign --force --sign - "$app"
 else
   case "$identity" in

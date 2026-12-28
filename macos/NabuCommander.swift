@@ -84,6 +84,7 @@ struct CommanderProfile: Codable, Identifiable {
     @Published var sshDeploy = false
     @Published var connectorActive = false
     private var healthGeneration = 0
+    private var checkedEnrollment = false
     init() {
         if let data = UserDefaults.standard.data(forKey:"commander.profiles"),
            let saved = try? JSONDecoder().decode([CommanderProfile].self,from:data), !saved.isEmpty {
@@ -238,6 +239,7 @@ struct CommanderProfile: Codable, Identifiable {
     }
     func checkGateway() async {
         healthGeneration += 1
+        checkedEnrollment = false
         let generation = healthGeneration
         let profile = activeProfile
         if !deviceOnline {
@@ -259,13 +261,19 @@ struct CommanderProfile: Codable, Identifiable {
             }
             reachedGateway = true
             let config = profileConfig(profile)
+            if !FileManager.default.fileExists(atPath: config.path) {
+                deviceOnline = false
+                deviceStatus = "Not linked"
+                checkedEnrollment = true
+                return
+            }
             guard (try? config.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == false,
                   let local = try? Data(contentsOf: config),
                   let credentials = try? JSONSerialization.jsonObject(with: local) as? [String: Any],
                   let id = credentials["device_id"] as? String, !id.isEmpty,
                   let token = credentials["token"] as? String, !token.isEmpty else {
                 deviceOnline = false
-                deviceStatus = "Not linked"; return
+                deviceStatus = "Could not read local enrollment"; return
             }
             guard credentials["server"] as? String == "https://link.nabuxai.com" else {
                 deviceOnline = false
@@ -285,6 +293,7 @@ struct CommanderProfile: Codable, Identifiable {
                 deviceOnline = false
                 deviceStatus = "Could not verify device"; return
             }
+            checkedEnrollment = true
             deviceOnline = linked && online
             if deviceOnline {
                 deviceStatus = connector?.isRunning == true ? "Connected" : "Connected via another agent"
@@ -370,17 +379,37 @@ struct CommanderProfile: Codable, Identifiable {
     }
     private var connector: Process?
     func openDashboard() {
+        guard !profileBusy else { return }
+        guard !updateBusy else { message = "An update check is in progress."; return }
+        if connector?.isRunning == true {
+            NSWorkspace.shared.open(URL(string:"https://link.nabuxai.com/")!)
+            return
+        }
+        profileBusy = true
+        Task { @MainActor in
+            defer { profileBusy = false }
+            let expected = healthGeneration + 1
+            await checkGateway()
+            guard expected == healthGeneration, !Task.isCancelled, !updateBusy else { return }
+            guard checkedEnrollment else {
+                message = "Could not check the previous connection. Try again before starting an agent."
+                return
+            }
+            openCheckedDashboard()
+        }
+    }
+    private func openCheckedDashboard() {
         if connector?.isRunning == true || deviceOnline || (activeProfile == "default" && standaloneInstalled) {
             if connector?.isRunning != true {
-                message = "An external agent manages this connection. No second agent was started. Session changes must be reviewed in the active agent."
+                message = deviceOnline
+                    ? "An external agent manages this connection. Review changes in the active agent."
+                    : "The standalone login agent is offline. Start it locally and check the connection again."
             }
             NSWorkspace.shared.open(URL(string:"https://link.nabuxai.com/")!)
             return
         }
         let process = Process()
         process.executableURL = Bundle.main.url(forAuxiliaryExecutable: "nabu-commander")
-        guard !profileBusy else { return }
-        guard !updateBusy else { message = "An update check is in progress."; return }
         let legacy = activeProfile == "default" && FileManager.default.fileExists(atPath:legacyService.path)
         var args = [legacy ? "verify" : "connect", "--profile", activeProfile]
         if sshEnabled {
@@ -582,7 +611,7 @@ struct MainView: View {
         }
         .preferredColorScheme(.dark)
         .tint(auroraViolet)
-        .task { model.refresh(); while !Task.isCancelled { await model.checkGateway(); try? await Task.sleep(nanoseconds:10_000_000_000) } }
+        .task { model.refresh(); while !Task.isCancelled { if !model.profileBusy { await model.checkGateway() }; try? await Task.sleep(nanoseconds:10_000_000_000) } }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in model.stopConnector() }
         .onChange(of:phase) { p in if p == .active { model.refresh() } }
     }
