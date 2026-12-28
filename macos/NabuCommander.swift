@@ -85,6 +85,11 @@ struct CommanderProfile: Codable, Identifiable {
     @Published var connectorActive = false
     private var healthGeneration = 0
     private var checkedEnrollment = false
+    #if NABU_PINNED_UPDATES
+    let hasUpdateKey = true
+    #else
+    let hasUpdateKey = false
+    #endif
     init() {
         if let data = UserDefaults.standard.data(forKey:"commander.profiles"),
            let saved = try? JSONDecoder().decode([CommanderProfile].self,from:data), !saved.isEmpty {
@@ -92,6 +97,7 @@ struct CommanderProfile: Codable, Identifiable {
         }
         let chosen = UserDefaults.standard.string(forKey:"commander.activeProfile") ?? "default"
         if profiles.contains(where:{$0.id == chosen}) { activeProfile = chosen }
+        guard hasUpdateKey else { return }
         Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 15_000_000_000)
             while !Task.isCancelled, self != nil {
@@ -350,7 +356,7 @@ struct CommanderProfile: Codable, Identifiable {
         }
     }
     func checkUpdate(download: Bool = false, install: Bool = false, automatic: Bool = false) {
-        guard !updateBusy, let executable = Bundle.main.url(forAuxiliaryExecutable: "nabu-commander") else { return }
+        guard hasUpdateKey, !updateBusy, let executable = Bundle.main.url(forAuxiliaryExecutable: "nabu-commander") else { return }
         if install {
             let alert = NSAlert()
             alert.messageText = "Install verified update?"
@@ -982,15 +988,22 @@ struct MainView: View {
             }
             Divider()
             Text("Software updates").font(.headline)
-            Toggle("Install verified updates automatically when idle", isOn: $model.automaticUpdates)
-                .disabled(model.updateBusy)
-            Text(model.updateStatus).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-            HStack {
-                Button("Check for updates") { model.checkUpdate() }
-                Button("Download verified update") { model.checkUpdate(download:true) }
-                Button("Install update") { model.checkUpdate(download:true,install:true) }
-            }.disabled(model.updateBusy)
-            Text("Packages are verified before installation. The previous version is retained for recovery.").font(.caption).foregroundStyle(.secondary)
+            if model.hasUpdateKey {
+                Toggle("Install verified updates automatically when idle", isOn: $model.automaticUpdates)
+                    .disabled(model.updateBusy)
+                Text(model.updateStatus).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                HStack {
+                    Button("Check for updates") { model.checkUpdate() }
+                    Button("Download verified update") { model.checkUpdate(download:true) }
+                    Button("Install update") { model.checkUpdate(download:true,install:true) }
+                }.disabled(model.updateBusy)
+                Text("Packages are verified before installation. The previous version is retained for recovery.").font(.caption).foregroundStyle(.secondary)
+            } else {
+                Label("Manual updates only", systemImage: "info.circle").font(.headline)
+                Text("This build has no release verification key. To enable automatic updates, manually install a newer official Mac release that includes the key.").fixedSize(horizontal: false, vertical: true)
+                Text("For local previews, run Build-Mac.command from the updated source and drag the new app to Applications.").font(.caption).foregroundStyle(.secondary)
+                Link("View releases on GitHub", destination: URL(string: "https://github.com/NabuxAi/nabu-desktop-commander/releases")!)
+            }
             Divider()
             Text("Nabu Ink").font(.headline)
             Text("Screen drawing · Offline Persian voice commands").foregroundStyle(mint)

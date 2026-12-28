@@ -1,6 +1,22 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
+# The same build input selects the Swift UI and the Go verifier. Never
+# import a trust key from the download, the network, or runtime preferences.
+update_mode=NABU_MANUAL_UPDATES
+if [[ -n "${OTA_PUBLIC_KEY:-}" ]]; then
+  # Canonical base64 encoding of a 32-byte Ed25519 public key.
+  if ! [[ "$OTA_PUBLIC_KEY" =~ ^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$ ]]; then
+    echo "Invalid OTA_PUBLIC_KEY. Use the project's base64 release public key." >&2
+    exit 1
+  fi
+  update_mode=NABU_PINNED_UPDATES
+elif [[ "${SIGN_IDENTITY:--}" != "-" ]]; then
+  echo "A distribution build requires OTA_PUBLIC_KEY." >&2
+  exit 1
+else
+  echo "Manual updates only. This local build has no pinned release public key."
+fi
 out="${1:-$PWD/dist}"
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
@@ -11,7 +27,7 @@ mkdir -p "$app/Contents/MacOS"
 cp Info.plist "$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${NABU_RELEASE_VERSION:-0.6.0}" "$app/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist"
-xcrun swiftc -swift-version 5 -parse-as-library -O -target "$(uname -m)-apple-macos13.0" NabuCommander.swift -o "$app/Contents/MacOS/NabuCommander"
+xcrun swiftc -D "$update_mode" -swift-version 5 -parse-as-library -O -target "$(uname -m)-apple-macos13.0" NabuCommander.swift -o "$app/Contents/MacOS/NabuCommander"
 # Pilot overlay helper, inside the bundle.
 xcrun swiftc -swift-version 5 -parse-as-library -O -target "$(uname -m)-apple-macos13.0" NabuPilotHUD.swift -o "$app/Contents/MacOS/nabu-pilot-hud"
 mkdir -p "$app/Contents/Resources"

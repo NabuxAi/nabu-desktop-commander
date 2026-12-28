@@ -14,6 +14,10 @@ The builder leaves existing windows, login agents and permissions alone. After d
 
 ## 0.6.2 local Mac setup
 
+Local builds without a release verification key show **Manual updates only** and skip background update checks. For a preview, build the newer source and drag the app to Applications. For automatic updates, first install a build with the project's pinned release public key. Updates require a newer signed stable release with an OTA manifest. A source ZIP or a prerelease alone cannot update a running app.
+
+Maintainers can export the project's trusted base64 Ed25519 public key as `OTA_PUBLIC_KEY` in the build environment. The builder passes it to the Go verifier and enables the corresponding Swift controls. Leave it unset for a manual preview. Never supply a private key or a signing seed to the Mac builder.
+
 Run `Build-Mac.command` from the extracted source. It runs the connection and packaging checks and creates a disk image in Downloads alongside the Pilot ZIP. The image uses the illustrated installer when dmgbuild and Pillow are available. An offline build uses the macOS disk image utility. Drag Nabu Desktop Commander onto Applications and launch the installed copy. The disk image does not change any login items.
 
 - **Connection** shows the matching agent, PID and executable path. Finish any active requests, then choose **Disconnect previous session**. The controller rechecks the selected device profile, user, executable and process start time. For a matching user login agent it unloads only the running job. For a matching foreground agent it sends an interrupt. It prefers PowerShell 7 when present and otherwise uses native macOS commands. It does not remove the login configuration. A login agent can return at the next sign-in. If the source is ambiguous the disconnect button remains unavailable.

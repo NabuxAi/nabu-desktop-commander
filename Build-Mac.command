@@ -33,10 +33,11 @@ if ! (cd src && go test -count=1 ./... && go vet ./...) >"$checks" 2>&1; then
 fi
 echo "Agent tests and go vet passed."
 "$python" tests/test_mac_connection.py
+"$python" tests/test_mac_update_mode.py
 (cd ink && "$python" -m unittest test_cloud_readiness test_pilot_updates test_session_access test_persian_commands test_chrome_link)
 
 echo "Building the Mac app and verifying the local signature..."
-SIGN_IDENTITY=- NABU_RELEASE_VERSION=0.6.2 OTA_PUBLIC_KEY= /bin/bash macos/build.sh "$out"
+SIGN_IDENTITY=- NABU_RELEASE_VERSION=0.6.2 /bin/bash macos/build.sh "$out"
 app="$out/Nabu Desktop Commander.app"
 codesign --verify --strict --deep "$app"
 
