@@ -4,6 +4,12 @@
 
 Mac Assist is a private stdio MCP server for one Mac with a person at the keyboard. It works separately from the cloud navigation connector, the local web dashboard and the desktop app. Starting the dashboard, enrolling a device or running `connect` does not grant these tools. The public website distributes source and instructions. It has no screen, input, terminal or file endpoints for Mac Assist.
 
+## Install Nabu Offline
+
+On macOS 13 or newer, open `Install-Nabu-Offline.command` in the extracted folder. Alternatively run `bash Install-Nabu-Offline.command` there. Go 1.25+ and Xcode Command Line Tools are needed for the local build. The installer creates a locally signed app in `~/Applications/Nabu Offline.app` and opens its menu in Terminal. No system administrator password, cloud account or login item is needed. Quit with `q`. Reopen from Applications or Spotlight. The app runs independently of the source folder after installation.
+
+The installer leaves existing apps and workspace files in place. For an upgrade, quit the app and move the old bundle aside in Finder. To uninstall, move only Nabu Offline.app to Trash. Keep your own files in `~/NabuWorkspace`.
+
 ## Offline console
 
 Open `Nabu-Offline.command` in the extracted source folder or run `bash Nabu-Offline.command`. The console uses the native reviewer directly. It requires no AI service, account, remote desktop software or network connection. It starts no server and grants no access to other clients. Previously opened cloud agents and other clients run separately. The launcher uses the installed Go toolchain with module downloads disabled.

@@ -14,3 +14,7 @@ docs/**
 !LICENSE
 !Assist-Mac.command
 !Nabu-Offline.command
+!Install-Nabu-Offline.command
+!assets/
+assets/**
+!assets/commander-icon.svg
