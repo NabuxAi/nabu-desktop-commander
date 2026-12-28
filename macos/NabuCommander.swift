@@ -5,30 +5,6 @@ import CoreGraphics
 import AVFoundation
 import ServiceManagement
 
-enum Access: String, CaseIterable, Identifiable {
-    case screen = "Screen Recording"
-    case accessibility = "Accessibility"
-    case microphone = "Microphone"
-    var id: String { rawValue }
-    var icon: String {
-        switch self { case .screen: return "display"; case .accessibility: return "hand.point.up.left"; case .microphone: return "mic" }
-    }
-    var detail: String {
-        switch self {
-        case .screen: return "Required for future visible screen-sharing sessions."
-        case .accessibility: return "Required for future authorized mouse and keyboard control."
-        case .microphone: return "Required for the optional Persian voice assistant."
-        }
-    }
-    var settingsPane: String {
-        switch self {
-        case .screen: return "Privacy_ScreenCapture"
-        case .accessibility: return "Privacy_Accessibility"
-        case .microphone: return "Privacy_Microphone"
-        }
-    }
-}
-
 // Read only the local policy fields. Never display credentials or infer
 // cloud authorization from a local configuration file.
 private struct CloudPermissionSnapshot: Decodable {
@@ -91,6 +67,12 @@ struct CommanderProfile: Codable, Identifiable {
     let hasUpdateKey = false
     #endif
     init() {
+        if let data = UserDefaults.standard.data(forKey: Self.setupKey),
+           let saved = try? JSONDecoder().decode(PermissionSetup.self, from: data) {
+            setupPlan = saved
+        } else {
+            page = "Setup"
+        }
         if let data = UserDefaults.standard.data(forKey:"commander.profiles"),
            let saved = try? JSONDecoder().decode([CommanderProfile].self,from:data), !saved.isEmpty {
             profiles = saved
@@ -173,8 +155,7 @@ struct CommanderProfile: Codable, Identifiable {
     }
     @Published var permissions: [Access: Bool] = [:]
     @Published var workspace: URL?
-    @Published var voiceEnabled = false
-    @Published var desktopEnabled = false
+    @Published var settingsIssue: String?
     @Published var gatewayStatus = "Not checked"
     @Published var deviceStatus = "Not connected"
     @Published var deviceOnline = false
@@ -207,43 +188,115 @@ struct CommanderProfile: Codable, Identifiable {
     }
     @Published var loginStatus = "Not configured"
     @Published var message = ""
-    @Published var page = "Overview"
-    var required: [Access] {
-        (desktopEnabled ? [.screen, .accessibility] : []) + (voiceEnabled ? [.microphone] : [])
+    @Published var page = "Overview" {
+        didSet {
+            if page != "Setup" && setupStep != nil { endWalkthrough() }
+        }
     }
+    private static let setupKey = "commander.permissionSetup.v1"
+    @Published private(set) var setupStep: Access?
+    @Published private(set) var setupPlan = PermissionSetup() {
+        didSet {
+            if setupPlan != oldValue, let data = try? JSONEncoder().encode(setupPlan) {
+                UserDefaults.standard.set(data, forKey: Self.setupKey)
+            }
+        }
+    }
+    private var didStartSetup = false
+    @Published private(set) var waitingForMic = false
+    var required: [Access] { setupPlan.required }
     var ready: Bool { required.allSatisfy { permissions[$0] == true } && workspace != nil }
+
+    func setIncluded(_ access: Access, _ included: Bool) {
+        setupPlan.include(access, included, granted: permissions[access] == true)
+        if setupStep == access && !included && permissions[access] != true { nextStep() }
+    }
     func refresh() {
         refreshCloudPermissions()
-        permissions = [.screen: CGPreflightScreenCaptureAccess(),
-                       .accessibility: AXIsProcessTrusted(),
-                       .microphone: AVCaptureDevice.authorizationStatus(for: .audio) == .authorized]
         loginStatus = String(describing: SMAppService.mainApp.status)
+        refreshPermissions()
+    }
+    private func refreshPermissions() {
+        guard installed else { permissions = [:]; return }
+        let current: [Access: Bool] = [
+            .screen: CGPreflightScreenCaptureAccess(),
+            .accessibility: AXIsProcessTrusted(),
+            .microphone: AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+        ]
+        if current != permissions || !didStartSetup {
+            permissions = current
+            setupPlan.observe(grants: current)
+        }
+    }
+    func foregroundCheck() {
+        refresh()
+        guard installed, NSApp.isActive, guide == nil, !waitingForMic else { return }
+        if !didStartSetup {
+            didStartSetup = true
+            nextStep()
+        } else {
+            advanceIfResolved()
+        }
+    }
+    func checkVisiblePermissions() {
+        guard NSApp.isActive, installed, page == "Setup", setupStep != nil || guide != nil else { return }
+        refreshPermissions()
+        advanceIfResolved()
+    }
+    private func advanceIfResolved() {
+        guard let current = setupStep, page == "Setup", guide == nil, !waitingForMic else { return }
+        if permissions[current] == true || (current == .microphone && AVCaptureDevice.authorizationStatus(for: .audio) != .notDetermined) {
+            nextStep()
+        }
+    }
+    private func nextStep() {
+        guard installed, NSApp.isActive, guide == nil, !waitingForMic else { return }
+        refreshPermissions()
+        settingsIssue = nil
+        let undecided = AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined
+        let next = setupPlan.next(installed: installed, foreground: NSApp.isActive, microphoneUndecided: undecided)
+        setupStep = next
+        guard let next = next else { return }
+        page = "Setup"
+        request(next)
+    }
+    func endWalkthrough() {
+        setupPlan.finish()
+        setupStep = nil
+        settingsIssue = nil
     }
     func settings(_ access: Access) {
         guard installed else { showInstall(); return }
+        settingsIssue = nil
         revealApp()
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?" + access.settingsPane) {
-            NSWorkspace.shared.open(url)
+        guard let url = access.settingsURL, NSWorkspace.shared.open(url) else {
+            settingsIssue = "Open System Settings manually and go to " + access.settingsPath + "."
+            return
         }
     }
+    // Do not race asynchronous prompts with an automatic Settings redirect.
     func request(_ access: Access) {
         guard installed else { showInstall(); return }
+        guard NSApp.isActive, !waitingForMic else { return }
+        settingsIssue = nil
         switch access {
         case .screen:
             if !CGPreflightScreenCaptureAccess() { _ = CGRequestScreenCaptureAccess() }
-            if !CGPreflightScreenCaptureAccess() { settings(access) }
         case .accessibility:
-            let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-            if !AXIsProcessTrustedWithOptions(options) { settings(access) }
+            if !AXIsProcessTrusted() {
+                let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+                _ = AXIsProcessTrustedWithOptions(options)
+            }
         case .microphone:
             if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
-                AVCaptureDevice.requestAccess(for: .audio) { granted in
+                waitingForMic = true
+                AVCaptureDevice.requestAccess(for: .audio) { _ in
                     Task { @MainActor in
-                        self.refresh()
-                        if !granted && self.guide == .microphone { self.settings(.microphone) }
+                        self.waitingForMic = false
+                        self.foregroundCheck()
                     }
                 }
-            } else if AVCaptureDevice.authorizationStatus(for: .audio) != .authorized { settings(access) }
+            }
         }
         refresh()
     }
@@ -417,7 +470,7 @@ struct CommanderProfile: Codable, Identifiable {
     }
     @Published var detected: LocalAgent?
     @Published var agentNote = "Identify the local process before disconnecting."
-    @Published var guide: Access?
+    @Published var guide: Access? { didSet { settingsIssue = nil } }
     @Published var chromeBusy = false
     @Published var chromeNote = ""
     @Published var useChrome = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome") != nil
@@ -779,10 +832,11 @@ struct MainView: View {
         }
         .preferredColorScheme(.dark)
         .tint(auroraViolet)
-        .task { model.refresh(); while !Task.isCancelled { if !model.profileBusy { await model.checkGateway() }; try? await Task.sleep(nanoseconds:10_000_000_000) } }
-        .sheet(item: $model.guide) { access in permissionGuide(access) }
+        .task { model.foregroundCheck(); while !Task.isCancelled { if !model.profileBusy { await model.checkGateway() }; try? await Task.sleep(nanoseconds:10_000_000_000) } }
+        .sheet(item: $model.guide, onDismiss: { model.foregroundCheck() }) { access in permissionGuide(access) }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in model.stopConnector() }
-        .onChange(of:phase) { p in if p == .active { model.refresh() } }
+        .onChange(of:phase) { p in if p == .active { model.foregroundCheck() } }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.foregroundCheck() }
     }
     private func card(_ title:String,_ value:String,_ symbol:String,_ color:Color) -> some View {
         HStack(spacing:12) {
@@ -850,45 +904,78 @@ struct MainView: View {
             Button("Show app and Applications") { model.showInstall() }.buttonStyle(.borderedProminent)
         }.modifier(AuroraGlass(tint: auroraMint))
     }
+    private func permissionHelp(_ access: Access) -> some View {
+        let granted = model.permissions[access] == true
+        return VStack(alignment: .leading, spacing: 12) {
+            Label(access.title, systemImage: access.icon).font(.title2.bold())
+            Text(access.settingsPath).font(.headline).textSelection(.enabled)
+            appTile(access.instructions)
+            if access == .accessibility {
+                Text("macOS calls this Accessibility or System & App Protection Override. You can skip control for screen viewing, voice or a basic connection.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                if model.setupStep != access && !granted && (access != .microphone || AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined) {
+                    Button(access == .microphone ? "Request microphone" : "Request access") { model.request(access) }
+                }
+                Button("Open settings and Finder") { model.settings(access) }.buttonStyle(.borderedProminent)
+                Button("Check again") { model.foregroundCheck() }
+            }.disabled(model.waitingForMic)
+            if let issue = model.settingsIssue {
+                Text(issue).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            }
+            Label(access.status(granted: granted), systemImage: granted ? "checkmark.circle.fill" : "info.circle")
+            Text("If macOS asks, reopen the copy in Applications.").font(.caption).foregroundStyle(.secondary)
+        }
+    }
     private func permissionGuide(_ access: Access) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            Label(access.rawValue, systemImage: access.icon).font(.title.bold())
-            if model.installed {
-                appTile(access == .microphone
-                        ? "Click Request microphone, then Allow. If access was denied, enable Nabu in Privacy & Security → Microphone. For Pilot voice, also allow Nabu Pilot when it asks."
-                        : "Drag this app from Finder to the list in Privacy & Security → " + access.rawValue + ". If dragging is unavailable, click + and choose this application. Turn on its switch.")
-                Text("Reopen the installed copy if macOS asks, then check again.").foregroundStyle(.secondary)
-                HStack {
-                    Button(access == .microphone ? "Request microphone" : "Request access") { model.request(access) }
-                    Button("Open settings and Finder") { model.settings(access) }.buttonStyle(.borderedProminent)
-                    Button("Check again") { model.refresh() }
-                }
-                Label(model.permissions[access] == true ? "Granted" : "Waiting for permission", systemImage: model.permissions[access] == true ? "checkmark.circle.fill" : "clock")
-            } else {
-                installGuide
+            if model.installed { permissionHelp(access) } else { installGuide }
+            HStack {
+                Spacer()
+                Button("Done") { model.guide = nil }.keyboardShortcut(.defaultAction)
             }
-            HStack { Spacer(); Button("Done") { model.guide = nil }.keyboardShortcut(.defaultAction) }
-        }.padding(26).frame(width: 610)
+        }.padding(26).frame(width: 630)
+    }
+    private func permissionRow(_ access: Access) -> some View {
+        let granted = model.permissions[access] == true
+        let included = Binding<Bool>(
+            get: { model.permissions[access] == true || model.required.contains(access) },
+            set: { model.setIncluded(access, $0) }
+        )
+        return HStack(spacing: 12) {
+            Image(systemName: access.icon).font(.title2).frame(width: 28).foregroundStyle(mint)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(access.title).font(.headline)
+                Text(access.settingsPath).font(.caption).foregroundStyle(.secondary)
+                Label(access.status(granted: granted), systemImage: granted ? "checkmark.circle.fill" : "info.circle")
+                    .font(.caption.bold()).foregroundStyle(granted ? mint : .orange)
+            }
+            Spacer(minLength: 0)
+            VStack(alignment: .trailing, spacing: 6) {
+                Toggle("Include in setup", isOn: included).toggleStyle(.checkbox).font(.caption)
+                    .disabled(granted || model.waitingForMic)
+                if model.setupStep == access {
+                    Button("Open settings") { model.settings(access) }.disabled(model.waitingForMic)
+                    Button("Skip this step") { model.setIncluded(access, false) }
+                        .font(.caption).buttonStyle(.borderless).disabled(model.waitingForMic)
+                } else {
+                    Button("Review") { model.guide = access }.disabled(model.waitingForMic)
+                }
+            }
+        }.modifier(AuroraGlass(tint: model.setupStep == access ? auroraViolet : auroraCyan))
     }
     private var setup: some View {
-        VStack(alignment:.leading,spacing:16) {
+        VStack(alignment:.leading,spacing:14) {
             Text("Make this Mac ready").font(.largeTitle.bold())
-            Text("Choose the capabilities you need. macOS controls every permission. Choose Grant permission to see the app and the correct settings page.").foregroundStyle(.secondary)
-            Toggle("Set up screen sharing and computer control",isOn:$model.desktopEnabled)
-            Toggle("Set up the voice assistant",isOn:$model.voiceEnabled)
+            Text("All three checks start selected. A green check means macOS confirmed access. Change or revoke access in System Settings.").foregroundStyle(.secondary)
             ProgressView(value:Double(model.required.filter{model.permissions[$0]==true}.count)+(model.workspace == nil ? 0:1),total:Double(model.required.count+1)).tint(mint)
-            ForEach(model.required) { a in
-                HStack(alignment:.center,spacing:14) {
-                    Image(systemName:a.icon).font(.title2).frame(width:34).foregroundStyle(mint)
-                    VStack(alignment:.leading,spacing:5) {
-                        Text(a.rawValue).font(.headline)
-                        Text(a.detail).font(.caption).foregroundStyle(.secondary)
-                        Text(model.permissions[a]==true ? "Granted" : "Permission needed").font(.caption.bold()).foregroundStyle(model.permissions[a]==true ? mint : .orange)
-                    }
-                    Spacer()
-                    if model.permissions[a] != true { Button("Grant permission") { model.guide = a } }
-                    Button("Settings") { model.guide = a }.buttonStyle(.borderless)
-                }.modifier(AuroraGlass(tint:auroraCyan))
+            ForEach(Access.allCases) { access in permissionRow(access) }
+            if let current = model.setupStep {
+                VStack(alignment: .leading, spacing: 12) {
+                    permissionHelp(current)
+                    Button("Finish later") { model.endWalkthrough() }.disabled(model.waitingForMic)
+                }.modifier(AuroraGlass(tint:auroraViolet))
             }
             HStack {
                 Image(systemName:"folder").foregroundStyle(mint)
@@ -897,12 +984,22 @@ struct MainView: View {
                 Button("Choose folder") { model.chooseWorkspace() }
             }.modifier(AuroraGlass(tint:auroraCyan))
             HStack {
-                Button("Check again") { model.refresh() }
+                Button("Check again") { model.foregroundCheck() }
                 Spacer()
+                if !model.ready {
+                    Button("Go to Connection") { model.page = "Connection" }
+                }
                 Button("Continue") { model.page="Connection" }.buttonStyle(.borderedProminent).tint(auroraViolet).disabled(!model.ready)
             }
             cloudPermissionsPanel
             Text("Full Disk Access, global input monitoring and broad Automation permissions are not required by this preview. You can change or revoke permissions in System Settings at any time.").font(.caption).foregroundStyle(.secondary)
+        }
+        .task(id: phase) {
+            guard phase == .active else { return }
+            while !Task.isCancelled {
+                do { try await Task.sleep(nanoseconds: 2_500_000_000) } catch { return }
+                model.checkVisiblePermissions()
+            }
         }
     }
     private var connection: some View {

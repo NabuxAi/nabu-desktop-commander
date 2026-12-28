@@ -55,7 +55,7 @@ jobs:
           xcrun swiftc -swift-version 5 -typecheck ../macos/OwnerSigner.swift
       - name: Typecheck native app
         if: runner.os == 'macOS'
-        run: xcrun swiftc -swift-version 5 -typecheck -parse-as-library ../macos/NabuCommander.swift
+        run: xcrun swiftc -swift-version 5 -typecheck -parse-as-library ../macos/PermissionRoutes.swift ../macos/NabuCommander.swift
       - name: Build and verify native preview
         if: runner.os == 'macOS'
         shell: bash

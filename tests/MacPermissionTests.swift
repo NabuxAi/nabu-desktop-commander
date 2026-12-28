@@ -1,0 +1,67 @@
+import Foundation
+
+// Exercises the same plan and routes as Commander, without opening Settings
+// or requesting any permissions on the build machine.
+@main
+enum MacPermissionTests {
+    static func main() throws {
+        func version(_ major: Int, _ minor: Int = 0) -> OperatingSystemVersion {
+            OperatingSystemVersion(majorVersion: major, minorVersion: minor, patchVersion: 0)
+        }
+        let control = Access.accessibility
+        for os in [version(13), version(26), version(27), version(27, 2)] {
+            precondition(control.paneName(on: os) == "Accessibility")
+        }
+        for os in [version(27, 3), version(27, 10), version(28)] {
+            precondition(control.paneName(on: os) == "System & App Protection Override")
+        }
+        precondition(Access.screen.paneName(on: version(13)) == "Screen Recording")
+        precondition(Access.screen.paneName(on: version(27, 3)) == "Screen & System Audio Recording")
+        precondition(Access.microphone.paneName(on: version(27, 3)) == "Microphone")
+        precondition(control.settingsURL?.query == "Privacy_Accessibility")
+        precondition(Access.screen.settingsURL?.query == "Privacy_ScreenCapture")
+        precondition(Access.microphone.settingsURL?.query == "Privacy_Microphone")
+
+        var fresh = PermissionSetup()
+        let order: [Access] = [.microphone, .accessibility, .screen]
+        precondition(fresh.required == Access.allCases)
+        precondition(fresh.next(installed: false, foreground: true, microphoneUndecided: true) == nil)
+        precondition(fresh.next(installed: true, foreground: false, microphoneUndecided: true) == nil)
+        precondition(fresh.reviewed.isEmpty)
+        precondition(fresh.next(installed: true, foreground: true, microphoneUndecided: false) == .accessibility)
+        fresh.finish()
+        precondition(fresh.next(installed: true, foreground: true, microphoneUndecided: true) == nil)
+
+        // All 8 grant combinations crossed with all 8 prior selection combinations.
+        // Relaunch between requests. A previously offered prompt must never repeat.
+        for grants in 0..<8 {
+            for skips in 0..<8 {
+                var plan = PermissionSetup()
+                var state: [Access: Bool] = [:]
+                for (index, access) in order.enumerated() {
+                    if (skips & (1 << index)) != 0 { plan.include(access, false, granted: false) }
+                    state[access] = (grants & (1 << index)) != 0
+                }
+                plan.observe(grants: state)
+                for (index, access) in order.enumerated() {
+                    let required = state[access] == true || (skips & (1 << index)) == 0
+                    precondition(plan.required.contains(access) == required)
+                    if state[access] == true {
+                        plan.include(access, false, granted: true)
+                        precondition(plan.required.contains(access))
+                    }
+                }
+                let expected = order.filter { state[$0] != true && plan.required.contains($0) }
+                for access in expected {
+                    precondition(plan.next(installed: true, foreground: true, microphoneUndecided: true) == access)
+                    let saved = try JSONEncoder().encode(plan)
+                    plan = try JSONDecoder().decode(PermissionSetup.self, from: saved)
+                }
+                precondition(plan.next(installed: true, foreground: true, microphoneUndecided: true) == nil)
+                plan.observe(grants: [.microphone: false, .screen: false, .accessibility: false])
+                precondition(plan.next(installed: true, foreground: true, microphoneUndecided: false) == nil)
+            }
+        }
+        print("Permission routing, foreground launch, resume and all 64 combinations passed.")
+    }
+}

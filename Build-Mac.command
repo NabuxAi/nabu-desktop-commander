@@ -2,7 +2,7 @@
 # Mac builder. Existing installations, profiles and login agents are untouched.
 set -euo pipefail
 cd "$(dirname "$0")"
-version=0.6.4
+version=0.6.5
 mode="${1:-}"
 [[ -n "$mode" ]] || mode=--preview
 case "$mode" in
@@ -74,6 +74,7 @@ phase="checking accounts, permissions and package validation"
 echo "[2/5] $phase"
 "$python" tests/test_mac_connection.py Session ChromeSetup
 "$python" tests/test_mac_update_mode.py
+"$python" tests/test_mac_permissions.py
 "$python" tests/test_owner_build.py
 (cd ink && "$python" -m unittest test_cloud_readiness test_pilot_updates test_session_access test_persian_commands)
 

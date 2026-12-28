@@ -23,11 +23,11 @@ out=$(cd "$out" && pwd)
 mkdir -p "$out"
 app="$out/Nabu Desktop Commander.app"
 mkdir -p "$app/Contents/MacOS"
-(cd ../src && go build -trimpath -ldflags "-X main.version=${NABU_RELEASE_VERSION:-0.6.0} -X main.updatePublicKey=${OTA_PUBLIC_KEY:-}" -o "$app/Contents/MacOS/nabu-commander" .)
+(cd ../src && go build -trimpath -ldflags "-X main.version=${NABU_RELEASE_VERSION:-0.6.5} -X main.updatePublicKey=${OTA_PUBLIC_KEY:-}" -o "$app/Contents/MacOS/nabu-commander" .)
 cp Info.plist "$app/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${NABU_RELEASE_VERSION:-0.6.0}" "$app/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${NABU_RELEASE_VERSION:-0.6.5}" "$app/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist"
-xcrun swiftc -D "$update_mode" -swift-version 5 -parse-as-library -O -target "$(uname -m)-apple-macos13.0" NabuCommander.swift -o "$app/Contents/MacOS/NabuCommander"
+xcrun swiftc -D "$update_mode" -swift-version 5 -parse-as-library -O -target "$(uname -m)-apple-macos13.0" PermissionRoutes.swift NabuCommander.swift -o "$app/Contents/MacOS/NabuCommander"
 # Pilot overlay helper, inside the bundle.
 xcrun swiftc -swift-version 5 -parse-as-library -O -target "$(uname -m)-apple-macos13.0" NabuPilotHUD.swift -o "$app/Contents/MacOS/nabu-pilot-hud"
 mkdir -p "$app/Contents/Resources"

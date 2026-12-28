@@ -79,7 +79,7 @@ sign_owner_archive() { mkdir "$out/Signed-Mac"; }
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "Downloads" / "Nabu Commander"
             root.mkdir(parents=True)
-            start = root/"Start-Nabu-0.6.4.command"
+            start = root/"Start-Nabu-0.6.5.command"
             start.write_text((ROOT/start.name).read_text())
             build = root/"Build-Mac.command"
             def start_here():
