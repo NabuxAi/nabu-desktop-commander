@@ -91,11 +91,29 @@ func browserHostAllowed(cfg Config,raw string)bool{
  for _,host:=range cfg.BrowserAllowedHosts{if strings.EqualFold(u.Hostname(),strings.TrimSpace(host)){return true}}
  return false
 }
+// Only the local process environment can select an alternate Chrome build.
+// An empty value preserves the MCP package's platform-specific default.
+func browserExecutable() (string, error) {
+	path := os.Getenv("NABU_BROWSER_CHROME_BIN")
+	if path == "" {
+		return "", nil
+	}
+	if filepath.IsAbs(path) {
+		if resolved, err := exec.LookPath(path); err == nil {
+			if info, err := os.Stat(resolved); err == nil && info.Mode().IsRegular() {
+				return resolved, nil
+			}
+		}
+	}
+	return "", errors.New("NABU_BROWSER_CHROME_BIN must name an absolute, executable browser file")
+}
+
 func browserCapabilities(cfg Config)[]string{
  if !cfg.AllowBrowser||!slices.Contains([]string{"linux","darwin","windows"},runtime.GOOS)||!filepath.IsAbs(cfg.BrowserEntry)||len(cfg.BrowserAllowedHosts)==0{return nil}
  if _,e:=browserPatterns(cfg.BrowserAllowedHosts);e!=nil{return nil}
  if st,e:=os.Stat(cfg.BrowserEntry);e!=nil||!st.Mode().IsRegular(){return nil}
  if _,e:=exec.LookPath("node");e!=nil{return nil}
+ if _,e:=browserExecutable();e!=nil{return nil}
  if runtime.GOOS=="linux"{if os.Getenv("DISPLAY")==""{return nil};if _,e:=exec.LookPath("zenity");e!=nil{return nil}}
  return []string{"browser:mcp"}
 }
@@ -159,7 +177,22 @@ func (s *browserRPC) close(){
  s.closeOnce.Do(func(){close(s.done);_ = s.in.Close();if s.cmd.Process!=nil{_ = s.cmd.Process.Kill()};_ = s.cmd.Wait();_ = os.RemoveAll(s.dir)})
 }
 func closeBrowser(){browserMu.Lock();defer browserMu.Unlock();browserGeneration++;if browserIdle!=nil{browserIdle.Stop()};if browserSession!=nil{browserSession.close();browserSession=nil}}
+// Browser selection is a local installation setting. Never build a command
+// string from the path or accept browser flags from a submitted job.
+func browserCommand(node, entry, config, dir, chrome string) *exec.Cmd {
+	cmd := exec.Command(node, entry, "--config="+config, "--headless", "--isolated",
+		"--no-usage-statistics", "--no-performance-crux", "--page-id-routing",
+		"--experimentalVision=true", "--viewport=1280x720", "--workspace="+dir)
+	if chrome != "" {
+		cmd.Args = append(cmd.Args, "--executablePath="+chrome)
+	}
+	cmd.Dir = dir
+	cmd.Stderr = io.Discard
+	return cmd
+}
+
 func startBrowser(ctx context.Context,cfg Config)(*browserRPC,error){
+ chrome,e:=browserExecutable();if e!=nil{return nil,e}
  dir,e:=os.MkdirTemp("","nabu-browser-");if e!=nil{return nil,e}
  cleanup:=true;defer func(){if cleanup{_ = os.RemoveAll(dir)}}()
  patterns,e:=browserPatterns(cfg.BrowserAllowedHosts);if e!=nil{return nil,e}
@@ -169,9 +202,7 @@ func startBrowser(ctx context.Context,cfg Config)(*browserRPC,error){
  settings,_:=json.Marshal(map[string]any{"allowedUrlPattern":patterns,"categoryExperimentalWebmcp":true,"chromeArg":[]string{"--enable-features=WebMCP","--disable-quic","--disable-background-networking","--host-resolver-rules="+rules,"--force-webrtc-ip-handling-policy=disable_non_proxied_udp"}})
  if e=os.WriteFile(config,settings,0600);e!=nil{return nil,e}
  node,e:=exec.LookPath("node");if e!=nil{return nil,e}
- // No remote command, script, endpoint, path or browser profile is accepted.
- cmd:=exec.Command(node,cfg.BrowserEntry,"--config="+config,"--headless","--isolated","--no-usage-statistics","--no-performance-crux","--page-id-routing","--experimentalVision=true","--viewport=1280x720","--workspace="+dir)
- cmd.Dir=dir;cmd.Stderr=io.Discard
+ cmd:=browserCommand(node,cfg.BrowserEntry,config,dir,chrome)
  in,e:=cmd.StdinPipe();if e!=nil{return nil,e};out,e:=cmd.StdoutPipe();if e!=nil{_ = in.Close();return nil,e}
  if e=cmd.Start();e!=nil{_ = in.Close();return nil,e}
  s:=&browserRPC{cmd:cmd,in:in,replies:make(chan []byte,8),done:make(chan struct{}),dir:dir,key:cfg.DeviceID+"\x00"+cfg.BrowserEntry}
@@ -201,9 +232,23 @@ type browserContent struct{Type string;Text string;Data string;MimeType string}
 func(s *browserRPC)tool(ctx context.Context,name string,args map[string]any)([]browserContent,error){
  raw,e:=s.call(ctx,"tools/call",map[string]any{"name":name,"arguments":args});if e!=nil{return nil,e}
  var r struct{IsError bool;Content []browserContent}
- if json.Unmarshal(raw,&r)!=nil||r.IsError||r.Content==nil{return nil,errors.New("Chrome MCP tool failed: "+name)}
+ if json.Unmarshal(raw,&r)!=nil||r.Content==nil{return nil,errors.New("Chrome MCP tool failed: "+name)}
+ if r.IsError{return nil,browserToolError(name,r.Content)}
  return r.Content,nil
 }
+// Retain useful network failure codes without copying URLs, private profile
+// paths, or arbitrary browser text to the gateway's job history.
+func browserToolError(name string, content []browserContent) error {
+	for _, part := range content {
+		for _, code := range []string{"ERR_PROXY_CONNECTION_FAILED", "ERR_TUNNEL_CONNECTION_FAILED", "ERR_NAME_NOT_RESOLVED", "ERR_CERT_AUTHORITY_INVALID"} {
+			if strings.Contains(part.Text, "net::"+code) {
+				return fmt.Errorf("Chrome MCP tool failed: %s (%s)", name, code)
+			}
+		}
+	}
+	return errors.New("Chrome MCP tool failed: " + name)
+}
+
 func browserToolArgs(p BrowserCommand)(string,map[string]any){
  a:=map[string]any{};if p.PageID>0{a["pageId"]=p.PageID}
  switch p.Action{

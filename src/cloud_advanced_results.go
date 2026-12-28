@@ -62,11 +62,15 @@ func (g *Gateway) readAdvancedResult(c cloudClaims,grant cloudGrant,args json.Ra
  if pilotDecode(args,&a)!=nil||a.ID==""{return cloudError("invalid request")}
  g.mu.Lock();defer g.mu.Unlock()
  j:=g.state.Jobs[a.ID]
- if j==nil||j.Owner!=c.Subject||j.CloudSubject!=c.Subject||!grant.permits(j.DeviceID)||!advancedDeviceAllowed(g.state.Devices[j.DeviceID],c.Subject,c.Scope,j.Operation){return cloudError("request unavailable")}
+ if j==nil||advancedJobCapability(j.Operation)==""||!grant.permits(j.DeviceID)||!advancedStatusAllowed(g.state.Devices[j.DeviceID],j,c){return cloudError("request unavailable")}
  g.pruneAdvancedResults(time.Now())
  status:=cloudJobStatus(j)
  result,ok:=g.cloudAdvancedResults[j.ID]
- if !ok{return cloudText(status)}
+ if !ok {
+  if j.Status=="completed" {status["status"]="expired"}
+  return cloudText(status)
+ }
+ status["expires"]=result.expires
  if result.result.Data!=""{
   b,_:=json.Marshal(status)
   return map[string]any{"content":[]map[string]string{{"type":"text","text":string(b)},{"type":"image","mimeType":"image/jpeg","data":result.result.Data}}}

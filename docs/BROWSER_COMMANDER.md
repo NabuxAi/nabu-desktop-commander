@@ -12,6 +12,19 @@ Install Chrome Stable, Node.js LTS and a reviewed, pinned version of chrome-devt
 
 Windows requires a Windows absolute path with escaped backslashes. Linux requires DISPLAY and zenity for local confirmation. Never expose a remote browser debugging port. Every action displays the full request and needs a local confirmation. The agent validates explicit navigation and v0.2 also configures the upstream network URL restrictions for redirects and subresources. Use only trusted test sites and OS/network isolation for sensitive environments. Agent configuration and npm package must be writable only by the local administrator. Do not use this version for credentials or private sessions. Text commands and result text can be persisted in Gateway job history.
 
+### Select Chrome or Chromium locally
+
+For a trusted Chrome or Chromium installation outside the MCP default location, set `NABU_BROWSER_CHROME_BIN` to the absolute path of its executable. The Linux release check also searches for `google-chrome`, `google-chrome-stable`, and `chromium` when that variable is unset. The checked executable is passed to the isolated MCP session as a single argument.
+
+```sh
+export NABU_BROWSER_CHROME_BIN=/usr/bin/chromium
+bash scripts/browser-check.sh
+```
+
+The same variable applies when starting an opted-in agent. A missing or non-executable override disables browser capability. A server with no graphical session can run the isolated test, but normal device requests still require the local approval dialog.
+
+If page listing succeeds and navigation returns `ERR_PROXY_CONNECTION_FAILED`, the selected browser has launched. Check whether the required proxy can operate under the browser's exact DNS policy. The gate must run on an authorized network compatible with those restrictions. Keep the browser sandbox, DNS pins, URL allowlist, and certificate checks enabled.
+
 ## Gateway
 
 Advanced mode requires the existing OAuth commander:control scope, explicit device grant and allow_browser:true in that subject's grant. Public mode additionally requires NABU_PUBLIC_BROWSER_ENABLED=true at the Gateway; the authenticated owner, online advertised capability, quota, short queue expiry, device-side opt-in and per-call local approval still apply. This feature is disabled by default. Standard request_result (advanced) or browser_result (public) returns job status. Screenshot bytes use the existing SHA256-checked 512 KiB temporary attachment store, expire after ten minutes, and require a signed-in workspace session. Screenshots larger than the cap fail rather than silently truncate.

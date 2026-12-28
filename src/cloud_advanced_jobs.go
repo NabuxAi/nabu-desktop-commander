@@ -60,8 +60,8 @@ func advancedJobDispatchAllowed(d *Device,j *Job)bool{
  if j.Operation==sshOp{return sshDispatchAllowed(d,j)}
  if j.Operation==downloadsOp{return downloadsDispatchAllowed(d,j)}
  cap:=advancedJobCapability(j.Operation)
- if cap==""{return true}
- return cloudAdvancedControlEnabled() && j.CloudSubject==j.Owner &&
+ if cap==""{return legacyPrivateDispatchAllowed(d,j)}
+ return cloudAdvancedControlEnabled() && currentPrivateGrant(d,j) &&
   j.CloudAdvancedScope==cap.scope() && time.Now().Before(j.CloudAdvancedExpires) &&
   advancedTargetValid(j.Operation,j.Path) && advancedDeviceAllowed(d,j.Owner,j.CloudAdvancedScope,j.Operation)
 }
@@ -85,8 +85,8 @@ func (g *Gateway) enqueueAdvancedJob(c cloudClaims,grant cloudGrant,op string,ar
 
 func advancedLocalJobAllowed(cfg Config,j *Job)bool{
  cap:=advancedJobCapability(j.Operation)
- return cap!="" && cfg.DeviceID==j.DeviceID && j.CloudAdvancedScope==cap.scope() &&
- time.Now().Before(j.CloudAdvancedExpires) && advancedTargetValid(j.Operation,j.Path) &&
+ return cap!="" && validAdvancedEnvelope(cfg,j,60) && j.CloudAdvancedScope==cap.scope() &&
+ advancedTargetValid(j.Operation,j.Path) &&
  slices.Contains(cloudAdvancedLocalOptIns(cfg),cap)
 }
 

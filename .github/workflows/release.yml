@@ -18,8 +18,8 @@ jobs:
       - name: Test and build six target architectures
         run: |
           set -euo pipefail
-          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          test -n "$OTA_PUBLIC_KEY"
+          [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          [[ "$OTA_PUBLIC_KEY" =~ ^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$ ]]
           cd src
           go test ./...
           go vet ./...
@@ -71,6 +71,7 @@ jobs:
           python3 tests/test_mac_build_flow.py
           python3 tests/test_mac_connection.py Session ChromeSetup
           python3 tests/test_mac_update_mode.py
+          python3 tests/test_mac_permissions.py
           python3 tests/test_owner_build.py
           python3 -E -s -B macos/prepare_pilot.py "$RUNNER_TEMP"
       - name: Sign, notarize and verify native macOS package
@@ -104,6 +105,16 @@ jobs:
           security find-identity -v -p codesigning "$keychain" | grep -F -- "$SIGN_IDENTITY" >/dev/null
           bash macos/build.sh "$RUNNER_TEMP/nabu-app"
           app="$RUNNER_TEMP/nabu-app/Nabu Desktop Commander.app"
+          cli="$app/Contents/MacOS/nabu-commander"
+          test "$("$cli" version)" = "$NABU_RELEASE_VERSION"
+          test "$(/usr/bin/plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist")" = "$NABU_RELEASE_VERSION"
+          "$cli" update --status | python3 -c '
+          import base64, hashlib, json, os, sys
+          build = json.load(sys.stdin)
+          expected = hashlib.sha256(base64.b64decode(os.environ["OTA_PUBLIC_KEY"], validate=True)).hexdigest()
+          if build.get("public_key_sha256") != expected or build["platform"] != "darwin-${{ matrix.arch }}":
+              sys.exit("Incorrect OTA key or architecture in the bundled Mac client.")
+          '
           submission="$RUNNER_TEMP/nabu-submission.zip"
           ditto -c -k --keepParent "$app" "$submission"
           xcrun notarytool submit "$submission" --apple-id "$NOTARY_APPLE_ID" --team-id "$NOTARY_TEAM_ID" --password "$NOTARY_APP_PASSWORD" --wait --output-format json > "$RUNNER_TEMP/notary-result.json"
@@ -141,15 +152,37 @@ jobs:
           OTA_SIGNING_SEED: ${{ secrets.OTA_SIGNING_SEED }}
           OTA_PUBLIC_KEY: ${{ vars.OTA_PUBLIC_KEY }}
         run: go run scripts/sign-ota.go "$GITHUB_REF_NAME" release
-      - name: Verify the signed manifest with the packaged Linux client
+      - name: Verify all six signed packages with the packaged Linux client
         shell: bash
         run: |
           set -euo pipefail
           proof="$(mktemp -d)"
           trap 'rm -rf -- "$proof"' EXIT
           unzip -q release/nabu-commander-linux-amd64.zip bin/nabu-commander-linux-amd64 -d "$proof"
-          "$proof/bin/nabu-commander-linux-amd64" update --verify-local "$PWD/release"
+          "$proof/bin/nabu-commander-linux-amd64" update --verify-release "$PWD/release"
       - name: Publish signed release
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+      - name: Confirm the public stable channel serves the signed release
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Use the same public route as installed clients, without a GitHub token.
+          origin="https://github.com/$GITHUB_REPOSITORY/releases"
+          proof="$(mktemp -d)"
+          trap 'rm -rf -- "$proof"' EXIT
+          compare_asset() {
+            local name="$1" url="$2"
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 4 --retry-all-errors \
+              --connect-timeout 15 --max-time 300 --max-filesize "$(stat -c %s "release/$name")" \
+              -o "$proof/$name" "$url"
+            cmp "release/$name" "$proof/$name"
+          }
+          compare_asset ota-manifest.json "$origin/latest/download/ota-manifest.json"
+          for os in darwin linux windows; do
+            for arch in amd64 arm64; do
+              file="nabu-commander-$os-$arch.zip"
+              compare_asset "$file" "$origin/download/$GITHUB_REF_NAME/$file"
+            done
+          done

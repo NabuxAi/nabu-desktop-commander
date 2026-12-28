@@ -110,6 +110,7 @@ type Gateway struct {
 	notify chan struct{}
 }
 type Config struct {
+	navigation *navigationSession
 	ssh sshSession
 	ExecutionPolicy string `json:"execution_policy,omitempty"`
 	AutoUpdate *bool `json:"auto_update,omitempty"`
@@ -246,7 +247,7 @@ func (g *Gateway) authDevice(r *http.Request) *Device {
 }
 func (g *Gateway) adminOnly(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !equal(g.admin, bearer(r)) {
+		if g.admin == "" || !equal(g.admin, bearer(r)) {
 			fail(w, 401, "unauthorized")
 			return
 		}
@@ -259,6 +260,7 @@ func (g *Gateway) routes() http.Handler {
 	m.HandleFunc("GET /pilot", mobileBoard)
 	m.HandleFunc("GET /connect", dashboard)
 	m.HandleFunc("GET /landing", landing)
+	m.HandleFunc("GET /web/{asset}", webAsset)
  m.HandleFunc("GET /privacy", trustPage)
  m.HandleFunc("GET /terms", trustPage)
  m.HandleFunc("GET /support", trustPage)
@@ -405,6 +407,7 @@ func (g *Gateway) revoke(w http.ResponseWriter, r *http.Request) {
 		g.state.Devices[id] = d
 		return
 	}
+	g.purgeRevokedResults(id)
 	g.signal()
 	log.Printf("revoked device %s", id)
 	write(w, 200, map[string]string{"status": "revoked"})
@@ -607,6 +610,7 @@ func (g *Gateway) heartbeat(w http.ResponseWriter, r *http.Request) {
 		fail(w, 401, "unauthorized")
 		return
 	}
+	wasOffline := !cloudOnline(d)
 	d.AgentVersion = ""
 	if v := r.Header.Get("X-Nabu-Agent-Version"); agentVersionPattern.MatchString(v) {
 		d.AgentVersion = v
@@ -626,6 +630,14 @@ func (g *Gateway) heartbeat(w http.ResponseWriter, r *http.Request) {
 	d.PilotInputEnabled = in.PilotInputEnabled
 	d.CloudAdvancedOptIns = normalizeCloudAdvancedOptIns(in.CloudAdvancedOptIns)
 	d.LastSeen = time.Now().UTC()
+	g.purgeRevokedResults(d.ID)
+	if err := g.cancelDeniedAdvancedQueue(d); err != nil {
+		fail(w, 500, "queue cancellation persistence failed")
+		return
+	}
+	if wasOffline && g.notify != nil {
+		g.signal()
+	}
 	write(w, 200, map[string]string{"status": "ok"})
 }
 func (g *Gateway) poll(w http.ResponseWriter, r *http.Request) {
@@ -644,7 +656,8 @@ func (g *Gateway) poll(w http.ResponseWriter, r *http.Request) {
 			write(w, 200, nil)
 			return
 		}
-		d.LastSeen = time.Now().UTC()
+		// Polling is not a fresh capability report. A poll before the first
+		// heartbeat must never reactivate a previous agent's permissions.
 		if err := g.cancelDeniedAdvancedQueue(d); err != nil {
 			g.mu.Unlock()
 			fail(w, 500, "queue cancellation persistence failed")
@@ -654,7 +667,7 @@ func (g *Gateway) poll(w http.ResponseWriter, r *http.Request) {
 		for _, j := range g.state.Jobs {
 			if j.DeviceID == d.ID && j.Status == "queued" && !desktopRequestExpired(j) && time.Since(j.Created) < time.Hour &&
 				(j.Operation != "pilot" || time.Since(j.Created) < 2*time.Minute) && mobileDispatchAllowed(d,j) && desktopControlDispatchAllowed(d,j) && advancedJobDispatchAllowed(d,j) && browserDispatchAllowed(d,j) &&
-				checkDispatchAllowed(d, j) && displayOffAllowed(d, j) && brightnessDispatchAllowed(d, j) && (!isDesktopOperation(j.Operation) || slices.Contains(d.DesktopActions, j.Operation)) &&
+				checkDispatchAllowed(d, j) && displayOffAllowed(d, j) && brightnessDispatchAllowed(d, j) && (!isDesktopOperation(j.Operation) || (cloudOnline(d) && slices.Contains(d.DesktopActions, j.Operation))) &&
 				(!isAndroidOperation(j.Operation) || (d.OS=="android" && slices.Contains(d.DesktopApps,j.Path) && time.Since(j.Created)<2*time.Minute)) &&
 				(selected == nil || j.Created.Before(selected.Created)) {
 				selected = j
@@ -711,6 +724,21 @@ func (g *Gateway) result(w http.ResponseWriter, r *http.Request) {
 		fail(w, 409, "not dispatched")
 		return
 	}
+	if !advancedUploadAllowed(d, j) {
+		// An approval may have elapsed or been withdrawn while the local
+		// prompt was visible. Never store this payload or retry it later.
+		old := *j
+		j.Status = "failed"
+		j.Finished = time.Now().UTC()
+		j.Result = &Result{ExitCode: -1, Error: "result rejected after authorization changed"}
+		j.Data = ""
+		if !g.persist(w) {
+			*j = old
+			return
+		}
+		fail(w, 409, "authorization expired or revoked")
+		return
+	}
 	if j.Operation == sshOp && (d.Owner != j.Owner || !validSSHResult(in)) {
 		fail(w, 409, "invalid SSH task result")
 		return
@@ -757,34 +785,48 @@ func gateway(args []string) error {
 	if e := f.Parse(args); e != nil {
 		return e
 	}
-	admin := os.Getenv("NABULINK_ADMIN_TOKEN")
-	if len(admin) < 32 {
-		return errors.New("set NABULINK_ADMIN_TOKEN (at least 32 characters)")
-	}
-	g := &Gateway{state: State{Devices: map[string]*Device{}, Jobs: map[string]*Job{}}, path: *state, admin: admin, notify: make(chan struct{})}
-	if b, e := os.ReadFile(*state); e == nil {
-		if e = json.Unmarshal(b, &g.state); e != nil {
-			return e
-		}
-		for _, d := range g.state.Devices {
-			d.LastSeen = time.Time{}
-		}
-	} else if !os.IsNotExist(e) {
-		return e
-	}
-	if g.state.Devices == nil || g.state.Jobs == nil {
-		return errors.New("invalid state")
-	}
-	host, _, e := net.SplitHostPort(*listen)
+	s, e := gatewayServer(*listen, *state, os.Getenv("NABULINK_ADMIN_TOKEN"))
 	if e != nil {
 		return e
 	}
-	if host != "localhost" && (net.ParseIP(host) == nil || !net.ParseIP(host).IsLoopback()) {
-		return errors.New("gateway must bind loopback; use HTTPS reverse proxy on same host")
-	}
-	s := &http.Server{Addr: *listen, Handler: g.routes(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 35 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16384}
 	log.Printf("gateway listening on %s", *listen)
 	return s.ListenAndServe()
+}
+
+func gatewayServer(listen, state, admin string) (*http.Server, error) {
+	if len(admin) < 32 {
+		return nil, errors.New("set NABULINK_ADMIN_TOKEN (at least 32 characters)")
+	}
+	host, _, e := net.SplitHostPort(listen)
+	if e != nil {
+		return nil, e
+	}
+	if host != "localhost" && (net.ParseIP(host) == nil || !net.ParseIP(host).IsLoopback()) {
+		return nil, errors.New("gateway must bind loopback; use HTTPS reverse proxy on same host")
+	}
+	g := &Gateway{state: State{Devices: map[string]*Device{}, Jobs: map[string]*Job{}}, path: state, admin: admin, notify: make(chan struct{})}
+	if b, e := os.ReadFile(state); e == nil {
+		if e = json.Unmarshal(b, &g.state); e != nil {
+			return nil, e
+		}
+		for _, d := range g.state.Devices {
+			if d == nil {
+				return nil, errors.New("invalid device in state")
+			}
+			d.LastSeen = time.Time{}
+		}
+	} else if !os.IsNotExist(e) {
+		return nil, e
+	}
+	if g.state.Devices == nil || g.state.Jobs == nil {
+		return nil, errors.New("invalid state")
+	}
+	for _, j := range g.state.Jobs {
+		if j == nil {
+			return nil, errors.New("invalid job in state")
+		}
+	}
+	return &http.Server{Addr: listen, Handler: g.routes(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 35 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16384}, nil
 }
 
 type Client struct {
@@ -954,6 +996,7 @@ func agent(args []string) error {
 	var ssh sshSession
 	ssh.flags(f)
 	panel := f.Bool("panel", false, "restricted local desktop session over stdin")
+	folder := f.Bool("folder-stdin", false, "temporary Finder navigation grant from the Mac app")
 	path := f.String("config", "agent.json", "configuration file")
 	if e := f.Parse(args); e != nil {
 		return e
@@ -976,6 +1019,9 @@ func agent(args []string) error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
 	if *panel {
+		if *folder {
+			return errors.New("folder grants cannot override a panel session")
+		}
 		if ssh.host != "" || ssh.deploy {
 			return errors.New("panel sessions require a local panel SSH grant")
 		}
@@ -986,6 +1032,12 @@ func agent(args []string) error {
 	} else {
 		if e = ssh.activate(); e != nil { return e }
 		cfg.ssh = ssh
+		if *folder {
+			cfg.navigation, e = readNavigationSession(cfg, os.Stdin, cancel)
+			if e != nil {
+				return e
+			}
+		}
 	}
  defer closeBrowser()
 	if cfg.AllowExec && (cfg.ExecutionPolicy != "" || slices.Contains(cfg.AllowedExecutables, checkAlias)) && !diagnosticsEnabled(cfg) {
@@ -1035,7 +1087,7 @@ func agent(args []string) error {
 			}
 		}
 	}()
-	updates := agentUpdates(ctx, cfg, *panel || cfg.ssh.valid())
+	updates := agentUpdates(ctx, cfg, *panel || cfg.ssh.valid() || cfg.navigation != nil)
 	delay := time.Second
 	for ctx.Err() == nil {
 		// No poll is in flight, and any previous result has been delivered.
@@ -1089,7 +1141,7 @@ func agent(args []string) error {
 			if strings.HasPrefix(e.Error(), "HTTP 401:") {
 				return errors.New("device authorization revoked or invalid")
 			}
-			if strings.HasPrefix(e.Error(), "HTTP 404:") || strings.HasPrefix(e.Error(), "HTTP 409:") {
+			if strings.HasPrefix(e.Error(), "HTTP 400:") || strings.HasPrefix(e.Error(), "HTTP 404:") || strings.HasPrefix(e.Error(), "HTTP 409:") {
 				log.Printf("result rejected for job %s: %v", j.ID, e)
 				break
 			}
@@ -1195,6 +1247,8 @@ func main() {
 		e = mcp(os.Args[2:])
 	case "gateway":
 		e = gateway(os.Args[2:])
+	case "local":
+		e = localGateway(os.Args[2:])
 	case "agent":
 		e = agent(os.Args[2:])
 	case "ssh":

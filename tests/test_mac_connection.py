@@ -49,6 +49,16 @@ class Session(unittest.TestCase):
         self.assertEqual(agent.classify(self.exe,self.cmd+" --panel",self.profile),"Pilot")
         self.assertEqual(agent.classify(self.exe,self.exe+" connect --profile default --chrome", self.profile),"Commander")
 
+    def test_navigation_grant_is_private_and_scoped_to_matching_agent(self):
+        connect = self.exe + " connect --profile default --chrome"
+        for cmd in (self.cmd, connect):
+            for suffix in ("", " --ssh-host local", " --ssh-host local --ssh-deploy"):
+                self.assertEqual(agent.classify(self.exe, cmd+" --folder-stdin"+suffix, self.profile), "Commander")
+            for suffix in (" --panel", " --folder-stdin", " /a/private/path", "-other"):
+                self.assertIsNone(agent.classify(self.exe, cmd+" --folder-stdin"+suffix, self.profile))
+        other = self.exe + " connect --profile other --folder-stdin"
+        self.assertIsNone(agent.classify(self.exe, other, self.profile))
+
     def test_other_profiles_and_processes_rejected(self):
         for suffix in [".bak"," --other", " --config xxx", " && abc"]:
             self.assertIsNone(agent.classify(self.exe,self.cmd+suffix,self.profile))

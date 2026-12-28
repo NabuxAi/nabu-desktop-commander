@@ -9,6 +9,7 @@ import (
 func TestDeniedAdvancedQueueCancellation(t *testing.T) {
 	t.Setenv("NABU_CLOUD_ADVANCED_CONTROL", "1")
 	t.Setenv("NABU_CLOUD_MCP_MODE", "")
+	t.Setenv("NABU_MCP_SUBJECT_GRANTS", `{"alice":{"devices":["mac"]}}`)
 	t.Setenv("NABU_CLOUD_ADVANCED_GRANTS", `{"alice":{"mac":["files"]},"bob":{"other":["files"]}}`)
 	now := time.Now()
 	d := &Device{ID: "mac", Owner: "alice", OS: "darwin", LastSeen: now, FileEnabled: true, CloudAdvancedOptIns: []CloudAdvancedCapability{cloudFiles}}

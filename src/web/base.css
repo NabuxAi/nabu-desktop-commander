@@ -1,0 +1,38 @@
+@font-face{font-family:Space;src:url(space.woff2) format("woff2");font-weight:300 700;font-display:swap}
+@font-face{font-family:Vazirmatn;src:url(Vazirmatn.ttf) format("truetype");font-weight:100 900;font-display:swap}
+:root{
+  --paper:#faf9f2;--text:#132f27;--accent:#16704f;--muted:#4e625b;--line:#d5dcd1;
+  --wash:#eff3e9;--surface:#fffef9;--inverse:#fffef9;--solid:#175f45;--hover:#104b37;
+  --sans:Space,Vazirmatn,system-ui,sans-serif;
+  --mono:ui-monospace,"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:24px}
+body{margin:0;color:var(--text);font:16px/1.6 var(--sans);background:var(--paper)}
+button,input,textarea,select{font:inherit;color:inherit}
+button,summary{cursor:pointer}
+button:disabled{cursor:not-allowed;opacity:.55}
+button,a{touch-action:manipulation}
+a{color:var(--accent);text-underline-offset:4px;text-decoration-thickness:1px}
+a:hover{color:var(--text)}
+:focus-visible{outline:3px solid #cd8311;outline-offset:4px}
+::selection{background:#fbd994;color:#17392f}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{font-weight:700;letter-spacing:-.045em;line-height:1.1}
+button,.button{display:inline-flex;align-items:center;justify-content:center;gap:10px;text-decoration:none;font-weight:600;font-size:15px;line-height:1.25;border:1px solid var(--line);background:transparent;border-radius:9px;padding:12px 18px;min-height:44px;color:var(--text);transition:background .15s,border-color .15s,box-shadow .15s}
+button:hover:not(:disabled),.button:hover{border-color:var(--muted);background:var(--wash)}
+button.primary,.button.primary{background:var(--solid);border-color:var(--solid);color:var(--inverse)}
+button.primary:hover:not(:disabled),.button.primary:hover{background:var(--hover);border-color:var(--hover);box-shadow:0 3px 8px #0c493217}
+.brand{display:inline-flex;align-items:center;gap:10px;letter-spacing:-.048em;line-height:1.2;font-size:21px;font-weight:700;text-decoration:none;color:var(--text);white-space:nowrap}
+.brand img{width:37px;height:37px}
+.icon{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.eyebrow{font:600 12px/1.45 var(--mono);letter-spacing:.09em;text-transform:uppercase;color:var(--accent);display:flex;align-items:center;gap:10px}
+.light{display:inline-block;background:#229662;border-radius:50%;width:8px;height:8px;box-shadow:0 0 0 4px #1e966217;margin-inline:4px}
+.hero-art{width:100%;display:block;mix-blend-mode:multiply}
+.lang{font:600 14px var(--sans);background:none;border:0;padding:8px;gap:6px}
+.lang .icon{width:17px}
+[dir=rtl] h1,[dir=rtl] h2,[dir=rtl] h3,[dir=rtl] .eyebrow{letter-spacing:0;line-height:1.45}
+[dir=rtl] .eyebrow{font:600 14px var(--sans)}
+[dir=rtl] .arrow{transform:scaleX(-1)}
+@media(max-width:590px){.brand{font-size:17px;gap:7px}.brand img{width:30px;height:30px}}
+@media(prefers-reduced-motion:reduce){*,html{scroll-behavior:auto!important;transition:none!important}}

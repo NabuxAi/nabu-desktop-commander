@@ -11,7 +11,7 @@ Commander asks for missing permissions one at a time. The microphone prompt come
 - **Screen sharing** opens Screen & System Audio Recording or Screen Recording. If the app is missing, drag the installed copy from Finder or use the add button.
 - **Microphone** uses the native macOS prompt. Review a previous denial under Privacy & Security → Microphone. Pilot may ask separately.
 
-You can open Connection independently. **Continue** checks the selected permissions and a project folder. The folder selection is temporary and does not change agent policy. Login item registration is optional and may require system approval.
+You can open Connection independently. **Continue** checks the selected permissions and a project folder. Choosing a folder alone does not enable remote navigation. In **Connection**, enable **Allow Finder to open this folder and its subfolders for this connection** and start a new connection. Use `folder .` for the chosen directory or `folder Reports` for an existing child. The grant ends on disconnect. It never changes the persistent profile or enables reading and writing files. Check the app path, selected profile, reported agent version and Finder state before sending a request. Login item registration is optional and may require system approval.
 
 This is a permissions and connection companion, not an implemented screen streaming, input injection, or voice recording engine. It does not grant itself permissions or modify TCC. The hosted connection uses NabuAuth. The device must be linked before the agent starts a session. Full Disk Access, global keyboard monitoring and blanket Apple Events access are not requested. No background recording or input control.
 

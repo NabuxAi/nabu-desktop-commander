@@ -30,6 +30,10 @@ const updateRepo = "https://github.com/NabuxAi/nabu-desktop-commander/releases/"
 const updateManifest = updateRepo + "latest/download/ota-manifest.json"
 const updateMaxBytes int64 = 512 << 20
 
+// Only a 404 at the pinned manifest URL has this meaning. A missing package,
+// expired metadata, invalid signature or network failure remains a hard error.
+var errNoStableManifest = errors.New("No signed stable update manifest is available (HTTP 404). Keep this installation and check again after the publisher releases a signed update.")
+
 type otaAsset struct {
 	Name   string `json:"name"`
 	SHA256 string `json:"sha256"`
@@ -132,7 +136,7 @@ func otaGet(ctx context.Context, c *http.Client, address string) (io.ReadCloser,
 	if res.StatusCode != 200 {
 		res.Body.Close()
 		if res.StatusCode == http.StatusNotFound && address == updateManifest {
-			return nil, errors.New("no signed update manifest is available on the stable release channel (HTTP 404)")
+			return nil, errNoStableManifest
 		}
 		return nil, fmt.Errorf("update server returned HTTP %d", res.StatusCode)
 	}
@@ -238,6 +242,15 @@ func otaCheck(ctx context.Context, c *http.Client, download bool) (*otaPackage, 
 // Verify the exact build offline with the key embedded in the packaged
 // executable. This never installs anything or changes downgrade protection.
 func otaVerifyLocal(dir string) error {
+	return otaVerifyTargets(dir, []string{runtime.GOOS + "-" + runtime.GOARCH}, false)
+}
+
+func otaVerifyRelease(dir string) error {
+	targets := []string{"darwin-amd64", "darwin-arm64", "linux-amd64", "linux-arm64", "windows-amd64", "windows-arm64"}
+	return otaVerifyTargets(dir, targets, true)
+}
+
+func otaVerifyTargets(dir string, targets []string, exact bool) error {
 	key, err := otaKey()
 	if err != nil {
 		return err
@@ -255,27 +268,104 @@ func otaVerifyLocal(dir string) error {
 	if err != nil {
 		return err
 	}
-	id := runtime.GOOS + "-" + runtime.GOARCH
-	a, ok := m.Assets[id]
-	if !ok || m.Version != strings.TrimPrefix(version, "v") || a.Name != "nabu-commander-"+id+".zip" {
+	if m.Version != strings.TrimPrefix(version, "v") || (exact && len(m.Assets) != len(targets)) {
 		return errors.New("local release target mismatch")
 	}
-	archive := filepath.Join(dir, a.Name)
-	info, err = os.Lstat(archive)
-	if err != nil || !info.Mode().IsRegular() || info.Size() != a.Size {
-		return errors.New("invalid local archive")
+	for _, id := range targets {
+		a, ok := m.Assets[id]
+		if !ok || a.Name != "nabu-commander-"+id+".zip" {
+			return fmt.Errorf("local release target mismatch: %s", id)
+		}
+		archive := filepath.Join(dir, a.Name)
+		info, err = os.Lstat(archive)
+		if err != nil || !info.Mode().IsRegular() || info.Size() != a.Size {
+			return fmt.Errorf("invalid local archive: %s", id)
+		}
+		digest, err := otaHashFile(archive)
+		if err != nil || digest != a.SHA256 {
+			return fmt.Errorf("local archive checksum mismatch: %s", id)
+		}
 	}
-	digest, err := otaHashFile(archive)
-	if err != nil || digest != a.SHA256 {
-		return errors.New("local archive checksum mismatch")
-	}
-	fmt.Println("Verified signed release", m.Version, id)
 	return nil
 }
 
+// Offline diagnostics never load a profile or contact a release server. Use a
+// digest of the public key bytes to compare a running build to its publisher.
+type otaBuildInfo struct {
+	Version        string `json:"version"`
+	Platform       string `json:"platform"`
+	Executable     string `json:"executable"`
+	Manifest       string `json:"manifest"`
+	Mode           string `json:"mode"`
+	KeyFingerprint string `json:"public_key_sha256,omitempty"`
+}
+
+func otaBuildStatus() (otaBuildInfo, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return otaBuildInfo{}, err
+	}
+	info := otaBuildInfo{Version: version, Platform: runtime.GOOS + "-" + runtime.GOARCH, Executable: exe, Manifest: updateManifest, Mode: "manual"}
+	if updatePublicKey != "" {
+		key, err := otaKey()
+		if err != nil {
+			return otaBuildInfo{}, err
+		}
+		digest := sha256.Sum256(key)
+		info.Mode = "pinned"
+		info.KeyFingerprint = hex.EncodeToString(digest[:])
+	}
+	return info, nil
+}
+
+type otaResult struct {
+	State   string `json:"state"`
+	Message string `json:"message"`
+}
+
+// The native UI acts on an explicit outcome, never on a translated sentence,
+// an old cached file, or a successful exit alone.
+func otaRun(ctx context.Context, c *http.Client, download, install, app bool) (otaResult, error) {
+	pkg, err := otaCheck(ctx, c, download || install || app)
+	if err != nil {
+		return otaResult{}, err
+	}
+	if pkg == nil {
+		return otaResult{"current", "Already up to date: " + version}, nil
+	}
+	msg := fmt.Sprintf("Update available: %s → %s", version, pkg.version)
+	if app {
+		if runtime.GOOS != "darwin" {
+			return otaResult{}, errors.New("requires a macOS app")
+		}
+		if err := otaApplyHere(pkg, true); err != nil {
+			return otaResult{}, err
+		}
+		return otaResult{"installed", "Installed " + pkg.version + ". Previous version retained for recovery."}, nil
+	}
+	if install {
+		logPath, err := otaLaunchInstaller(pkg.archive, pkg.manifest, "")
+		if err != nil {
+			return otaResult{}, err
+		}
+		return otaResult{"installer_started", msg + "\nVerified installer started. Close Commander and stop any running user agent. Installation log: " + logPath}, nil
+	}
+	if download {
+		return otaResult{"downloaded", msg + "\nVerified package downloaded: " + pkg.archive}, nil
+	}
+	return otaResult{"available", msg}, nil
+}
+
 func update(args []string) error {
+	return otaCommand(args, otaHTTP(), os.Stdout)
+}
+
+func otaCommand(args []string, c *http.Client, out io.Writer) error {
 	f := flag.NewFlagSet("update", flag.ContinueOnError)
 	verify := f.String("verify-local", "", "verify a local signed release without installing")
+	release := f.String("verify-release", "", "verify this version's complete signed six-platform release offline")
+	status := f.Bool("status", false, "show this build's local version, path, platform and signing key fingerprint as JSON")
+	structured := f.Bool("json", false, "report an online update outcome as JSON")
 	download := f.Bool("download", false, "download a verified update package for manual installation")
 	install := f.Bool("install", false, "install the signed update after exiting Commander")
 	app := f.Bool("apply-app", false, "apply to the idle native macOS app")
@@ -287,41 +377,56 @@ func update(args []string) error {
 	}
 	offline := false
 	f.Visit(func(option *flag.Flag) {
-		if option.Name == "verify-local" {
+		if option.Name == "verify-local" || option.Name == "verify-release" {
 			offline = true
 		}
 	})
 	if offline {
-		if strings.TrimSpace(*verify) == "" {
+		if f.NFlag() != 1 {
+			return errors.New("offline verification cannot be combined with other options")
+		}
+		target := runtime.GOOS + "-" + runtime.GOARCH
+		switch {
+		case strings.TrimSpace(*verify) != "":
+			if err := otaVerifyLocal(*verify); err != nil {
+				return err
+			}
+		case strings.TrimSpace(*release) != "":
+			if err := otaVerifyRelease(*release); err != nil {
+				return err
+			}
+			target = "all six platforms"
+		default:
 			return errors.New("local release folder required")
 		}
-		if *download || *install || *app {
-			return errors.New("offline verification cannot install or download")
+		_, err := fmt.Fprintln(out, "Verified signed release", version, target)
+		return err
+	}
+	if *status {
+		if f.NFlag() != 1 {
+			return errors.New("offline status cannot be combined with other options")
 		}
-		return otaVerifyLocal(*verify)
+		info, err := otaBuildStatus()
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(out).Encode(info)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
 	defer cancel()
-	pkg, e := otaCheck(ctx, otaHTTP(), *download || *install || *app)
-	if e != nil {
-		return e
-	}
-	if pkg == nil {
-		fmt.Println("Already up to date:", version)
-		return nil
-	}
-	fmt.Printf("Update available: %s → %s\n", version, pkg.version)
-	if *app {
-		if runtime.GOOS != "darwin" {
-			return errors.New("requires a macOS app")
+	result, err := otaRun(ctx, c, *download, *install, *app)
+	if *structured {
+		if err != nil {
+			result = otaResult{"error", err.Error()}
+			if errors.Is(err, errNoStableManifest) {
+				result.State = "no_manifest"
+			}
 		}
-		return otaApplyHere(pkg, true)
+		if writeErr := json.NewEncoder(out).Encode(result); writeErr != nil {
+			return writeErr
+		}
+	} else if err == nil {
+		_, err = fmt.Fprintln(out, result.Message)
 	}
-	if *install {
-		return otaLaunchInstaller(pkg.archive, pkg.manifest, "")
-	}
-	if *download {
-		fmt.Println("Verified package downloaded:", pkg.archive)
-	}
-	return nil
+	return err
 }

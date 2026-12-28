@@ -99,10 +99,14 @@ func otaProbe(exe, want string) error {
 	return nil
 }
 
+func otaBackupPath(target string) string {
+	return target + ".nabu-previous-" + strings.TrimPrefix(version, "v")
+}
+
 // Swap in the same filesystem, retaining the previous version until the
 // installed executable passes its smoke test. Never touch user configuration.
 func otaSwap(target, staged, relative, want string) error {
-	backup := target + ".nabu-previous-" + strings.TrimPrefix(version, "v")
+	backup := otaBackupPath(target)
 	if _, e := os.Lstat(backup); !os.IsNotExist(e) {
 		return errors.New("previous update backup exists; review it before updating")
 	}
@@ -128,7 +132,6 @@ func otaSwap(target, staged, relative, want string) error {
 		}
 		return restore(e)
 	}
-	fmt.Println("Installed", want, ". Previous version retained at", backup)
 	return nil
 }
 func otaCopyExecutable(src, dst string) error {
@@ -157,40 +160,40 @@ func otaInstallTarget(exe string) (string, string) {
 
 // Launch a short-lived copy so Windows can replace the original executable
 // after the update command exits. No elevation or background service is added.
-func otaLaunchInstaller(archive string, manifest []byte, resumeConfig string) error {
+func otaLaunchInstaller(archive string, manifest []byte, resumeConfig string) (string, error) {
 	exe, e := os.Executable()
 	if e != nil {
-		return e
+		return "", e
 	}
 	exe, e = filepath.EvalSymlinks(exe)
 	if e != nil {
-		return e
+		return "", e
 	}
 	target, relative := otaInstallTarget(exe)
 	if resumeConfig != "" && (runtime.GOOS != "windows" || !filepath.IsAbs(resumeConfig)) {
-		return errors.New("invalid agent restart")
+		return "", errors.New("invalid agent restart")
 	}
 	if runtime.GOOS == "darwin" && relative == "" {
-		return errors.New("install the verified macOS app package using Finder")
+		return "", errors.New("install the verified macOS app package using Finder")
 	}
 	root, e := os.UserCacheDir()
 	if e != nil {
-		return e
+		return "", e
 	}
 	dir, e := os.MkdirTemp(filepath.Join(root, "NabuCommander", "updates"), "apply-")
 	if e != nil {
-		return e
+		return "", e
 	}
 	helper := filepath.Join(dir, "installer")
 	if runtime.GOOS == "windows" {
 		helper += ".exe"
 	}
 	if e = otaCopyExecutable(exe, helper); e != nil {
-		return e
+		return "", e
 	}
 	metadata := filepath.Join(dir, "manifest.json")
 	if e = os.WriteFile(metadata, manifest, 0600); e != nil {
-		return e
+		return "", e
 	}
 	args := []string{"update-apply", target, relative, archive, metadata}
 	if resumeConfig != "" {
@@ -199,19 +202,15 @@ func otaLaunchInstaller(archive string, manifest []byte, resumeConfig string) er
 	cmd := exec.Command(helper, args...)
 	logFile, e := os.OpenFile(filepath.Join(dir, "install.log"), os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0600)
 	if e != nil {
-		return e
+		return "", e
 	}
 	defer logFile.Close()
 	cmd.Stdout = logFile
 	cmd.Stderr = logFile
 	if e = cmd.Start(); e != nil {
-		return e
+		return "", e
 	}
-	if resumeConfig != "" {
-		return cmd.Process.Release()
-	}
-	fmt.Println("Verified installer started. Close Commander and stop any running user agent. Installation log:", logFile.Name())
-	return cmd.Process.Release()
+	return logFile.Name(), cmd.Process.Release()
 }
 func otaApply(args []string) error {
 	if len(args) != 4 {

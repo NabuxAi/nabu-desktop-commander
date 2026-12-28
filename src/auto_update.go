@@ -46,6 +46,11 @@ func agentUpdates(ctx context.Context, cfg Config, panel bool) <-chan *otaPackag
 			pkg, err := otaCheck(check, otaHTTP(), true)
 			cancel()
 			delay = time.Hour
+			if errors.Is(err, errNoStableManifest) {
+				// The publisher has not supplied a stable manifest. Do not
+				// retry at the shorter interval for transient failures.
+				continue
+			}
 			if err != nil {
 				if ctx.Err() == nil {
 					log.Printf("automatic update check: %v", err)
@@ -114,7 +119,8 @@ func otaRestartAgent(pkg *otaPackage, config string) error {
 		if e = file.Close(); e != nil {
 			return e
 		}
-		return otaLaunchInstaller(pkg.archive, pkg.manifest, cfg)
+		_, err := otaLaunchInstaller(pkg.archive, pkg.manifest, cfg)
+		return err
 	}
 	if runtime.GOOS != "darwin" {
 		return errors.New("unsupported automatic update platform")
@@ -131,7 +137,11 @@ func otaRestartAgent(pkg *otaPackage, config string) error {
 
 func otaApplyAndResume(args []string) error {
 	if len(args) == 4 {
-		return otaApply(args)
+		if err := otaApply(args); err != nil {
+			return err
+		}
+		fmt.Println("Installed verified package. Previous version retained at", otaBackupPath(args[0]))
+		return nil
 	}
 	if runtime.GOOS != "windows" || len(args) != 5 || args[1] != "" || !filepath.IsAbs(args[0]) || !filepath.IsAbs(args[4]) {
 		return errors.New("invalid update handoff")

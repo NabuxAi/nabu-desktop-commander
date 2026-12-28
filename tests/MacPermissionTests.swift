@@ -18,9 +18,15 @@ enum MacPermissionTests {
         precondition(Access.screen.paneName(on: version(13)) == "Screen Recording")
         precondition(Access.screen.paneName(on: version(27, 3)) == "Screen & System Audio Recording")
         precondition(Access.microphone.paneName(on: version(27, 3)) == "Microphone")
-        precondition(control.settingsURL?.query == "Privacy_Accessibility")
-        precondition(Access.screen.settingsURL?.query == "Privacy_ScreenCapture")
-        precondition(Access.microphone.settingsURL?.query == "Privacy_Microphone")
+        // Foundation on Linux can leave URL.query empty for an opaque
+        // scheme. Check the complete route as well as its parsed anchor.
+        for (access, anchor) in [(control, "Privacy_Accessibility"),
+                                 (Access.screen, "Privacy_ScreenCapture"),
+                                 (Access.microphone, "Privacy_Microphone")] {
+            guard let route = access.settingsURL else { preconditionFailure("Missing Settings route") }
+            precondition(route.absoluteString == "x-apple.systempreferences:com.apple.preference.security?" + anchor)
+            precondition(URLComponents(url: route, resolvingAgainstBaseURL: false)?.query == anchor)
+        }
 
         var fresh = PermissionSetup()
         let order: [Access] = [.microphone, .accessibility, .screen]

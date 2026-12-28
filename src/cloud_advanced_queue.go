@@ -32,3 +32,49 @@ func (g *Gateway) cancelDeniedAdvancedQueue(d *Device) error {
 	}
 	return nil
 }
+
+// The private MCP adapter needs both a current subject/device mapping and
+// the independent capability grant. Never retain the caller's OAuth token.
+func currentPrivateGrant(d *Device, j *Job) bool {
+	if d == nil || j.DeviceID != d.ID || j.Owner == "" || j.Owner != d.Owner || j.Owner != j.CloudSubject {
+		return false
+	}
+	grant, ok := cloudGrantFor(j.CloudSubject)
+	return ok && grant.permits(d.ID) && (j.Operation != "desktop_control" || grant.AllowDeviceCommands)
+}
+
+func advancedUploadAllowed(d *Device, j *Job) bool {
+	if advancedJobCapability(j.Operation) != "" {
+		return advancedJobDispatchAllowed(d, j)
+	}
+	if j.Operation == "desktop_control" && j.CloudAdvancedScope != "" {
+		return desktopControlDispatchAllowed(d, j)
+	}
+	return true
+}
+
+// Called under g.mu on authenticated heartbeats and removal. A later
+// re-authorization must not bring back private bytes from a revoked grant.
+func (g *Gateway) purgeRevokedResults(deviceID string) {
+	d := g.state.Devices[deviceID]
+	for id := range g.cloudAdvancedResults {
+		j := g.state.Jobs[id]
+		if j == nil {
+			delete(g.cloudAdvancedResults, id)
+			continue
+		}
+		if j.DeviceID != deviceID {
+			continue
+		}
+		if j.Operation == downloadsOp {
+			if !downloadsDeviceAllowed(d, j.Owner, j.CloudAdvancedScope) {
+				delete(g.cloudAdvancedResults, id)
+			}
+			continue
+		}
+		if !cloudAdvancedControlEnabled() || !currentPrivateGrant(d, j) ||
+			!advancedDeviceAllowed(d, j.Owner, j.CloudAdvancedScope, j.Operation) {
+			delete(g.cloudAdvancedResults, id)
+		}
+	}
+}

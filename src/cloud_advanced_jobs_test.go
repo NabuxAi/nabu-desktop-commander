@@ -19,6 +19,7 @@ func TestAdvancedJobTargets(t *testing.T){
 func TestAdvancedJobAuthorizationAndResultIsolation(t *testing.T){
  t.Setenv("NABU_CLOUD_ADVANCED_CONTROL","1")
  t.Setenv("NABU_CLOUD_MCP_MODE","")
+ t.Setenv("NABU_MCP_SUBJECT_GRANTS",`{"alice":{"devices":["mac"]}}`)
  t.Setenv("NABU_CLOUD_ADVANCED_GRANTS",`{"alice":{"mac":["files"]},"bob":{"mac":["files"]}}`)
  d:=&Device{ID:"mac",Owner:"alice",OS:"darwin",LastSeen:time.Now(),FileEnabled:true,CloudAdvancedOptIns:[]CloudAdvancedCapability{cloudFiles}}
  j:=&Job{ID:"job",DeviceID:d.ID,Owner:"alice",CloudSubject:"alice",Operation:"advanced_file_read",Path:"test.txt",CloudAdvancedScope:cloudFiles.scope(),CloudAdvancedExpires:time.Now().Add(time.Minute),Started:time.Now(),Timeout:60,Status:"completed"}

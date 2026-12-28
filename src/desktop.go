@@ -24,6 +24,9 @@ func isDesktopOperation(operation string) bool {
 
 // An Explorer/Finder grant must not enable the file transfer APIs.
 func navigationRoot(cfg Config) string {
+	if cfg.navigation != nil {
+		return cfg.navigation.root
+	}
 	if cfg.DesktopFolderRoot != "" {
 		return cfg.DesktopFolderRoot
 	}
@@ -112,13 +115,15 @@ func desktopCommand(ctx context.Context, job *Job, cfg Config) (*exec.Cmd, error
 		u := url.URL{Scheme: "https", Host: "www.google.com", Path: "/search", RawQuery: url.Values{"q": {target}}.Encode()}
 		target = u.String()
 	case "open_folder":
-		path, err := withinRoot(navigationRoot(cfg), target)
+		path, err := navigationDestination(cfg, job)
 		if err != nil {
 			return nil, err
 		}
-		info, err := os.Stat(path)
-		if err != nil || !info.IsDir() {
-			return nil, errors.New("destination must be an existing folder in the configured file root")
+		if runtime.GOOS == "darwin" {
+			if macApplicationFolder(path) {
+				return nil, errors.New("use a locally approved app alias to open an application")
+			}
+			return exec.CommandContext(ctx, "/usr/bin/open", "-a", "/System/Library/CoreServices/Finder.app", path), nil
 		}
 		target = path
 	case "open_app":
@@ -184,7 +189,9 @@ func desktopJob(ctx context.Context, job *Job, cfg Config) Result {
 		cmd.Stderr = &stderr
 		cmd.WaitDelay = 2 * time.Second
 		err = cmd.Run()
-		result.Stderr = stderr.b.String()
+		if job.Operation != "open_folder" {
+			result.Stderr = stderr.b.String()
+		}
 		result.Truncated = stderr.truncated
 		// Windows Explorer can report 1 after handing the folder to an existing process.
 		var exit *exec.ExitError

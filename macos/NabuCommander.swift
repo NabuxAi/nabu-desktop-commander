@@ -50,6 +50,18 @@ struct CommanderProfile: Codable, Identifiable {
     let name: String
 }
 
+// The bundled CLI reports one JSON result. A stale package left in the
+// cache must never cause a relaunch, a quit, or an open-in-Finder action.
+private struct UpdateReport: Decodable, Sendable {
+    enum State: String, Decodable, Sendable {
+        case current, available, downloaded, installed, error
+        case noManifest = "no_manifest"
+        case installerStarted = "installer_started"
+    }
+    let state: State
+    let message: String
+}
+
 @MainActor final class SetupModel: ObservableObject {
     @Published var profiles: [CommanderProfile] = [CommanderProfile(id:"default",name:"Default account")]
     @Published var activeProfile = "default"
@@ -136,6 +148,7 @@ struct CommanderProfile: Codable, Identifiable {
         releasedID = nil
         lastDeviceID = nil
         lastProbe = .distantPast
+        workspace = nil
         activeProfile = id
         refreshCloudPermissions()
         persistProfiles()
@@ -155,12 +168,18 @@ struct CommanderProfile: Codable, Identifiable {
     }
     @Published var permissions: [Access: Bool] = [:]
     @Published var workspace: URL?
+    @Published var allowFinder = false
+    @Published private(set) var reportedVersion: String?
+    @Published private(set) var reportedFolder: String?
+    private var folderLease: FileHandle?
+    private var folderPolicyEnabled = true
     @Published var settingsIssue: String?
     @Published var gatewayStatus = "Not checked"
     @Published var deviceStatus = "Not connected"
     @Published var deviceOnline = false
     @Published var updateStatus = "Not checked"
     @Published var updateBusy = false
+    @Published private(set) var missingStableManifest = false
     @Published var automaticUpdates = (UserDefaults.standard.object(forKey: "commander.autoUpdate") as? Bool) ?? true {
         didSet { UserDefaults.standard.set(automaticUpdates, forKey: "commander.autoUpdate") }
     }
@@ -306,7 +325,17 @@ struct CommanderProfile: Codable, Identifiable {
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
         panel.message = "Choose only the project folder you want Commander to use."
-        if panel.runModal() == .OK { workspace = panel.url }
+        if panel.runModal() == .OK, let item = panel.url {
+            let folder = item.resolvingSymlinksInPath().standardizedFileURL
+            guard folder.path != "/",
+                  let values = try? folder.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey]),
+                  values.isDirectory == true, values.isPackage != true else {
+                message = "Choose an ordinary project folder inside a drive."
+                return
+            }
+            workspace = folder
+            allowFinder = false
+        }
     }
     func checkGateway() async {
         healthGeneration += 1
@@ -335,6 +364,7 @@ struct CommanderProfile: Codable, Identifiable {
             if !FileManager.default.fileExists(atPath: config.path) {
                 deviceOnline = false
                 deviceStatus = "Not linked"
+                folderPolicyEnabled = true
                 checkedEnrollment = true
                 return
             }
@@ -365,6 +395,7 @@ struct CommanderProfile: Codable, Identifiable {
                 deviceStatus = "Could not verify device"; return
             }
             checkedEnrollment = true
+            folderPolicyEnabled = credentials["allow_desktop_navigation"] as? Bool == true
             if lastDeviceID != id {
                 detected = nil
                 releasedID = nil
@@ -372,7 +403,17 @@ struct CommanderProfile: Codable, Identifiable {
             }
             lastDeviceID = linked ? id : nil
             deviceOnline = linked && online
+            reportedVersion = nil
+            reportedFolder = nil
             if deviceOnline {
+                let response = reply as? HTTPURLResponse
+                if let v = response?.value(forHTTPHeaderField: "X-Nabu-Agent-Version"),
+                   v.range(of: #"^v?[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(-[A-Za-z0-9.-]{1,32})?$"#, options: .regularExpression) != nil {
+                    reportedVersion = v
+                }
+                if let state = response?.value(forHTTPHeaderField: "X-Nabu-Open-Folder"), state == "on" || state == "off" {
+                    reportedFolder = state
+                }
                 deviceStatus = connector?.isRunning == true ? "Connected" : "Connected via another agent"
                 if let checks = state["diagnostic"] {
                     deviceStatus += checks ? " · system checks on" : " · system checks off"
@@ -422,26 +463,35 @@ struct CommanderProfile: Codable, Identifiable {
         updateStatus = download ? "Downloading verified package…" : "Checking for updates…"
         let process = Process()
         process.executableURL = executable
-        process.arguments = automatic ? ["update", "--apply-app"] : install ? ["update","--install"] : download ? ["update", "--download"] : ["update"]
+        let action: [String] = automatic ? ["--apply-app"] : install ? ["--install"] : download ? ["--download"] : []
+        process.arguments = ["update", "--json"] + action
         let pipe = Pipe()
         process.standardOutput = pipe
-        process.standardError = pipe
+        // The structured result includes failure details. Do not mix a
+        // second, timestamped copy from the CLI log into the JSON stream.
+        process.standardError = FileHandle.nullDevice
         process.terminationHandler = { [weak self] finished in
             let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            let output = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            let success = finished.terminationStatus == 0
+            let result = try? JSONDecoder().decode(UpdateReport.self, from: data)
+            let success = finished.terminationReason == .exit && finished.terminationStatus == 0
             Task { @MainActor in
-                if automatic && success && output.components(separatedBy: .newlines).contains(where: { $0.hasPrefix("Installed ") }) {
-                    self?.reopenVerifiedApp()
+                guard let self = self else { return }
+                self.missingStableManifest = result?.state == .noManifest
+                if automatic && success && result?.state == .installed {
+                    self.reopenVerifiedApp()
                     return
                 }
-                if automatic && !success { self?.nextAutomaticCheck = Date().addingTimeInterval(900) }
-                self?.updateBusy = false
-                self?.updateStatus = output.isEmpty ? (success ? "Update check complete" : "Update unavailable") : output
-                if success && install && output.contains("Verified installer started") {
-                    self?.stopConnector()
+                if self.missingStableManifest {
+                    self.nextAutomaticCheck = Date().addingTimeInterval(3600)
+                } else if automatic && (!success || result == nil) {
+                    self.nextAutomaticCheck = Date().addingTimeInterval(900)
+                }
+                self.updateBusy = false
+                self.updateStatus = result?.message ?? "Could not read the update result. Check the installed app and try again."
+                if success && install && result?.state == .installerStarted {
+                    self.stopConnector()
                     NSApplication.shared.terminate(nil)
-                } else if success && download {
+                } else if success && download && result?.state == .downloaded {
                     if let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first {
                         NSWorkspace.shared.open(root.appendingPathComponent("NabuCommander/updates"))
                     }
@@ -449,6 +499,8 @@ struct CommanderProfile: Codable, Identifiable {
             }
         }
         do { try process.run() } catch {
+            missingStableManifest = false
+            if automatic { nextAutomaticCheck = Date().addingTimeInterval(900) }
             updateBusy = false
             updateStatus = error.localizedDescription
         }
@@ -629,6 +681,30 @@ struct CommanderProfile: Codable, Identifiable {
         let resumeHere = canTakeOver
         var args = resumeHere ? ["agent", "--config", profileConfig(activeProfile).path] : [legacy ? "verify" : "connect", "--profile", activeProfile]
         if !resumeHere && useChrome { args.append("--chrome") }
+        var folderPipe: Pipe?
+        if allowFinder {
+            guard !legacy || resumeHere else {
+                message = "Disconnect the previous login agent before sharing a Finder folder."
+                return
+            }
+            guard folderPolicyEnabled else {
+                message = "Desktop navigation is disabled in this profile. Turn off Finder to connect without it."
+                return
+            }
+            guard let workspace, var data = try? JSONEncoder().encode(workspace.path), data.count < 4096 else {
+                message = "Choose the project folder again before connecting."
+                return
+            }
+            let pipe = Pipe()
+            data.append(10)
+            do { try pipe.fileHandleForWriting.write(contentsOf: data) } catch {
+                message = "Could not start a private folder session."
+                return
+            }
+            folderPipe = pipe
+            process.standardInput = pipe
+            args.append("--folder-stdin")
+        }
         if sshEnabled {
             guard !legacy || resumeHere else { message = "Disconnect the legacy agent before starting an SSH session."; return }
             guard sshAlias.range(of: #"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}\z"#, options: .regularExpression) != nil else {
@@ -643,6 +719,7 @@ struct CommanderProfile: Codable, Identifiable {
             Task { @MainActor in
                 guard let self = self, self.connector === finished else { return }
                 self.clearSSH()
+                self.endFolderSession()
                 self.connectorActive = false
                 if finished.terminationStatus != 0 && finished.terminationReason == .exit {
                     self.message = "The local agent exited. Check your connection and local settings."
@@ -652,6 +729,7 @@ struct CommanderProfile: Codable, Identifiable {
         do {
             try process.run()
             connector = process
+            folderLease = folderPipe?.fileHandleForWriting
             connectorActive = true
             detected = nil
             if resumeHere { releaseTime = nil; openPortal() }
@@ -662,8 +740,14 @@ struct CommanderProfile: Codable, Identifiable {
         sshDeploy = false
         sshAlias = ""
     }
+    private func endFolderSession() {
+        try? folderLease?.close()
+        folderLease = nil
+        allowFinder = false
+    }
     func stopConnector() {
         clearSSH()
+        endFolderSession()
         if connector?.isRunning == true { connector?.interrupt() }
         healthGeneration += 1
         deviceOnline = false
@@ -982,6 +1066,7 @@ struct MainView: View {
                 VStack(alignment:.leading) { Text("Project workspace").font(.headline); Text(model.workspace?.path ?? "No folder chosen").font(.caption).foregroundStyle(.secondary) }
                 Spacer()
                 Button("Choose folder") { model.chooseWorkspace() }
+                    .disabled(model.connectorActive || model.profileBusy)
             }.modifier(AuroraGlass(tint:auroraCyan))
             HStack {
                 Button("Check again") { model.foregroundCheck() }
@@ -1002,6 +1087,29 @@ struct MainView: View {
             }
         }
     }
+    private var localConnectionInfo: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            let build = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
+            let profile = model.profiles.first(where: { $0.id == model.activeProfile })?.name ?? "Unknown"
+            Text("App " + build + " · Local profile " + profile).font(.subheadline.bold())
+            Text(Bundle.main.bundlePath).textSelection(.enabled)
+            if model.deviceOnline {
+                Text("Reported agent " + (model.reportedVersion ?? "unknown") + " · Folder navigation " + (model.reportedFolder ?? "unknown"))
+            }
+        }.font(.caption).foregroundStyle(.secondary)
+    }
+    private var finderSession: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Button("Choose folder…") { model.chooseWorkspace() }
+                Text(model.workspace?.path ?? "No project folder selected").font(.caption).textSelection(.enabled)
+            }
+            Toggle("Allow Finder to open this folder and its subfolders for this connection", isOn: $model.allowFinder)
+                .disabled(model.workspace == nil)
+            Text("Use . for the chosen folder. This option grants no file reading or writing. Disconnect to end it.")
+                .font(.caption).foregroundStyle(.secondary)
+        }.disabled(model.connectorActive || model.profileBusy || model.deviceOnline)
+    }
     private var connection: some View {
         VStack(alignment:.leading,spacing:16) {
             Text("Connection").font(.largeTitle.bold())
@@ -1009,6 +1117,7 @@ struct MainView: View {
                 .task { await model.inspectAgent() }
             Label(model.deviceStatus,systemImage:"circle.fill").foregroundStyle(model.deviceOnline ? mint : .secondary)
             Text("Cloud gateway • link.nabuxai.com").foregroundStyle(.secondary)
+            localConnectionInfo
             if model.deviceOnline && !model.connectorActive {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Previous connection").font(.headline)
@@ -1038,6 +1147,7 @@ struct MainView: View {
             }.modifier(AuroraGlass(tint: auroraViolet))
 
             VStack(alignment:.leading,spacing:8) {
+                finderSession
                 Toggle("SSH tasks for this connection", isOn:$model.sshEnabled)
                     .onChange(of:model.sshEnabled) { enabled in if !enabled { model.sshDeploy = false } }
                 if model.sshEnabled {
@@ -1088,11 +1198,20 @@ struct MainView: View {
             if model.hasUpdateKey {
                 Toggle("Install verified updates automatically when idle", isOn: $model.automaticUpdates)
                     .disabled(model.updateBusy)
-                Text(model.updateStatus).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                if model.missingStableManifest && !model.updateBusy {
+                    Label("Waiting for a signed release", systemImage: "clock").font(.headline)
+                    if model.automaticUpdates {
+                        Text("Commander will check again in about an hour when idle.").font(.caption)
+                    }
+                    Link("View releases on GitHub", destination: URL(string: "https://github.com/NabuxAi/nabu-desktop-commander/releases")!)
+                }
+                Text(model.updateStatus).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                 HStack {
-                    Button("Check for updates") { model.checkUpdate() }
+                    Button(model.missingStableManifest ? "Check again" : "Check for updates") { model.checkUpdate() }
                     Button("Download verified update") { model.checkUpdate(download:true) }
+                        .disabled(model.missingStableManifest)
                     Button("Install update") { model.checkUpdate(download:true,install:true) }
+                        .disabled(model.missingStableManifest)
                 }.disabled(model.updateBusy)
                 Text("Packages are verified before installation. The previous version is retained for recovery.").font(.caption).foregroundStyle(.secondary)
             } else {

@@ -74,9 +74,14 @@ def classify(exe, args, profile):
         options = tail[len(prefix):]
         if prefix.startswith("connect") and options.startswith(" --chrome"):
             options = options[len(" --chrome"):]
-        if tail.startswith(prefix) and (not options or
-                re.fullmatch(r" (?:--panel|--ssh-host [a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}(?: --ssh-deploy)?)", options)):
-            return "Pilot" if tail.endswith(" --panel") else "Commander"
+        if not tail.startswith(prefix):
+            continue
+        if options == " --panel" and prefix.startswith("agent"):
+            return "Pilot"
+        if options.startswith(" --folder-stdin"):
+            options = options[len(" --folder-stdin"):]
+        if not options or re.fullmatch(r" --ssh-host [a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}(?: --ssh-deploy)?", options):
+            return "Commander"
     return None
 
 
