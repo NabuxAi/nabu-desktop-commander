@@ -24,21 +24,17 @@ From the repository root on Linux or macOS, run the following command.
 sh ./run.sh
 ```
 
-Leave it running. Open a **second private terminal** in the same folder under the same account and read the sign-in token.
+Leave it running and **use the URL printed in the terminal**. Commander tries port `8787` on `127.0.0.1` and automatically picks another free loopback port if needed. To require one specific port, start with `sh ./run.sh local --port 8877` instead. An explicit port stays fixed and startup fails if it is busy.
+
+Open a second private terminal on the same host, under the same user, and run the displayed token command. From the source folder, use this equivalent command.
 
 ```sh
 sh ./run.sh local --show-token
 ```
 
-Open [the dashboard](http://127.0.0.1:8787/) and paste the token into **Administrator token**. The dashboard starts empty. Choose **Enroll a new device**, name the device, review the permissions and save `agent.json` on the agent machine. The [product page](http://127.0.0.1:8787/landing) includes English and Persian instructions.
+For a remote Linux server, run the printed SSH command on your own computer. Replace `user@server` with your SSH destination and keep the tunnel open. Leave the HTTP port private.
 
-To run the gateway on a remote Linux server, use the two commands above on that server. On your own computer, replace `user@server` with your SSH destination and keep this tunnel open.
-
-```sh
-ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8787:127.0.0.1:8787 user@server
-```
-
-Use the same dashboard URL locally. The HTTP listener remains on the server’s loopback interface. Keep port 8787 off the public internet.
+Open the printed URL and paste the token into **Administrator token**. Choose **Enroll a new device**, name it, review its permissions and save `agent.json` on the agent machine. The same host and port serve English and Persian instructions at `/landing`.
 
 ### Run the enrolled agent
 
@@ -70,7 +66,7 @@ tar -xzf Nabu-Linux.tar.gz
 ./nabu-linux/nabu
 ```
 
-In the second terminal run `./nabu-linux/nabu local --show-token`. For direct cloud pairing run `./nabu-linux/nabu connect --no-browser`. The launcher selects amd64 or arm64 automatically.
+Inside `nabu-linux/`, `./nabu` selects amd64 or arm64 and uses the same automatic port selection. Follow the printed URL and SSH instructions. Run `./nabu local --show-token` in a second private terminal in that folder. For cloud pairing use `./nabu connect --no-browser` instead.
 
 A trusted executable built from this revision runs without Go or a desktop. To build a Linux amd64 binary on a development machine, use the following command. For ARM64, change `GOARCH` to `arm64`.
 
@@ -90,7 +86,7 @@ Transfer the executable to the matching host and run `chmod +x ./nabu-commander`
 
 ## Gateway
 
-For an existing private deployment, configure `NABULINK_ADMIN_TOKEN` with a strong independent token and run `sh ./run.sh gateway --listen 127.0.0.1:8787 --state ./data/state.json`. On Windows use the same `gateway` arguments with the executable. Private mode serves the administrator dashboard at `/`. With `NABU_CLOUD_MCP_MODE=public`, the product page is at `/` and NabuAuth sign-in at `/connect`. Route the embedded assets under `/web/` through your proxy. Keep administrator APIs private.
+For an existing private deployment, configure `NABULINK_ADMIN_TOKEN` with a strong independent token and run `sh ./run.sh gateway --listen 127.0.0.1:8787 --state ./data/state.json`. On Windows use the same `gateway` arguments with the executable. Private mode serves the administrator dashboard at `/`. With `NABU_CLOUD_MCP_MODE=public`, the product page is at `/` and NabuAuth sign-in at `/connect`. Forward both UI routes with their query strings intact. Public assets use `/?asset=…` and the Pilot board uses `/?view=pilot`. Keep administrator APIs private.
 
 | Task | Guide |
 | --- | --- |
@@ -103,7 +99,7 @@ For an existing private deployment, configure `NABULINK_ADMIN_TOKEN` with a stro
 
 ## Desktop downloads
 
-The default Go source version is `0.6.0`, the Mac app build defaults to `0.6.5`, and Pilot source is `0.7.0-beta.20`. These numbers identify different components. The archived downloads below predate the terminal launcher, server pairing and redesigned dashboard. Use this source revision for those features.
+The default Go source version is `0.6.0`, the Mac app build defaults to `0.6.6`, and Pilot source is `0.7.0-beta.20`. These numbers identify different components. The archived downloads below predate the terminal launcher, server pairing and redesigned dashboard. Use this source revision for those features.
 
 | Choose one | Windows | macOS |
 | --- | --- | --- |
@@ -115,6 +111,18 @@ The default Go source version is `0.6.0`, the Mac app build defaults to `0.6.5`,
 These cross-compiled previews are unsigned by a publisher and have not been tested on physical Windows or Mac devices. They are for manual installation. Verify the checksum and extract the entire ZIP.
 
 ## Updates
+
+### Upgrade a local Mac build
+
+For a compatible, locally built, ad-hoc signed app you own (0.6.5 or earlier), run this from the new source folder without `sudo`.
+
+```sh
+bash Upgrade-Mac.command
+```
+
+Review the destination and choose **Upgrade and reopen**. The upgrade to 0.6.6 keeps your profiles and the existing public verification key or manual update mode. **Developer ID installations must wait for a verified release from the same publisher.** See [Mac prerequisites and recovery](macos/README.md#upgrade-a-local-mac-app).
+
+### Check the command-line build
 
 ```sh
 sh ./run.sh version

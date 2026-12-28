@@ -18,28 +18,22 @@ In another terminal on the same host, use `./nabu-commander local --show-token`.
 Start the gateway and leave the terminal open.
 
 ```sh
-sh ./run.sh local
+sh ./run.sh
 ```
 
-In a second private terminal on the same machine, under the same user, read the dashboard token.
+The Linux portable bundle uses `./nabu` inside its extracted `nabu-linux/` folder. Both launchers try `127.0.0.1:8787` and automatically select a free loopback port if 8787 is busy. **Use the URL printed at startup**, including its actual port.
 
-```sh
-sh ./run.sh local --show-token
-```
+In a second private terminal on the same host and under the same user, run the printed token command. From the source folder you can also run `sh ./run.sh local --show-token`. Inside the portable folder use `./nabu local --show-token`.
 
-Open [the dashboard](http://127.0.0.1:8787/) and paste the token into the administrator sign-in field. The [product page](http://127.0.0.1:8787/landing) and [Pilot board](http://127.0.0.1:8787/pilot) are served by the same process. Confirm reachability with `curl -fsS http://127.0.0.1:8787/health`. The health endpoint returns `{"status":"ok"}` without requiring a token.
+For a remote server, run the printed SSH command on **your own computer**. Substitute your SSH destination for `user@server` and keep the tunnel open. If the local end is busy, change only the first port in the forwarding rule and use that port in your browser. Leave the server’s HTTP port private.
 
-The server binds to IPv4 loopback only. To use a remote Linux host, start Commander there, then run this on **your own computer**, substituting your SSH username and host. Keep the tunnel open while using the same dashboard URL in your browser.
+Open the dashboard and paste the token into **Administrator token**. On the same host and port, `/landing` shows the product page, `/pilot` opens the board, and `/health` returns `{"status":"ok"}` without authentication.
 
-```sh
-ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8787:127.0.0.1:8787 user@server
-```
-
-If the port is busy, choose another port such as `sh ./run.sh local --port 8877`. Use that port in the URL, SSH tunnel and device profile. No inbound HTTP firewall rule is needed. Do not expose the administrator console on a public interface.
+To keep a stable address for an enrolled agent, choose an explicit port with `sh ./run.sh local --port 8877` or `./nabu local --port 8877`. Startup fails if that port is busy. If you change the listening port, update the SSH tunnel and the agent’s server URL.
 
 ### Enroll an agent
 
-The gateway starts empty. To connect an authorized device, enroll it from the private dashboard. Save the downloaded `agent.json` on the machine that will run the agent. Inspect its server URL and permissions before starting. A profile with `http://127.0.0.1:8787` points to the agent's own machine, so run this agent on the gateway host or set up a tunnel on the agent host. For a separate networked device, configure an HTTPS gateway URL with a trusted certificate.
+The gateway starts empty. To connect an authorized device, enroll it from the private dashboard. Save the downloaded `agent.json` on the machine that will run the agent. Inspect its server URL and permissions before starting. A profile with a `127.0.0.1` address points to the agent's own machine, so run this agent on the gateway host or set up a tunnel on the agent host. For a separate networked device, configure an HTTPS gateway URL with a trusted certificate.
 
 ```sh
 chmod 600 ./agent.json

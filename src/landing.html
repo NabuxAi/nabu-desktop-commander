@@ -122,7 +122,7 @@ if(/^#verify=[a-f0-9]{64}$/.test(location.hash)) location.replace('/connect'+loc
 const byId=id=>document.getElementById(id);
 const choices=Array.from(document.querySelectorAll('[data-cmd]'));
 const hints=[
-  ['Open http://127.0.0.1:8787 in your browser.','در مرورگر این نشانی را باز کنید‌ ‎http://127.0.0.1:8787'],
+  ['Open the URL printed in the terminal. If port 8787 is busy, Commander picks a free port.','نشانی چاپ‌شده در ترمینال را باز کنید. اگر پورت ۸۷۸۷ مشغول باشد، برنامه یک پورت آزاد انتخاب می‌کند.'],
   ['Verify the private link on a second device within 10 minutes.','لینک خصوصی را تا ۱۰ دقیقه روی دستگاه دیگری تأیید کنید.'],
   ['Use the private agent.json you saved during enrollment.','از فایل خصوصی agent.json که موقع ثبت دستگاه ذخیره کردید استفاده کنید.']
 ];

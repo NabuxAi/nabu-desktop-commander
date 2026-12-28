@@ -18,7 +18,7 @@ import (
 // credentials into the environment, argv, a browser URL or the server log.
 func localGateway(args []string) error {
 	flags := flag.NewFlagSet("local", flag.ContinueOnError)
-	port := flags.Int("port", 8787, "dashboard port on 127.0.0.1")
+	port := flags.Int("port", 8787, "fixed port on 127.0.0.1 (if omitted, automatically switch when busy)")
 	dir := flags.String("data-dir", "", "private state directory (default: nabu-commander/local under the user config directory)")
 	show := flags.Bool("show-token", false, "print the existing administrator token and exit")
 	if err := flags.Parse(args); err != nil {
@@ -70,14 +70,25 @@ func localGateway(args []string) error {
 	if err != nil {
 		return err
 	}
-	addr := fmt.Sprintf("127.0.0.1:%d", *port)
-	server, err := gatewayServer(addr, state, admin)
+	// An explicit --port 8787 is just as strict as any other requested port.
+	auto := true
+	flags.Visit(func(f *flag.Flag) {
+		if f.Name == "port" {
+			auto = false
+		}
+	})
+	listener, err := listenLocalDashboard(*port, auto)
 	if err != nil {
 		return err
 	}
-	listener, err := net.Listen("tcp4", addr)
+	addr := listener.Addr().String()
+	server, err := gatewayServer(addr, state, admin)
 	if err != nil {
+		listener.Close()
 		return err
+	}
+	if listener.Addr().(*net.TCPAddr).Port != *port {
+		fmt.Fprintf(os.Stderr, "Port %d is busy. Using a free loopback port for this session. Sign in at the URL below.\n", *port)
 	}
 	fmt.Fprintf(os.Stderr, "Nabu Commander %s   http://%s/\n", version, addr)
 	fmt.Fprintf(os.Stderr, "Admin token file: %q\n", key)
@@ -90,6 +101,16 @@ func localGateway(args []string) error {
 	fmt.Fprintf(os.Stderr, "SSH tunnel from your computer: ssh -N -L %s:%s user@server\n", addr, addr)
 	fmt.Fprintln(os.Stderr, "Press Ctrl+C to stop the gateway.")
 	return server.Serve(listener)
+}
+
+// Bind directly instead of probing for a free port, so another process cannot
+// take the dashboard address between port selection and serving requests.
+func listenLocalDashboard(port int, auto bool) (net.Listener, error) {
+	listener, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", port))
+	if auto && errors.Is(err, syscall.EADDRINUSE) {
+		return net.Listen("tcp4", "127.0.0.1:0")
+	}
+	return listener, err
 }
 
 // A gateway rewrites its state file atomically. Lock the containing directory

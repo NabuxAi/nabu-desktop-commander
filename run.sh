@@ -7,8 +7,8 @@ case "${1-}" in
     -h|--help|help)
         cat <<'USAGE'
 Nabu Commander · Linux / macOS · Go 1.25+
-  sh run.sh                              Start the private dashboard on 127.0.0.1:8787
-  sh run.sh local --port 8788            Use another loopback port
+  sh run.sh                              Start locally on port 8787 or a free port if busy
+  sh run.sh local --port 8788            Require this exact loopback port
   sh run.sh local --show-token           Print the private dashboard key and exit
   sh run.sh connect --no-browser         Pair with Nabu Cloud using a separate browser
   sh run.sh agent --config ./agent.json  Connect an enrolled agent in the foreground

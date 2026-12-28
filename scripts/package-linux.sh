@@ -31,12 +31,16 @@ Nabu Commander | Linux portable preview | amd64 and arm64
 Run from this folder. This development build has no publisher signature.
 No Go toolchain, desktop app, root privileges or system services required.
 
-  ./nabu                          Start a private dashboard at http://127.0.0.1:8787
+  ./nabu                          Try 127.0.0.1:8787, then a free port if busy
+  ./nabu local --port 8877        Require this exact port or exit
   ./nabu local --show-token       Read your sign-in key in a second private terminal
   ./nabu agent --config FILE      Run the enrolled device in the foreground
   ./nabu connect --no-browser     Pair to a Nabu account using a second browser
   ./nabu update --status          Inspect the local build offline
 
+Use the dashboard URL printed at startup. On a remote server, copy the printed SSH
+command to your own computer, replace user@server and leave the tunnel open.
+Read the token in a second private terminal on the gateway host as the same user.
 For the enclosed guides, use ./nabu instead of sh ./run.sh.
 Press Ctrl+C to stop. Keep sign-in keys, agent.json and verification links private.
 TEXT
