@@ -15,6 +15,9 @@ xcrun swiftc -swift-version 5 -parse-as-library -O -target "$(uname -m)-apple-ma
 # Pilot overlay helper, inside the bundle.
 xcrun swiftc -swift-version 5 -parse-as-library -O -target "$(uname -m)-apple-macos13.0" NabuPilotHUD.swift -o "$app/Contents/MacOS/nabu-pilot-hud"
 mkdir -p "$app/Contents/Resources"
+for resource in agent_session.py Disconnect-Nabu.ps1 setup_chrome.py; do
+  install -m 644 "$resource" "$app/Contents/Resources/$resource"
+done
 tmp=$(mktemp -d)
 trap 'rm -r "$tmp"' EXIT
 qlmanage -t -s 1024 -o "$tmp" ../assets/commander-icon.svg >/dev/null 2>&1

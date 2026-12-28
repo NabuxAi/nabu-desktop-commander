@@ -140,6 +140,7 @@ func connectDesktopProfile(launchOnly bool,args []string) error {
  flags := flag.NewFlagSet("connect",flag.ContinueOnError)
  var ssh sshSession
  ssh.flags(flags)
+ chrome := flags.Bool("chrome", false, "open the macOS account verification page in Google Chrome")
  profile := flags.String("profile","default","local account profile")
  if err:=flags.Parse(args);err!=nil{return err}
  if err:=ssh.activate();err!=nil{return err}
@@ -218,7 +219,12 @@ func connectDesktopProfile(launchOnly bool,args []string) error {
 		}
 		address += "#verify=" + reply.Verify
 	}
-	if err = openLink(address); err != nil {
+	if runtime.GOOS == "darwin" && *chrome {
+		err = exec.Command("/usr/bin/open", "-b", "com.google.Chrome", address).Run()
+	} else {
+		err = openLink(address)
+	}
+	if err != nil {
 		return fmt.Errorf("open the verification browser: %w", err)
 	}
 	// Existing profiles can also need a new browser confirmation. Opening
