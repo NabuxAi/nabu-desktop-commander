@@ -17,19 +17,25 @@ elif [[ "${SIGN_IDENTITY:--}" != "-" ]]; then
 else
   echo "Manual updates only. This local build has no pinned release public key."
 fi
+# The stable publisher builds and probes both Mac architectures on Apple Silicon.
+case "${NABU_MAC_ARCH:-$(uname -m)}" in
+  amd64|x86_64) arch=amd64; cpu=x86_64 ;;
+  arm64) arch=arm64; cpu=arm64 ;;
+  *) echo "Unsupported Mac architecture." >&2; exit 1 ;;
+esac
 out="${1:-$PWD/dist}"
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
 mkdir -p "$out"
 app="$out/Nabu Desktop Commander.app"
 mkdir -p "$app/Contents/MacOS"
-(cd ../src && go build -trimpath -ldflags "-X main.version=${NABU_RELEASE_VERSION:-0.6.5} -X main.updatePublicKey=${OTA_PUBLIC_KEY:-}" -o "$app/Contents/MacOS/nabu-commander" .)
+(cd ../src && GOOS=darwin GOARCH="$arch" CGO_ENABLED=0 go build -trimpath -ldflags "-X main.version=${NABU_RELEASE_VERSION:-0.6.6} -X main.updatePublicKey=${OTA_PUBLIC_KEY:-}" -o "$app/Contents/MacOS/nabu-commander" .)
 cp Info.plist "$app/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${NABU_RELEASE_VERSION:-0.6.5}" "$app/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${NABU_RELEASE_VERSION:-0.6.6}" "$app/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist"
-xcrun swiftc -D "$update_mode" -swift-version 5 -parse-as-library -O -target "$(uname -m)-apple-macos13.0" PermissionRoutes.swift NabuCommander.swift -o "$app/Contents/MacOS/NabuCommander"
+xcrun swiftc -D "$update_mode" -swift-version 5 -parse-as-library -O -target "$cpu-apple-macos13.0" PermissionRoutes.swift NabuCommander.swift -o "$app/Contents/MacOS/NabuCommander"
 # Pilot overlay helper, inside the bundle.
-xcrun swiftc -swift-version 5 -parse-as-library -O -target "$(uname -m)-apple-macos13.0" NabuPilotHUD.swift -o "$app/Contents/MacOS/nabu-pilot-hud"
+xcrun swiftc -swift-version 5 -parse-as-library -O -target "$cpu-apple-macos13.0" NabuPilotHUD.swift -o "$app/Contents/MacOS/nabu-pilot-hud"
 mkdir -p "$app/Contents/Resources"
 for resource in agent_session.py Disconnect-Nabu.ps1 setup_chrome.py; do
   install -m 644 "$resource" "$app/Contents/Resources/$resource"

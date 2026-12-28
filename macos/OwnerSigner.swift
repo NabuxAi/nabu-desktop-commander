@@ -44,8 +44,8 @@ func ownerKey(create: Bool) throws -> SigningKey {
 
 func run() throws {
     let args = Array(CommandLine.arguments.dropFirst())
-    guard let operation = args.first, ["prepare", "sign"].contains(operation) else {
-        fail("Expected prepare or sign.")
+    guard let operation = args.first, ["prepare", "sign", "sign-release"].contains(operation) else {
+        fail("Expected prepare, sign or sign-release.")
     }
     let home = FileManager.default.homeDirectoryForCurrentUser
     let folder = home.appendingPathComponent("Library/Application Support/NabuCommander/Publisher")
@@ -71,20 +71,30 @@ func run() throws {
         return
     }
     guard expected == publicKey, args.count == 4,
-          args[1].range(of: #"^[0-9]+\.[0-9]+\.[0-9]+$"#, options: .regularExpression) != nil,
-          ["amd64", "arm64"].contains(args[2]) else { fail("Invalid release parameters.") }
-    let target = "darwin-" + args[2]
-    let name = "nabu-commander-" + target + ".zip"
+          args[1].range(of: #"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$"#, options: .regularExpression) != nil
+    else { fail("Invalid release parameters.") }
+    let targets: [String]
+    if operation == "sign-release" {
+        guard args[2] == "all" else { fail("Expected all six release archives.") }
+        targets = ["darwin-amd64", "darwin-arm64", "linux-amd64", "linux-arm64", "windows-amd64", "windows-arm64"]
+    } else {
+        guard ["amd64", "arm64"].contains(args[2]) else { fail("Invalid Mac architecture.") }
+        targets = ["darwin-" + args[2]]
+    }
     let out = URL(fileURLWithPath: args[3], isDirectory: true)
-    let file = out.appendingPathComponent(name)
-    let info = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
-    guard info.isRegularFile == true, info.isSymbolicLink == false,
-          let size = info.fileSize, size > 0, size <= 512 * 1024 * 1024 else { fail("Invalid update archive.") }
-    let data = try Data(contentsOf: file, options: .mappedIfSafe)
-    let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-    let asset: [String: Any] = ["name": name, "size": size, "sha256": hash]
+    var assets = [String: [String: Any]]()
+    for target in targets {
+        let name = "nabu-commander-" + target + ".zip"
+        let file = out.appendingPathComponent(name)
+        let info = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+        guard info.isRegularFile == true, info.isSymbolicLink == false,
+              let size = info.fileSize, size > 0, size <= 512 * 1024 * 1024 else { fail("Invalid update archive.") }
+        let data = try Data(contentsOf: file, options: .mappedIfSafe)
+        let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        assets[target] = ["name": name, "size": size, "sha256": hash]
+    }
     let expires = ISO8601DateFormatter().string(from: Date().addingTimeInterval(90 * 86400))
-    let manifest: [String: Any] = ["version": args[1], "expires": expires, "assets": [target: asset]]
+    let manifest: [String: Any] = ["version": args[1], "expires": expires, "assets": assets]
     let payload = try JSONSerialization.data(withJSONObject: manifest, options: [.sortedKeys])
     let signature = try key.signature(for: payload)
     guard key.publicKey.isValidSignature(signature, for: payload) else { fail("Signature verification failed.") }

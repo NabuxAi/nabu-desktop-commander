@@ -1,12 +1,13 @@
 #!/bin/bash
-# Mac builder. Existing installations, profiles and login agents are untouched.
+# Only the reviewed --upgrade mode replaces an app. Profiles and login agents stay in place.
 set -euo pipefail
 cd "$(dirname "$0")"
-version=0.6.5
+version=0.6.6
 mode="${1:-}"
 [[ -n "$mode" ]] || mode=--preview
 case "$mode" in
     --preview) label="Local preview" ;;
+    --upgrade) label="Upgrade a local build" ;;
     --owner-sign) label="OTA publisher" ;;
     --ci) label="CI verification" ;;
     *) echo "Unknown Mac build mode" >&2; exit 2 ;;
@@ -61,6 +62,16 @@ done
 "$python" --version
 go version
 
+if [[ "$mode" = --upgrade ]]; then
+    unset NABU_MAC_ARCH
+    phase="checking the installed app and its signing identity"
+    plan=$("$python" -I -B macos/upgrade.py "$version")
+    [[ "$plan" =~ ^[0-9a-f]{64}: ]] || fail "Could not verify the installed app."
+    # Preserve only the public pin read from this exact installation.
+    printf -v OTA_PUBLIC_KEY '%s' "${plan#*:}"
+    export OTA_PUBLIC_KEY
+fi
+
 phase="testing the Commander agent"
 echo "[1/5] $phase"
 checks="$out/agent-checks.log"
@@ -74,6 +85,7 @@ phase="checking accounts, permissions and package validation"
 echo "[2/5] $phase"
 "$python" tests/test_mac_connection.py Session ChromeSetup
 "$python" tests/test_mac_update_mode.py
+"$python" tests/test_mac_upgrade.py
 "$python" tests/test_mac_permissions.py
 "$python" tests/test_owner_build.py
 (cd ink && "$python" -m unittest test_cloud_readiness test_pilot_updates test_session_access test_persian_commands)
@@ -91,6 +103,14 @@ codesign --verify --strict --deep "$app"
 [[ "$("$app/Contents/MacOS/nabu-commander" version)" = "$version" ]] || fail "Agent version mismatch."
 [[ "$(/usr/bin/plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist")" = "$version" ]] ||
     fail "App version mismatch."
+
+if [[ "$mode" = --upgrade ]]; then
+    phase="upgrading the installed Commander app"
+    echo "[4/5] Verifying this local build and reviewing the upgrade"
+    "$python" -I -B macos/upgrade.py "$version" --install "$app" --expected "${plan%%:*}"
+    echo "[5/5] Finished. Separate Pilot installations and login agents were left unchanged."
+    exit 0
+fi
 
 phase="checking the optional Chrome bridge and packaging Pilot"
 echo "[4/5] $phase"
@@ -122,6 +142,12 @@ else
     notice="Commander only. Chrome Pilot failed its checks. See pilot-checks.log. No signed OTA archive was produced."
 fi
 printf '%s\n' "$notice"
+if [[ -e "/Applications/Nabu Desktop Commander.app" || -e "$HOME/Applications/Nabu Desktop Commander.app" ]]; then
+    echo "Existing installation detected. Disk image saved at $dmg."
+    echo "For a local app, run Upgrade-Mac.command. For a Developer ID app, use the same publisher's verified release."
+    if [[ "$pilot_ready" != 1 ]]; then phase="partial"; exit 2; fi
+    exit 0
+fi
 printf 'Drag Nabu Desktop Commander %s to Applications and open the installed copy.\n' "$version"
 phase="opening the verified installer"
 open "$dmg"

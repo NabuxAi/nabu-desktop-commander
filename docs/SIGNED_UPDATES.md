@@ -1,5 +1,7 @@
 # Signed Commander updates
 
+For an existing user-owned, locally signed Mac preview, see the [local upgrade guide](../macos/README.md#upgrade-a-local-mac-app). This path can preserve an older client's existing public pin even if it predates `update --status`. Keep Developer ID installations on the verified publisher channel.
+
 ## Identify the executable
 
 For a standalone client, run `nabu-commander update --status`. For an installed Mac app, run the executable inside the bundle you actually opened. Change the path below if you use a different Applications folder.
@@ -44,3 +46,17 @@ Before publishing, run the following commands using the trusted client built for
 The first command checks the current platform. The second requires exactly six signed targets covering Linux, Windows and macOS on amd64 and arm64. Both verify the signature, expiry, version, file names, sizes and SHA-256 digests offline. A single-platform owner build can pass the first check only.
 
 After publishing, the workflow compares the public stable manifest and all six versioned downloads byte for byte with the verified files. A failure here means publication may already have happened. Inspect the release and its public routes before retrying. Complete acceptance on a machine running an older build with the same trusted key. Verify the new version after relaunch and confirm the previous copy is available for recovery.
+
+## Prepare a stable release on the original publisher Mac
+
+The normal release path uses the protected tag workflow above. If the established release key already lives in the publisher's login Keychain, the original Apple Silicon publisher can instead prepare a full release from a reviewed checkout without hosted runners. This requires macOS 13+, Xcode, Intel translation for the x86_64 executable checks, Go 1.25+, Python 3.10–3.13, the matching Developer ID Application certificate and a stored notarytool profile. Use a clean, trusted checkout and a regular user account.
+
+Set `OTA_PUBLIC_KEY` to the independently verified, established public key. Set `SIGN_IDENTITY` and `NOTARY_PROFILE` to the local identity and saved profile name. Never send a private signing seed or an Apple password to this tool. It requires the matching existing public pin file and private Keychain item. If CI owns a different key, use that signing environment.
+
+```sh
+python3 scripts/prepare-stable-mac.py "$HOME/Downloads/Commander-stable"
+```
+
+Choose an output folder that does not exist yet. The tool tests the sources, builds Linux and Windows binaries, signs both Mac apps and submits those two apps to Apple. After acceptance it validates the stapled archives, signs one six-platform manifest and verifies every archive with both extracted Mac clients. Only a verified set is moved into the destination. No tag, GitHub release or upload to GitHub is created.
+
+Publish the complete seven-file set together under the matching reviewed `vX.Y.Z` tag in a single stable release. Use only one publishing path per version. Compare the public files with the originals and confirm a real upgrade on an older client using the same key. A one-platform archive from `Build-Signed-Mac.command` does not qualify for this release.

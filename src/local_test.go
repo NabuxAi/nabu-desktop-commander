@@ -4,14 +4,47 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
+
+func TestLocalBusyPort(t *testing.T) {
+	// Use a kernel-assigned port so this test never interferes with a running gateway.
+	busy, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busy.Close()
+	port := busy.Addr().(*net.TCPAddr).Port
+
+	if l, err := listenLocalDashboard(port, false); !errors.Is(err, syscall.EADDRINUSE) {
+		if l != nil {
+			l.Close()
+		}
+		t.Fatal("explicit port did not report the collision", err)
+	}
+	l, err := listenLocalDashboard(port, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	addr := l.Addr().(*net.TCPAddr)
+	if addr.Port == port || addr.Port == 0 || addr.IP.String() != "127.0.0.1" {
+		t.Fatal("wrong fallback address", addr)
+	}
+	if l, err := listenLocalDashboard(65536, true); err == nil {
+		l.Close()
+		t.Fatal("automatic fallback masked an unrelated bind error")
+	}
+}
 
 func TestLocalPrivateData(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "فرمان محلی")

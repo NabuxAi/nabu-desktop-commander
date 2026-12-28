@@ -12,7 +12,14 @@ var pilotMobileHTML string
 
 func gatewayIndex(w http.ResponseWriter, r *http.Request) {
 	if os.Getenv("NABU_CLOUD_MCP_MODE") == "public" {
-		landing(w, r)
+		switch {
+		case r.URL.RawQuery == "view=pilot":
+			mobileBoard(w, r)
+		case r.URL.Query().Has("asset"):
+			hostedAsset(w, r)
+		default:
+			landing(w, r)
+		}
 		return
 	}
 	dashboard(w, r)

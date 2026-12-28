@@ -1245,6 +1245,8 @@ func main() {
 		e = inkStdio(context.Background(), os.Stdin, os.Stdout)
 	case "mcp":
 		e = mcp(os.Args[2:])
+	case "public-web":
+		e = publicWeb(os.Args[2:])
 	case "gateway":
 		e = gateway(os.Args[2:])
 	case "local":
