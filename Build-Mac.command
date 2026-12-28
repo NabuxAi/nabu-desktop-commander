@@ -24,7 +24,14 @@ mkdir -p "$HOME/Downloads"
 out=$(mktemp -d "$HOME/Downloads/Nabu-Mac.XXXXXXXX")
 printf 'Local build folder  %s\n' "$out"
 echo "Testing the agent and connection state..."
-(cd src && go test ./... && go vet ./...)
+checks="$out/agent-checks.log"
+if ! (cd src && go test -count=1 ./... && go vet ./...) >"$checks" 2>&1; then
+    if ! grep -A 4 -E '^--- FAIL:|^panic:|^# ' "$checks"; then
+        tail -n 16 "$checks"
+    fi
+    fail "Agent checks failed. No app was installed. Full log  $checks"
+fi
+echo "Agent tests and go vet passed."
 (cd ink && "$python" -m unittest test_cloud_readiness test_pilot_updates test_session_access test_persian_commands test_chrome_link)
 
 echo "Building the Mac app and verifying the local signature..."
