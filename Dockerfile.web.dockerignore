@@ -2,3 +2,14 @@
 !src/
 !src/**
 !Dockerfile.web
+!macos/
+macos/**
+!macos/NabuReview.swift
+!scripts/
+scripts/**
+!scripts/package-assist.go
+!docs/
+docs/**
+!docs/MAC_ASSIST.md
+!LICENSE
+!Assist-Mac.command

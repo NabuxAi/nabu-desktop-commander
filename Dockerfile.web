@@ -1,7 +1,13 @@
 # Stateless frontend only. Keep the existing gateway and its state independent.
 FROM golang:1.25-alpine AS build
 WORKDIR /source
-COPY src/ ./
+COPY src/ src/
+COPY scripts/package-assist.go scripts/
+COPY macos/NabuReview.swift macos/
+COPY docs/MAC_ASSIST.md docs/
+COPY LICENSE Assist-Mac.command ./
+RUN go run scripts/package-assist.go src/web/Nabu-Mac-Assist.zip
+WORKDIR /source/src
 RUN CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags="-s -w" -o /commander .
 
 FROM alpine:3.23
