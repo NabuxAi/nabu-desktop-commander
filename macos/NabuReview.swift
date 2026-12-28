@@ -11,7 +11,6 @@ func finish(_ fields: [String: Any]) -> Never {
 }
 
 func deny(_ reason: String) -> Never { finish(["ok": false, "problem": reason]) }
-func value(_ key: String) -> String { request[key] as? String ?? "" }
 
 // OS permission prompts are offered only by the user-run local launcher.
 if CommandLine.arguments == [CommandLine.arguments[0], "--permissions"] {
@@ -27,6 +26,9 @@ guard bytes.count < 2_000_000,
       let request = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any] else {
     deny("Invalid review request.")
 }
+
+func value(_ key: String) -> String { request[key] as? String ?? "" }
+
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 let trusted = AXIsProcessTrusted()
