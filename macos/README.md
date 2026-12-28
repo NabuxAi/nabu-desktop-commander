@@ -1,6 +1,50 @@
-# Native macOS companion (0.4.0 preview)
-Requires macOS 13+, Xcode command-line tools, and the existing local Commander gateway on 127.0.0.1:8791. Build with `bash macos/build.sh`, then open the app bundle in macos/dist. For distribution use a stable Developer ID identity and notarize the bundle; default ad-hoc signing is local testing only. The bundle identifier is com.nabuxai.commander.mac.
+# Native macOS companion (source preview)
+Requires macOS 13+, Xcode command-line tools, and Go 1.25 or later. The connection view checks the hosted Nabu gateway. Build with `bash macos/build.sh`, then open the app bundle in macos/dist. For distribution use a stable Developer ID identity and notarize the bundle; default ad-hoc signing is local testing only. The bundle identifier is com.nabuxai.commander.mac.
 
-The SwiftUI app offers Setup, Connection, Settings, and a menu-bar item. Enable desktop or voice setup to see the relevant permission rows. Each row uses Apple's permission status APIs; Continue requires the selected permissions and a user-selected project folder. Screen Recording and Accessibility status can require quitting and reopening after changes. The workspace selection is only a preview selection, not a sandbox or agent-policy update; it is not persisted. Login item registration is optional and may require system approval.
+## First launch and permissions
 
-This is a permissions and connection companion, not an implemented screen streaming, input injection, or voice recording engine. It does not grant itself permissions or modify TCC. The local gateway is started separately by the existing installation. NabuAuth account link is navigation only until central HTTPS/SSO is operational. Full Disk Access, global keyboard monitoring and blanket Apple Events access are not requested. No background recording or input control.
+On the first foreground launch from Applications, Permissions shows three independent rows. **Include in setup** starts checked for all three. macOS confirms each grant separately. A green check reflects the current system status. A grant from System Settings also reselects that row. Unchecking a pending row defers that step and leaves it visible. To revoke a grant, use System Settings.
+
+Commander asks for missing permissions one at a time. The microphone prompt comes first if macOS has no recorded decision. Control comes next. Screen access comes last because macOS may require reopening the app. Return to Commander after each prompt. If macOS still shows a limited grant, keep the limits you chose and skip the pending step if needed. **Finish later** stops the automatic prompts. Use **Review** to return to any row. A relaunch resumes any remaining automatic requests without replaying earlier ones.
+
+- **Mouse and keyboard control** opens Privacy & Security → System & App Protection Override on macOS 27.3 and newer. Earlier systems use Accessibility. Apple's [release notes](https://support.apple.com/en-us/148830) explain the name change. If offered, use [Choose Apps and Ask First](https://support.apple.com/en-us/149699) for the apps you need. Screen viewing and microphone access are separate.
+- **Screen sharing** opens Screen & System Audio Recording or Screen Recording. If the app is missing, drag the installed copy from Finder or use the add button.
+- **Microphone** uses the native macOS prompt. Review a previous denial under Privacy & Security → Microphone. Pilot may ask separately.
+
+You can open Connection independently. **Continue** checks the selected permissions and a project folder. The folder selection is temporary and does not change agent policy. Login item registration is optional and may require system approval.
+
+This is a permissions and connection companion, not an implemented screen streaming, input injection, or voice recording engine. It does not grant itself permissions or modify TCC. The hosted connection uses NabuAuth. The device must be linked before the agent starts a session. Full Disk Access, global keyboard monitoring and blanket Apple Events access are not requested. No background recording or input control.
+
+
+## Build from a source archive
+
+With macOS 13 or later, Xcode command line tools, Go 1.25+ and Python 3.10–3.13 installed, open `Build-Mac.command` in the extracted repository root. The script runs Go and offline Python checks and builds the Swift app and the complete Pilot package in a new Downloads folder. It checks local code signatures and writes SHA256SUMS for the ZIP. The preview is signed locally for development only. This does not produce a notarized release.
+
+The builder leaves existing windows, login agents and permissions alone. After dragging the app into Applications, click **Open installed copy**. It checks the copy against the local build and opens it separately. Check for 0.6.5 in the sidebar. An older gateway can leave diagnostic status unknown.
+
+## 0.6.5 Mac publisher build
+
+Only the release owner should double-click `Start-Nabu-0.6.5.command`. Its first line must say `Nabu Desktop Commander 0.6.5 | OTA publisher`. The earlier `Build-Signed-Mac.command` entry point still works in this directory. The launcher asks before creating or reusing a dedicated Ed25519 key in the login Keychain. It records only the public key in `~/Library/Application Support/NabuCommander/Publisher/mac-ota-public.txt`. Keep this Keychain item for future builds. If a previous public pin exists, a missing or mismatched key stops signing. An existing CI signing key is independent. If the project already uses another signing key, use that established release workflow instead. A locally generated key cannot sign updates for clients pinned to another key.
+
+The local publisher tests the code, binds the public key to the native app and verifies the signed manifest with the packaged Go executable. It checks the extracted app signature and version before moving the ZIP and `ota-manifest.json` into `Signed-Mac` beside the DMG. The owner build targets this Mac's architecture. For a build with both `SIGN_IDENTITY` (Developer ID Application) and `NOTARY_PROFILE` (an existing notarytool Keychain profile) configured, the launcher submits the app to Apple and requires acceptance and staple verification before signing the archive. Without these settings, the app is signed ad hoc for local testing. No private key goes into the ZIP, DMG or repository.
+
+This launcher does not publish to GitHub. Never replace the six-target release manifest with a single-Mac test manifest. The stable updater requires a newer release at the official GitHub location signed by the same key. A keyless build must be replaced manually once. For the first installation, drag the app to Applications and select **Open installed copy**.
+
+## If a build stops
+
+The first lines of `build.log` identify the source directory, version and build mode. A new directory is used for every run. The builder resolves macOS temporary directory aliases before testing. It never disables Chrome's private directory checks.
+
+The core build requires the Go and connection checks, package validation, the application signature and matching executable and app versions. A separate Pilot stage tests the native protocol, rebuilds the ZIP and checks the packaged host in a temporary home. It registers no browser and opens no tabs. A failure in that stage withholds the Pilot ZIP and the signed OTA archive. A local build may still offer the verified Commander DMG. The terminal reports incomplete status with exit code 2 and records details in `pilot-checks.log`. Distribution builds and CI stop on any such failure.
+
+## Local preview and updates
+
+Local builds without a release verification key show **Manual updates only** and skip background update checks. For a preview, build the newer source and drag the app to Applications. For automatic updates, first install a build with the project's pinned release public key. Updates require a newer signed stable release with an OTA manifest. A source ZIP or a prerelease alone cannot update a running app.
+
+Maintainers can export the project's trusted base64 Ed25519 public key as `OTA_PUBLIC_KEY` in the build environment. The builder passes it to the Go verifier and enables the corresponding Swift controls. Leave it unset for a manual preview. Never supply a private key or a signing seed to the Mac builder.
+
+Run `Build-Mac.command` from the extracted source. It runs the connection and packaging checks and creates a disk image under `Downloads/Nabu-Mac-0.6.5.*`. The verified Pilot ZIP and checksum are in the adjacent `Pilot` subfolder. The image uses the illustrated installer when dmgbuild and Pillow are available. An offline build uses the macOS disk image utility. Drag Nabu Desktop Commander onto Applications and launch the installed copy. The disk image does not change any login items.
+
+- **Connection** shows the matching agent, PID and executable path. Finish any active requests, then choose **Disconnect previous session**. The controller rechecks the selected device profile, user, executable and process start time. For a matching user login agent it unloads only the running job. For a matching foreground agent it sends an interrupt. It prefers PowerShell 7 when present and otherwise uses native macOS commands. It does not remove the login configuration. A login agent can return at the next sign-in. If the source is ambiguous the disconnect button remains unavailable.
+- After the previous heartbeat expires, choose **Start connection here** to reuse the same local enrollment. The previous agent's permissions are unchanged. Optional SSH remains a separately reviewed feature.
+- **Permissions** displays the running app’s path. **Open settings and Finder** shows the installed copy alongside the relevant pane. **Check again** reads the status directly from macOS.
+- **Connection → Set up Chrome Pilot** takes the complete Pilot ZIP produced on this Mac, with SHA256SUMS beside it. The checksum detects package damage and does not authenticate the publisher. Use only a trusted local build. First installation requires an internet connection. The helper checks the native message handshake in an isolated temporary home and verifies the single extension origin. In Chrome, open `chrome://extensions`, enable Developer mode and choose **Load unpacked** for the highlighted Chrome folder, or reload the existing extension if it is installed from that same directory. Review **Verify** in Chrome when a new device needs linking. The helper does not share any tabs or approve a device on your behalf.

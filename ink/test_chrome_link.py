@@ -8,7 +8,16 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import chrome_link as bridge
+
+
+def isolated_environment(tmp):
+    # Darwin's TMPDIR may start with /var, a symlink to /private/var.
+    # Both child processes must use the canonical home. Keep private_root()
+    # strict for real sessions, including links below the user's home.
+    home = str(Path(tmp).resolve(strict=True))
+    return dict(os.environ, HOME=home, USERPROFILE=home)
 
 
 class ChromeLinkTest(unittest.TestCase):
@@ -60,9 +69,27 @@ class ChromeLinkTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 bridge.validate(args)
 
+    @unittest.skipIf(os.name == "nt", "Unix temporary directory aliases")
+    def test_home_alias_preserves_private_directory_checks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            actual = Path(tmp).resolve() / "test home"
+            actual.mkdir(mode=0o700)
+            alias = actual.parent / "alias"
+            alias.symlink_to(actual, target_is_directory=True)
+            env = isolated_environment(alias)
+            self.assertEqual(env["HOME"], str(actual))
+            self.assertEqual(env["USERPROFILE"], str(actual))
+            target = actual.parent / "elsewhere"
+            target.mkdir(mode=0o700)
+            root = Path(env["HOME"]) / ".nabu-pilot-chrome"
+            root.symlink_to(target, target_is_directory=True)
+            with patch.object(bridge, "ROOT", root), self.assertRaises(OSError):
+                bridge.private_root()
+            self.assertEqual(list(target.iterdir()), [])
+
     def test_native_pipe_to_local_stdio(self):
         with tempfile.TemporaryDirectory() as tmp:
-            env = dict(os.environ, HOME=tmp, USERPROFILE=tmp)
+            env = isolated_environment(tmp)
             args = [
                 sys.executable,
                 "-E",
@@ -88,7 +115,11 @@ class ChromeLinkTest(unittest.TestCase):
 
                 def read():
                     header = host.stdout.read(4)
-                    self.assertEqual(len(header), 4)
+                    if len(header) != 4:
+                        code = host.wait(timeout=4)
+                        error = host.stderr.read().decode("utf-8", "replace").strip()
+                        self.fail(f"Chrome native host exited ({code}) before a full header. "
+                                  + (error.splitlines()[-1][:240] if error else "No diagnostic."))
                     return json.loads(host.stdout.read(struct.unpack("<I", header)[0]))
 
                 try:

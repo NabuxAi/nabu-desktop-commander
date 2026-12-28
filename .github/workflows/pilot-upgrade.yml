@@ -37,7 +37,7 @@ jobs:
             python scripts/test-pilot-upgrade.py "$RUNNER_TEMP/Nabu-Pilot-Desktop-$version.zip" --platform "$platform"
           done
   base:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
     needs: verify
     runs-on: ubuntu-latest
     steps:
@@ -50,12 +50,28 @@ jobs:
         with:
           python-version: '3.12'
       - run: cd src && go test ./... && go vet ./...
-      - run: python scripts/package-pilot-base.py --out dist
+      - if: github.event_name == 'workflow_dispatch'
+        run: python scripts/package-pilot-base.py --out dist
+      - name: Package the complete macOS preview and checksum
+        run: |
+          python scripts/package-pilot-base.py --mac --out dist
+          cd dist
+          sha256sum Nabu-Pilot-Mac-*.zip > SHA256SUMS
+          sha256sum --check SHA256SUMS
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
         with:
           name: pilot-base-preview
           path: dist/Nabu-Pilot-Base-*.zip
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pilot-mac-preview
+          path: |
+            dist/Nabu-Pilot-Mac-*.zip
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
   publish:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/pilot-v0.7.0-beta.') && github.repository == 'NabuxAi/nabu-desktop-commander'
     needs: verify

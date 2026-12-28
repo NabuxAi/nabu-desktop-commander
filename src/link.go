@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 )
@@ -139,6 +140,7 @@ func connectDesktopProfile(launchOnly bool,args []string) error {
  flags := flag.NewFlagSet("connect",flag.ContinueOnError)
  var ssh sshSession
  ssh.flags(flags)
+ chrome := flags.Bool("chrome", false, "open the macOS account verification page in Google Chrome")
  profile := flags.String("profile","default","local account profile")
  if err:=flags.Parse(args);err!=nil{return err}
  if err:=ssh.activate();err!=nil{return err}
@@ -217,19 +219,22 @@ func connectDesktopProfile(launchOnly bool,args []string) error {
 		}
 		address += "#verify=" + reply.Verify
 	}
-	if err = openLink(address); err != nil {
+	if runtime.GOOS == "darwin" && *chrome {
+		err = exec.Command("/usr/bin/open", "-b", "com.google.Chrome", address).Run()
+	} else {
+		err = openLink(address)
+	}
+	if err != nil {
 		return fmt.Errorf("open the verification browser: %w", err)
 	}
-	if fresh {
-		for !reply.Linked {
-			if !sleep(ctx, 3*time.Second) {
-				return errors.New("verification expired")
-			}
-			err = c.call(ctx, "POST", "/v1/agent/link-status", nil, &reply)
-			if err != nil && strings.HasPrefix(err.Error(), "HTTP 4") {
-				return err
-			}
+	// Existing profiles can also need a new browser confirmation. Opening
+	// the browser does not mean the account has accepted the link.
+	if !reply.Linked {
+		if err = waitForLink(ctx, c, 3*time.Second); err != nil {
+			return err
 		}
+	}
+	if fresh {
 		if err = os.Rename(pending, path); err != nil {
 			return err
 		}
@@ -244,11 +249,30 @@ func connectDesktopProfile(launchOnly bool,args []string) error {
 	}
 	return agent(agentArgs)
 }
+
+func waitForLink(ctx context.Context, c *Client, interval time.Duration) error {
+	for sleep(ctx, interval) {
+		var state struct{ Linked bool }
+		err := c.call(ctx, "POST", "/v1/agent/link-status", nil, &state)
+		if err == nil && state.Linked {
+			return nil
+		}
+		if err != nil && strings.HasPrefix(err.Error(), "HTTP 4") {
+			return err
+		}
+	}
+	return errors.New("verification expired")
+}
+
 func (g *Gateway) linkStatus(w http.ResponseWriter, r *http.Request) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	d := g.authDevice(r)
 	linked := d != nil && d.Owner != ""
 	online := linked && !d.LastSeen.IsZero() && time.Since(d.LastSeen) < 45*time.Second
-	write(w, 200, map[string]bool{"linked": linked, "online": online})
+	// Keep the original all-boolean response compatible with existing clients.
+	// This is the last agent report, not a grant to the caller or an MCP tool.
+	diagnostic := online && d.ExecEnabled && slices.Contains(d.DesktopActions, checksOp)
+	w.Header().Set("Cache-Control", "no-store")
+	write(w, 200, map[string]bool{"linked": linked, "online": online, "diagnostic": diagnostic})
 }

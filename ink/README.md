@@ -1,4 +1,9 @@
-# Nabu Ink & Pilot · 0.7.0-beta.19
+# Nabu Ink & Pilot · 0.7.0-beta.20 (source preview)
+
+The beta 20 preview changes the bundled runtime and needs a full build. The beta 19 downloads below still contain the earlier code. After a local connection starts, Pilot checks for a heartbeat after two seconds and rechecks every 15 seconds. A running agent can be online with fixed system checks disabled. Older gateways may leave this field unknown. The checks cover system, disk and process information only.
+
+If an existing agent is online, Pilot preserves it and explains why the new selections have not been applied. To change sessions, finish pending work, disconnect the first agent on the computer, wait up to 45 seconds for the heartbeat to expire and review the new session in Cloud. Check the actions reported in your workspace. Existing enrollments and permissions stay unchanged.
+
 
 Desktop companion for Nabu Desktop Commander. The three modes are pen, screen guidance, and supervised computer use. GUI-Owl 1.5 is a selectable local provider. The Nabu Pilot engine prepares the prompt, validates each proposed action and dispatches locally approved input. No proprietary model weights are included.
 

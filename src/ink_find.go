@@ -61,6 +61,14 @@ type inkMatch struct {
 	Relative string `json:"relative_path"`
 }
 
+// macOS often spells the same temporary directory /var/folders/... in
+// TMPDIR and /private/var/folders/... after EvalSymlinks. Accept only that
+// exact prefix change (and /tmp), never a different suffix or a user alias.
+func inkMacRootAlias(root, resolved string) bool {
+	return (strings.HasPrefix(root, "/var/") || strings.HasPrefix(root, "/tmp/")) &&
+		resolved == "/private"+root
+}
+
 func inkFind(ctx context.Context, j *Job, cfg Config) Result {
 	if j.Operation != "find_model" || !inkFamily(j.Path) || !inkSearchEnabled(cfg) {
 		return Result{ExitCode: -1, Error: "model search disabled or invalid family"}
@@ -79,6 +87,17 @@ func inkFind(ctx context.Context, j *Job, cfg Config) Result {
 		if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 			skipped++
 			continue
+		}
+		if runtime.GOOS == "darwin" {
+			// Normalize the walk base once. Keep the per-file symlink and
+			// containment checks below intact, including for descendants.
+			clean := filepath.Clean(root)
+			resolved, err := filepath.EvalSymlinks(root)
+			if err != nil || (resolved != clean && !inkMacRootAlias(clean, resolved)) {
+				skipped++
+				continue
+			}
+			root = resolved
 		}
 		err = filepath.WalkDir(root, func(path string, d fs.DirEntry, e error) error {
 			if ctx.Err() != nil || count >= 60000 || len(matches) >= 40 {

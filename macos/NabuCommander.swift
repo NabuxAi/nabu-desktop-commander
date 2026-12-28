@@ -5,30 +5,6 @@ import CoreGraphics
 import AVFoundation
 import ServiceManagement
 
-enum Access: String, CaseIterable, Identifiable {
-    case screen = "Screen Recording"
-    case accessibility = "Accessibility"
-    case microphone = "Microphone"
-    var id: String { rawValue }
-    var icon: String {
-        switch self { case .screen: return "display"; case .accessibility: return "hand.point.up.left"; case .microphone: return "mic" }
-    }
-    var detail: String {
-        switch self {
-        case .screen: return "Required for future visible screen-sharing sessions."
-        case .accessibility: return "Required for future authorized mouse and keyboard control."
-        case .microphone: return "Required for the optional Persian voice assistant."
-        }
-    }
-    var settingsPane: String {
-        switch self {
-        case .screen: return "Privacy_ScreenCapture"
-        case .accessibility: return "Privacy_Accessibility"
-        case .microphone: return "Privacy_Microphone"
-        }
-    }
-}
-
 // Read only the local policy fields. Never display credentials or infer
 // cloud authorization from a local configuration file.
 private struct CloudPermissionSnapshot: Decodable {
@@ -84,13 +60,26 @@ struct CommanderProfile: Codable, Identifiable {
     @Published var sshDeploy = false
     @Published var connectorActive = false
     private var healthGeneration = 0
+    private var checkedEnrollment = false
+    #if NABU_PINNED_UPDATES
+    let hasUpdateKey = true
+    #else
+    let hasUpdateKey = false
+    #endif
     init() {
+        if let data = UserDefaults.standard.data(forKey: Self.setupKey),
+           let saved = try? JSONDecoder().decode(PermissionSetup.self, from: data) {
+            setupPlan = saved
+        } else {
+            page = "Setup"
+        }
         if let data = UserDefaults.standard.data(forKey:"commander.profiles"),
            let saved = try? JSONDecoder().decode([CommanderProfile].self,from:data), !saved.isEmpty {
             profiles = saved
         }
         let chosen = UserDefaults.standard.string(forKey:"commander.activeProfile") ?? "default"
         if profiles.contains(where:{$0.id == chosen}) { activeProfile = chosen }
+        guard hasUpdateKey else { return }
         Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 15_000_000_000)
             while !Task.isCancelled, self != nil {
@@ -106,9 +95,20 @@ struct CommanderProfile: Codable, Identifiable {
     private var legacyService: URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/LaunchAgents/com.nabuxai.nabucommander.central-agent.plist")
     }
+    private var standaloneInstalled: Bool {
+        let plist = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/LaunchAgents/com.nabuxai.desktop-commander.plist")
+        return FileManager.default.fileExists(atPath: plist.path)
+    }
     private func profileConfig(_ id: String) -> URL {
         let base = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/NabuCommander")
-        return (id == "default" ? base : base.appendingPathComponent("profiles").appendingPathComponent(id)).appendingPathComponent("agent-central.json")
+        let central = (id == "default" ? base : base.appendingPathComponent("profiles").appendingPathComponent(id)).appendingPathComponent("agent-central.json")
+        // Read the standalone installer's enrollment only for the default
+        // profile, never as a substitute for a selected named account.
+        if id == "default", standaloneInstalled, !FileManager.default.fileExists(atPath: central.path) {
+            return base.appendingPathComponent("agent.json")
+        }
+        return central
     }
     func addProfile() {
         let name = newProfileName.trimmingCharacters(in:.whitespacesAndNewlines)
@@ -120,8 +120,8 @@ struct CommanderProfile: Codable, Identifiable {
     }
     func selectProfile(_ id: String) async {
         guard id != activeProfile, profiles.contains(where:{$0.id == id}), !profileBusy, !updateBusy else {return}
-        guard !FileManager.default.fileExists(atPath:legacyService.path) else {
-            message = "A legacy login agent is configured. Disable it explicitly before switching local accounts."
+        guard !standaloneInstalled, !FileManager.default.fileExists(atPath:legacyService.path) else {
+            message = "A login agent is configured. Disconnect it locally before switching accounts."
             return
         }
         profileBusy = true
@@ -132,6 +132,10 @@ struct CommanderProfile: Codable, Identifiable {
             try? await Task.sleep(nanoseconds:100_000_000)
         }
         guard connector?.isRunning != true else { message = "Previous agent is still stopping; account was not changed."; return }
+        detected = nil
+        releasedID = nil
+        lastDeviceID = nil
+        lastProbe = .distantPast
         activeProfile = id
         refreshCloudPermissions()
         persistProfiles()
@@ -151,8 +155,7 @@ struct CommanderProfile: Codable, Identifiable {
     }
     @Published var permissions: [Access: Bool] = [:]
     @Published var workspace: URL?
-    @Published var voiceEnabled = false
-    @Published var desktopEnabled = false
+    @Published var settingsIssue: String?
     @Published var gatewayStatus = "Not checked"
     @Published var deviceStatus = "Not connected"
     @Published var deviceOnline = false
@@ -185,35 +188,115 @@ struct CommanderProfile: Codable, Identifiable {
     }
     @Published var loginStatus = "Not configured"
     @Published var message = ""
-    @Published var page = "Overview"
-    var required: [Access] {
-        (desktopEnabled ? [.screen, .accessibility] : []) + (voiceEnabled ? [.microphone] : [])
-    }
-    var ready: Bool { required.allSatisfy { permissions[$0] == true } && workspace != nil }
-    func refresh() {
-        refreshCloudPermissions()
-        permissions = [.screen: CGPreflightScreenCaptureAccess(),
-                       .accessibility: AXIsProcessTrusted(),
-                       .microphone: AVCaptureDevice.authorizationStatus(for: .audio) == .authorized]
-        loginStatus = String(describing: SMAppService.mainApp.status)
-    }
-    func settings(_ access: Access) {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?" + access.settingsPane) {
-            NSWorkspace.shared.open(url)
+    @Published var page = "Overview" {
+        didSet {
+            if page != "Setup" && setupStep != nil { endWalkthrough() }
         }
     }
+    private static let setupKey = "commander.permissionSetup.v1"
+    @Published private(set) var setupStep: Access?
+    @Published private(set) var setupPlan = PermissionSetup() {
+        didSet {
+            if setupPlan != oldValue, let data = try? JSONEncoder().encode(setupPlan) {
+                UserDefaults.standard.set(data, forKey: Self.setupKey)
+            }
+        }
+    }
+    private var didStartSetup = false
+    @Published private(set) var waitingForMic = false
+    var required: [Access] { setupPlan.required }
+    var ready: Bool { required.allSatisfy { permissions[$0] == true } && workspace != nil }
+
+    func setIncluded(_ access: Access, _ included: Bool) {
+        setupPlan.include(access, included, granted: permissions[access] == true)
+        if setupStep == access && !included && permissions[access] != true { nextStep() }
+    }
+    func refresh() {
+        refreshCloudPermissions()
+        loginStatus = String(describing: SMAppService.mainApp.status)
+        refreshPermissions()
+    }
+    private func refreshPermissions() {
+        guard installed else { permissions = [:]; return }
+        let current: [Access: Bool] = [
+            .screen: CGPreflightScreenCaptureAccess(),
+            .accessibility: AXIsProcessTrusted(),
+            .microphone: AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+        ]
+        if current != permissions || !didStartSetup {
+            permissions = current
+            setupPlan.observe(grants: current)
+        }
+    }
+    func foregroundCheck() {
+        refresh()
+        guard installed, NSApp.isActive, guide == nil, !waitingForMic else { return }
+        if !didStartSetup {
+            didStartSetup = true
+            nextStep()
+        } else {
+            advanceIfResolved()
+        }
+    }
+    func checkVisiblePermissions() {
+        guard NSApp.isActive, installed, page == "Setup", setupStep != nil || guide != nil else { return }
+        refreshPermissions()
+        advanceIfResolved()
+    }
+    private func advanceIfResolved() {
+        guard let current = setupStep, page == "Setup", guide == nil, !waitingForMic else { return }
+        if permissions[current] == true || (current == .microphone && AVCaptureDevice.authorizationStatus(for: .audio) != .notDetermined) {
+            nextStep()
+        }
+    }
+    private func nextStep() {
+        guard installed, NSApp.isActive, guide == nil, !waitingForMic else { return }
+        refreshPermissions()
+        settingsIssue = nil
+        let undecided = AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined
+        let next = setupPlan.next(installed: installed, foreground: NSApp.isActive, microphoneUndecided: undecided)
+        setupStep = next
+        guard let next = next else { return }
+        page = "Setup"
+        request(next)
+    }
+    func endWalkthrough() {
+        setupPlan.finish()
+        setupStep = nil
+        settingsIssue = nil
+    }
+    func settings(_ access: Access) {
+        guard installed else { showInstall(); return }
+        settingsIssue = nil
+        revealApp()
+        guard let url = access.settingsURL, NSWorkspace.shared.open(url) else {
+            settingsIssue = "Open System Settings manually and go to " + access.settingsPath + "."
+            return
+        }
+    }
+    // Do not race asynchronous prompts with an automatic Settings redirect.
     func request(_ access: Access) {
+        guard installed else { showInstall(); return }
+        guard NSApp.isActive, !waitingForMic else { return }
+        settingsIssue = nil
         switch access {
         case .screen:
             if !CGPreflightScreenCaptureAccess() { _ = CGRequestScreenCaptureAccess() }
-            if !CGPreflightScreenCaptureAccess() { settings(access) }
         case .accessibility:
-            let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-            if !AXIsProcessTrustedWithOptions(options) { settings(access) }
+            if !AXIsProcessTrusted() {
+                let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+                _ = AXIsProcessTrustedWithOptions(options)
+            }
         case .microphone:
             if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
-                AVCaptureDevice.requestAccess(for: .audio) { _ in Task { @MainActor in self.refresh() } }
-            } else if AVCaptureDevice.authorizationStatus(for: .audio) != .authorized { settings(access) }
+                waitingForMic = true
+                AVCaptureDevice.requestAccess(for: .audio) { _ in
+                    Task { @MainActor in
+                        self.waitingForMic = false
+                        self.foregroundCheck()
+                    }
+                }
+            }
         }
         refresh()
     }
@@ -227,11 +310,14 @@ struct CommanderProfile: Codable, Identifiable {
     }
     func checkGateway() async {
         healthGeneration += 1
+        checkedEnrollment = false
         let generation = healthGeneration
         let profile = activeProfile
-        gatewayStatus = "Checking…"
-        deviceStatus = "Checking device…"
-        deviceOnline = false
+        if !deviceOnline {
+            gatewayStatus = "Checking…"
+            deviceStatus = "Checking device…"
+        }
+        var reachedGateway = false
         do {
             var req = URLRequest(url: URL(string:"https://link.nabuxai.com/health")!)
             req.timeoutInterval = 5
@@ -239,13 +325,31 @@ struct CommanderProfile: Codable, Identifiable {
             guard generation == healthGeneration else { return }
             let json = try JSONSerialization.jsonObject(with:data) as? [String:String]
             gatewayStatus = (response as? HTTPURLResponse)?.statusCode == 200 && json?["status"] == "ok" ? "Cloud gateway online" : "Unexpected response"
-            guard gatewayStatus == "Cloud gateway online" else { deviceStatus = "Not connected"; return }
+            guard gatewayStatus == "Cloud gateway online" else {
+                deviceOnline = false
+                deviceStatus = "Not connected"
+                return
+            }
+            reachedGateway = true
             let config = profileConfig(profile)
-            guard let local = try? Data(contentsOf: config),
+            if !FileManager.default.fileExists(atPath: config.path) {
+                deviceOnline = false
+                deviceStatus = "Not linked"
+                checkedEnrollment = true
+                return
+            }
+            guard (try? config.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == false,
+                  let local = try? Data(contentsOf: config),
                   let credentials = try? JSONSerialization.jsonObject(with: local) as? [String: Any],
-                  let id = credentials["device_id"] as? String,
-                  let token = credentials["token"] as? String else {
-                deviceStatus = "Not linked"; return
+                  let id = credentials["device_id"] as? String, !id.isEmpty,
+                  let token = credentials["token"] as? String, !token.isEmpty else {
+                deviceOnline = false
+                deviceStatus = "Could not read local enrollment"; return
+            }
+            guard credentials["server"] as? String == "https://link.nabuxai.com" else {
+                deviceOnline = false
+                deviceStatus = "This profile uses another gateway"
+                return
             }
             var status = URLRequest(url: URL(string: "https://link.nabuxai.com/v1/agent/link-status")!)
             status.httpMethod = "POST"
@@ -255,14 +359,37 @@ struct CommanderProfile: Codable, Identifiable {
             let (body, reply) = try await URLSession.shared.data(for: status)
             guard generation == healthGeneration else { return }
             guard (reply as? HTTPURLResponse)?.statusCode == 200,
-                  let state = try JSONSerialization.jsonObject(with: body) as? [String: Bool] else {
-                deviceStatus = "Not connected"; return
+                  let state = try JSONSerialization.jsonObject(with: body) as? [String: Bool],
+                  let linked = state["linked"], let online = state["online"] else {
+                deviceOnline = false
+                deviceStatus = "Could not verify device"; return
             }
-            deviceOnline = state["linked"] == true && state["online"] == true && (connector?.isRunning == true || (profile == "default" && FileManager.default.fileExists(atPath:legacyService.path)))
-            deviceStatus = deviceOnline ? "Connected" : state["linked"] == true ? "Linked · offline" : "Not linked"
+            checkedEnrollment = true
+            if lastDeviceID != id {
+                detected = nil
+                releasedID = nil
+                lastProbe = .distantPast
+            }
+            lastDeviceID = linked ? id : nil
+            deviceOnline = linked && online
+            if deviceOnline {
+                deviceStatus = connector?.isRunning == true ? "Connected" : "Connected via another agent"
+                if let checks = state["diagnostic"] {
+                    deviceStatus += checks ? " · system checks on" : " · system checks off"
+                }
+                if releasedID == id, !connectorActive, let stopped = releaseTime, Date().timeIntervalSince(stopped) < 48 {
+                    deviceStatus = "Local agent stopped · awaiting cloud confirmation"
+                } else if !connectorActive && page == "Connection" && Date().timeIntervalSince(lastProbe) >= 20 {
+                    await inspectAgent()
+                }
+            } else {
+                detected = nil
+                deviceStatus = linked ? "Linked · offline" : "Not linked"
+            }
         } catch {
             guard generation == healthGeneration else { return }
-            if gatewayStatus == "Checking…" { gatewayStatus = "Cloud gateway unavailable" }
+            if !reachedGateway { gatewayStatus = "Cloud gateway unavailable" }
+            deviceOnline = false
             deviceStatus = "Not connected"
         }
     }
@@ -282,7 +409,7 @@ struct CommanderProfile: Codable, Identifiable {
         }
     }
     func checkUpdate(download: Bool = false, install: Bool = false, automatic: Bool = false) {
-        guard !updateBusy, let executable = Bundle.main.url(forAuxiliaryExecutable: "nabu-commander") else { return }
+        guard hasUpdateKey, !updateBusy, let executable = Bundle.main.url(forAuxiliaryExecutable: "nabu-commander") else { return }
         if install {
             let alert = NSAlert()
             alert.messageText = "Install verified update?"
@@ -333,20 +460,177 @@ struct CommanderProfile: Codable, Identifiable {
         } catch { message = error.localizedDescription }
         refresh()
     }
+    struct LocalAgent: Decodable, Sendable {
+        let pid: Int
+        let source, path, key: String
+    }
+    struct LocalReport: Decodable, Sendable {
+        let agents: [LocalAgent]?
+        let stopped: String?
+    }
+    @Published var detected: LocalAgent?
+    @Published var agentNote = "Identify the local process before disconnecting."
+    @Published var guide: Access? { didSet { settingsIssue = nil } }
+    @Published var chromeBusy = false
+    @Published var chromeNote = ""
+    @Published var useChrome = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome") != nil
+    private var lastDeviceID: String?
+    private var releasedID: String?
+    private var releaseTime: Date?
+    private var lastProbe = Date.distantPast
+    var canTakeOver: Bool {
+        releasedID != nil && releasedID == lastDeviceID && !deviceOnline && checkedEnrollment
+    }
+    var installed: Bool {
+        let parent = Bundle.main.bundleURL.deletingLastPathComponent().resolvingSymlinksInPath().path
+        return parent == "/Applications" || parent == FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications").path
+    }
+    func revealApp() {
+        NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+    }
+    func showInstall() {
+        revealApp()
+        NSWorkspace.shared.open(URL(fileURLWithPath: "/Applications", isDirectory: true))
+    }
+    private nonisolated static func helper(_ name: String, args: [String]) async -> Data? {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "py") else { return nil }
+        return await Task.detached(priority: .utility) { () -> Data? in
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+            proc.arguments = ["-I", "-B", url.path] + args
+            let pipe = Pipe()
+            proc.standardOutput = pipe
+            proc.standardError = FileHandle.nullDevice
+            do {
+                try proc.run()
+                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                proc.waitUntilExit()
+                return proc.terminationStatus == 0 ? data : nil
+            } catch { return nil }
+        }.value
+    }
+    func inspectAgent() async {
+        guard !connectorActive, deviceOnline, !profileBusy, let device = lastDeviceID else { return }
+        let profile = activeProfile
+        lastProbe = Date()
+        let data = await Self.helper("agent_session", args: [profileConfig(profile).path])
+        guard profile == activeProfile, lastDeviceID == device, !profileBusy, !connectorActive, deviceOnline else { return }
+        guard let data = data, let report = try? JSONDecoder().decode(LocalReport.self, from: data),
+              let agents = report.agents else {
+            detected = nil
+            agentNote = "Could not inspect local sessions. Check the developer tools on this Mac."
+            return
+        }
+        detected = agents.count == 1 ? agents[0] : nil
+        if detected != nil {
+            agentNote = "The session matches the selected local enrollment."
+            releasedID = nil
+        } else if agents.isEmpty {
+            agentNote = "No matching local process found. The previous heartbeat can remain visible for 45 seconds."
+        } else {
+            agentNote = "Multiple matches. Disconnect in the original app. " + agents.map { $0.source + " (PID " + String($0.pid) + ")" }.joined(separator: ", ")
+        }
+    }
+    func disconnectPrevious() async {
+        guard let agent = detected, !profileBusy, !connectorActive, let device = lastDeviceID, deviceOnline else { return }
+        profileBusy = true
+        defer { profileBusy = false }
+        let review = NSAlert()
+        review.messageText = "Disconnect the previous Nabu session?"
+        review.informativeText = agent.source + " · PID " + String(agent.pid) + "\n" + agent.path
+            + "\nActive requests can be interrupted. The app window and enrollment stay in place. A login agent can return at next sign-in."
+        review.addButton(withTitle: "Cancel")
+        review.addButton(withTitle: "Disconnect session")
+        guard review.runModal() == .alertSecondButtonReturn else { return }
+        detected = nil
+        agentNote = "Rechecking the session…"
+        let args = [profileConfig(activeProfile).path, "--stop", agent.key]
+        guard let data = await Self.helper("agent_session", args: args),
+              let result = try? JSONDecoder().decode(LocalReport.self, from: data),
+              let method = result.stopped else {
+            agentNote = "Could not confirm disconnection. Inspect the session again."
+            lastProbe = .distantPast
+            return
+        }
+        releasedID = device
+        releaseTime = Date()
+        clearSSH()
+        agentNote = "Local session stopped using " + method + ". Waiting up to 45 seconds for the previous heartbeat to expire."
+        await checkGateway()
+    }
+    func openPortal(addAccount: Bool = false) {
+        let address = addAccount ? "https://link.nabuxai.com/auth/nabu/login?add=1" : "https://link.nabuxai.com/connect"
+        if useChrome {
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+            proc.arguments = ["-b", "com.google.Chrome", address]
+            do { try proc.run() } catch { message = "Could not start Google Chrome." }
+        } else if let url = URL(string: address) {
+            NSWorkspace.shared.open(url)
+        }
+    }
+    func setupChrome() async {
+        guard !chromeBusy else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads")
+        panel.message = "Select the Nabu-Pilot-Mac ZIP from your local build. This installs Pilot if missing and registers its local Chrome host for Nabu Chrome Pilot only. Use only your own local build. You control which tabs to share."
+        panel.prompt = "Set up Chrome"
+        guard panel.runModal() == .OK, let archive = panel.url else { return }
+        chromeBusy = true
+        defer { chromeBusy = false }
+        chromeNote = "Checking Pilot and preparing the Chrome bridge…"
+        guard let data = await Self.helper("setup_chrome", args: [archive.path]),
+              let result = try? JSONDecoder().decode([String:String].self, from: data) else {
+            chromeNote = "Setup could not finish. Verify the Pilot ZIP and SHA256SUMS are together, then retry."
+            return
+        }
+        chromeNote = result["message"] ?? "Check Chrome bridge settings in Pilot."
+        if result["ready"] == "yes" {
+            useChrome = true
+            openPortal()
+        }
+    }
     private var connector: Process?
     func openDashboard() {
+        guard !profileBusy else { return }
+        guard !updateBusy else { message = "An update check is in progress."; return }
         if connector?.isRunning == true {
-            NSWorkspace.shared.open(URL(string:"https://link.nabuxai.com/")!)
+            openPortal()
+            return
+        }
+        profileBusy = true
+        Task { @MainActor in
+            defer { profileBusy = false }
+            let expected = healthGeneration + 1
+            await checkGateway()
+            guard expected == healthGeneration, !Task.isCancelled, !updateBusy else { return }
+            guard checkedEnrollment else {
+                message = "Could not check the previous connection. Try again before starting an agent."
+                return
+            }
+            openCheckedDashboard()
+        }
+    }
+    private func openCheckedDashboard() {
+        if connector?.isRunning == true || deviceOnline || (activeProfile == "default" && standaloneInstalled && !canTakeOver) {
+            if connector?.isRunning != true {
+                message = deviceOnline
+                    ? "An external agent manages this connection. Review changes in the active agent."
+                    : "The standalone login agent is offline. Start it locally and check the connection again."
+            }
+            openPortal()
             return
         }
         let process = Process()
         process.executableURL = Bundle.main.url(forAuxiliaryExecutable: "nabu-commander")
-        guard !profileBusy else { return }
-        guard !updateBusy else { message = "An update check is in progress."; return }
         let legacy = activeProfile == "default" && FileManager.default.fileExists(atPath:legacyService.path)
-        var args = [legacy ? "verify" : "connect", "--profile", activeProfile]
+        let resumeHere = canTakeOver
+        var args = resumeHere ? ["agent", "--config", profileConfig(activeProfile).path] : [legacy ? "verify" : "connect", "--profile", activeProfile]
+        if !resumeHere && useChrome { args.append("--chrome") }
         if sshEnabled {
-            guard !legacy else { message = "Disconnect the legacy agent before starting an SSH session."; return }
+            guard !legacy || resumeHere else { message = "Disconnect the legacy agent before starting an SSH session."; return }
             guard sshAlias.range(of: #"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}\z"#, options: .regularExpression) != nil else {
                 message = "Enter one trusted OpenSSH alias on this Mac."
                 return
@@ -369,6 +653,8 @@ struct CommanderProfile: Codable, Identifiable {
             try process.run()
             connector = process
             connectorActive = true
+            detected = nil
+            if resumeHere { releaseTime = nil; openPortal() }
         } catch { message = error.localizedDescription }
     }
     private func clearSSH() {
@@ -504,7 +790,8 @@ struct MainView: View {
                     AuroraMark().frame(width:38,height:38)
                     VStack(alignment:.leading,spacing:2) {
                         Text("Nabu").font(.system(size:25,weight:.bold))
-                        Text("Desktop Commander").font(.system(size:11)).foregroundStyle(.white.opacity(0.68))
+                        Text("Desktop Commander · " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"))
+                            .font(.system(size:11)).foregroundStyle(.white.opacity(0.68)).lineLimit(1).minimumScaleFactor(0.8)
                     }
                 }.padding(.bottom,24)
                 ForEach(links,id:\.0) { item in
@@ -523,6 +810,7 @@ struct MainView: View {
             }.padding(19).frame(width:220).background(Color.white.opacity(0.055))
             ScrollView {
                 VStack(alignment:.leading,spacing:17) {
+                    if !model.installed { installGuide }
                     switch model.page {
                     case "Overview": overview
                     case "Setup": setup
@@ -544,9 +832,11 @@ struct MainView: View {
         }
         .preferredColorScheme(.dark)
         .tint(auroraViolet)
-        .task { model.refresh(); while !Task.isCancelled { await model.checkGateway(); try? await Task.sleep(nanoseconds:10_000_000_000) } }
+        .task { model.foregroundCheck(); while !Task.isCancelled { if !model.profileBusy { await model.checkGateway() }; try? await Task.sleep(nanoseconds:10_000_000_000) } }
+        .sheet(item: $model.guide, onDismiss: { model.foregroundCheck() }) { access in permissionGuide(access) }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in model.stopConnector() }
-        .onChange(of:phase) { p in if p == .active { model.refresh() } }
+        .onChange(of:phase) { p in if p == .active { model.foregroundCheck() } }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.foregroundCheck() }
     }
     private func card(_ title:String,_ value:String,_ symbol:String,_ color:Color) -> some View {
         HStack(spacing:12) {
@@ -594,26 +884,98 @@ struct MainView: View {
         }.modifier(AuroraGlass(tint:auroraCyan))
         .onAppear { model.refreshCloudPermissions() }
     }
+    private func appTile(_ subtitle: String) -> some View {
+        HStack(spacing: 15) {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath))
+                .resizable().frame(width: 60, height: 60)
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Nabu Desktop Commander.app").font(.headline)
+                Text(subtitle).font(.callout).fixedSize(horizontal: false, vertical: true)
+                Text(Bundle.main.bundlePath).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+            }
+            Spacer()
+            Button("Show in Finder") { model.revealApp() }
+        }.onDrag { NSItemProvider(object: Bundle.main.bundleURL as NSURL) }
+    }
+    private var installGuide: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label("Install in Applications first", systemImage: "folder.badge.plus").font(.title2.bold())
+            appTile("Drag this app into Applications. Open the copy in Applications before granting permissions.")
+            Button("Show app and Applications") { model.showInstall() }.buttonStyle(.borderedProminent)
+        }.modifier(AuroraGlass(tint: auroraMint))
+    }
+    private func permissionHelp(_ access: Access) -> some View {
+        let granted = model.permissions[access] == true
+        return VStack(alignment: .leading, spacing: 12) {
+            Label(access.title, systemImage: access.icon).font(.title2.bold())
+            Text(access.settingsPath).font(.headline).textSelection(.enabled)
+            appTile(access.instructions)
+            if access == .accessibility {
+                Text("macOS calls this Accessibility or System & App Protection Override. You can skip control for screen viewing, voice or a basic connection.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                if model.setupStep != access && !granted && (access != .microphone || AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined) {
+                    Button(access == .microphone ? "Request microphone" : "Request access") { model.request(access) }
+                }
+                Button("Open settings and Finder") { model.settings(access) }.buttonStyle(.borderedProminent)
+                Button("Check again") { model.foregroundCheck() }
+            }.disabled(model.waitingForMic)
+            if let issue = model.settingsIssue {
+                Text(issue).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            }
+            Label(access.status(granted: granted), systemImage: granted ? "checkmark.circle.fill" : "info.circle")
+            Text("If macOS asks, reopen the copy in Applications.").font(.caption).foregroundStyle(.secondary)
+        }
+    }
+    private func permissionGuide(_ access: Access) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if model.installed { permissionHelp(access) } else { installGuide }
+            HStack {
+                Spacer()
+                Button("Done") { model.guide = nil }.keyboardShortcut(.defaultAction)
+            }
+        }.padding(26).frame(width: 630)
+    }
+    private func permissionRow(_ access: Access) -> some View {
+        let granted = model.permissions[access] == true
+        let included = Binding<Bool>(
+            get: { model.permissions[access] == true || model.required.contains(access) },
+            set: { model.setIncluded(access, $0) }
+        )
+        return HStack(spacing: 12) {
+            Image(systemName: access.icon).font(.title2).frame(width: 28).foregroundStyle(mint)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(access.title).font(.headline)
+                Text(access.settingsPath).font(.caption).foregroundStyle(.secondary)
+                Label(access.status(granted: granted), systemImage: granted ? "checkmark.circle.fill" : "info.circle")
+                    .font(.caption.bold()).foregroundStyle(granted ? mint : .orange)
+            }
+            Spacer(minLength: 0)
+            VStack(alignment: .trailing, spacing: 6) {
+                Toggle("Include in setup", isOn: included).toggleStyle(.checkbox).font(.caption)
+                    .disabled(granted || model.waitingForMic)
+                if model.setupStep == access {
+                    Button("Open settings") { model.settings(access) }.disabled(model.waitingForMic)
+                    Button("Skip this step") { model.setIncluded(access, false) }
+                        .font(.caption).buttonStyle(.borderless).disabled(model.waitingForMic)
+                } else {
+                    Button("Review") { model.guide = access }.disabled(model.waitingForMic)
+                }
+            }
+        }.modifier(AuroraGlass(tint: model.setupStep == access ? auroraViolet : auroraCyan))
+    }
     private var setup: some View {
-        VStack(alignment:.leading,spacing:16) {
+        VStack(alignment:.leading,spacing:14) {
             Text("Make this Mac ready").font(.largeTitle.bold())
-            Text("Choose the capabilities you need. Each permission is checked by macOS. Denied permissions keep the related capability locked. This preview does not capture or control the screen.").foregroundStyle(.secondary)
-            Toggle("Set up screen sharing and computer control",isOn:$model.desktopEnabled)
-            Toggle("Set up the voice assistant",isOn:$model.voiceEnabled)
-            cloudPermissionsPanel
+            Text("All three checks start selected. A green check means macOS confirmed access. Change or revoke access in System Settings.").foregroundStyle(.secondary)
             ProgressView(value:Double(model.required.filter{model.permissions[$0]==true}.count)+(model.workspace == nil ? 0:1),total:Double(model.required.count+1)).tint(mint)
-            ForEach(model.required) { a in
-                HStack(alignment:.center,spacing:14) {
-                    Image(systemName:a.icon).font(.title2).frame(width:34).foregroundStyle(mint)
-                    VStack(alignment:.leading,spacing:5) {
-                        Text(a.rawValue).font(.headline)
-                        Text(a.detail).font(.caption).foregroundStyle(.secondary)
-                        Text(model.permissions[a]==true ? "Granted" : "Permission needed").font(.caption.bold()).foregroundStyle(model.permissions[a]==true ? mint : .orange)
-                    }
-                    Spacer()
-                    if model.permissions[a] != true { Button("Grant permission") { model.request(a) } }
-                    Button("Settings") { model.settings(a) }.buttonStyle(.borderless)
-                }.modifier(AuroraGlass(tint:auroraCyan))
+            ForEach(Access.allCases) { access in permissionRow(access) }
+            if let current = model.setupStep {
+                VStack(alignment: .leading, spacing: 12) {
+                    permissionHelp(current)
+                    Button("Finish later") { model.endWalkthrough() }.disabled(model.waitingForMic)
+                }.modifier(AuroraGlass(tint:auroraViolet))
             }
             HStack {
                 Image(systemName:"folder").foregroundStyle(mint)
@@ -622,19 +984,59 @@ struct MainView: View {
                 Button("Choose folder") { model.chooseWorkspace() }
             }.modifier(AuroraGlass(tint:auroraCyan))
             HStack {
-                Button("Check again") { model.refresh() }
+                Button("Check again") { model.foregroundCheck() }
                 Spacer()
+                if !model.ready {
+                    Button("Go to Connection") { model.page = "Connection" }
+                }
                 Button("Continue") { model.page="Connection" }.buttonStyle(.borderedProminent).tint(auroraViolet).disabled(!model.ready)
             }
+            cloudPermissionsPanel
             Text("Full Disk Access, global input monitoring and broad Automation permissions are not required by this preview. You can change or revoke permissions in System Settings at any time.").font(.caption).foregroundStyle(.secondary)
+        }
+        .task(id: phase) {
+            guard phase == .active else { return }
+            while !Task.isCancelled {
+                do { try await Task.sleep(nanoseconds: 2_500_000_000) } catch { return }
+                model.checkVisiblePermissions()
+            }
         }
     }
     private var connection: some View {
         VStack(alignment:.leading,spacing:16) {
             Text("Connection").font(.largeTitle.bold())
             Label(model.gatewayStatus,systemImage:"network").font(.headline)
+                .task { await model.inspectAgent() }
             Label(model.deviceStatus,systemImage:"circle.fill").foregroundStyle(model.deviceOnline ? mint : .secondary)
             Text("Cloud gateway • link.nabuxai.com").foregroundStyle(.secondary)
+            if model.deviceOnline && !model.connectorActive {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Previous connection").font(.headline)
+                    if let agent = model.detected {
+                        Text(agent.source + " · PID " + String(agent.pid))
+                        Text(agent.path).font(.caption).textSelection(.enabled).foregroundStyle(.secondary)
+                    }
+                    Text(model.agentNote).font(.callout)
+                    HStack {
+                        Button("Identify agent") { Task { await model.inspectAgent() } }
+                        Button("Disconnect previous session", role: .destructive) {
+                            Task { await model.disconnectPrevious() }
+                        }.disabled(model.detected == nil)
+                    }.disabled(model.profileBusy)
+                }.modifier(AuroraGlass(tint: auroraCyan))
+            } else if model.canTakeOver {
+                Text("Previous session disconnected. Start this Mac using the same enrollment.").foregroundStyle(mint)
+            }
+            VStack(alignment: .leading, spacing: 9) {
+                Toggle("Open Nabu links in Google Chrome", isOn: $model.useChrome)
+                HStack {
+                    Button("Open workspace") { model.openPortal() }
+                    Button("Set up Chrome Pilot…") { Task { await model.setupChrome() } }.disabled(model.chromeBusy)
+                }
+                if !model.chromeNote.isEmpty { Text(model.chromeNote).font(.callout).textSelection(.enabled) }
+                Text("In Chrome open chrome://extensions, choose Developer mode → Load unpacked and select the highlighted Chrome folder. If already installed, reload the extension. Connect a tab from the Nabu extension when needed.").font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+            }.modifier(AuroraGlass(tint: auroraViolet))
+
             VStack(alignment:.leading,spacing:8) {
                 Toggle("SSH tasks for this connection", isOn:$model.sshEnabled)
                     .onChange(of:model.sshEnabled) { enabled in if !enabled { model.sshDeploy = false } }
@@ -649,8 +1051,8 @@ struct MainView: View {
                 }
             }.disabled(model.connectorActive || model.profileBusy)
             HStack {
-                Button("Check connection") { Task { await model.checkGateway() } }
-                Button("Connect / open command center") { model.openDashboard() }.buttonStyle(.borderedProminent).disabled(model.profileBusy)
+                Button("Check connection") { Task { await model.checkGateway() } }.disabled(model.profileBusy)
+                Button(model.canTakeOver ? "Start connection here" : "Connect / open command center") { model.openDashboard() }.buttonStyle(.borderedProminent).disabled(model.profileBusy)
             }
             Divider()
             Text("Local account profiles").font(.title2.bold())
@@ -661,14 +1063,14 @@ struct MainView: View {
                 TextField("New account label",text:$model.newProfileName)
                 Button("Add profile") { model.addProfile() }.disabled(model.profiles.count >= 10 || model.newProfileName.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
             }
-            Button("Disconnect local agent") { model.stopConnector() }
+            Button("Disconnect local agent") { model.stopConnector() }.disabled(!model.connectorActive)
             Text("Each profile requires its own browser verification. Labels are local, not proof of cloud identity.").font(.caption).foregroundStyle(.secondary)
             Divider()
             Text("NabuAuth").font(.title2.bold())
-            Text("Open the command center and verify this Mac with your Nabu account.").foregroundStyle(.secondary)
+            Text("If Chrome asks for verification, check the Mac name and click Verify. Your browser never approves a new device automatically.").foregroundStyle(.secondary)
             HStack {
-                Button("Manage / switch accounts") { NSWorkspace.shared.open(URL(string:"https://link.nabuxai.com/")!) }
-                Button("Add account") { NSWorkspace.shared.open(URL(string:"https://link.nabuxai.com/auth/nabu/login?add=1")!) }
+                Button("Manage / switch accounts") { model.openPortal() }
+                Button("Add account") { model.openPortal(addAccount: true) }
             }
         }
     }
@@ -683,15 +1085,22 @@ struct MainView: View {
             }
             Divider()
             Text("Software updates").font(.headline)
-            Toggle("Install verified updates automatically when idle", isOn: $model.automaticUpdates)
-                .disabled(model.updateBusy)
-            Text(model.updateStatus).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-            HStack {
-                Button("Check for updates") { model.checkUpdate() }
-                Button("Download verified update") { model.checkUpdate(download:true) }
-                Button("Install update") { model.checkUpdate(download:true,install:true) }
-            }.disabled(model.updateBusy)
-            Text("Packages are verified before installation. The previous version is retained for recovery.").font(.caption).foregroundStyle(.secondary)
+            if model.hasUpdateKey {
+                Toggle("Install verified updates automatically when idle", isOn: $model.automaticUpdates)
+                    .disabled(model.updateBusy)
+                Text(model.updateStatus).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                HStack {
+                    Button("Check for updates") { model.checkUpdate() }
+                    Button("Download verified update") { model.checkUpdate(download:true) }
+                    Button("Install update") { model.checkUpdate(download:true,install:true) }
+                }.disabled(model.updateBusy)
+                Text("Packages are verified before installation. The previous version is retained for recovery.").font(.caption).foregroundStyle(.secondary)
+            } else {
+                Label("Manual updates only", systemImage: "info.circle").font(.headline)
+                Text("This build has no release verification key. To enable automatic updates, manually install a newer official Mac release that includes the key.").fixedSize(horizontal: false, vertical: true)
+                Text("For local previews, run Build-Mac.command from the updated source and drag the new app to Applications.").font(.caption).foregroundStyle(.secondary)
+                Link("View releases on GitHub", destination: URL(string: "https://github.com/NabuxAi/nabu-desktop-commander/releases")!)
+            }
             Divider()
             Text("Nabu Ink").font(.headline)
             Text("Screen drawing · Offline Persian voice commands").foregroundStyle(mint)
@@ -717,7 +1126,7 @@ struct MainView: View {
                 Divider()
                 Label(model.gatewayStatus,systemImage:"cloud").font(.caption)
                 Button("Open command center") { model.openDashboard() }.buttonStyle(AuroraButton()).disabled(model.profileBusy)
-                Button("Check connection") { Task { await model.checkGateway() } }
+                Button("Check connection") { Task { await model.checkGateway() } }.disabled(model.profileBusy)
                 Button("Open Nabu Ink…") { model.openInk() }
                 Button("Refresh permissions") { model.refresh() }
                 Divider()

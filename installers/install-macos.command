@@ -2,6 +2,14 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 arch=$(uname -m); [[ $arch == arm64 ]] || arch=amd64
+if [[ ! -f "../bin/nabu-commander-darwin-$arch" ]]; then
+    if [[ -f ../Build-Mac.command ]]; then
+        /usr/bin/osascript -e 'display dialog "This is the source folder. Go up one folder and open Build-Mac.command to build the Mac preview. No installation changes were made." with title "Nabu Desktop Commander" buttons {"OK"} default button "OK"'
+    else
+        /usr/bin/osascript -e 'display dialog "The Mac agent is missing. Extract the complete Commander package before installing." with title "Nabu Desktop Commander" buttons {"OK"} default button "OK"'
+    fi
+    exit 1
+fi
 base="$HOME/Library/Application Support/NabuCommander"
 label=com.nabuxai.desktop-commander
 plist="$HOME/Library/LaunchAgents/$label.plist"
