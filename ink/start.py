@@ -80,7 +80,13 @@ def setup():
     req = ROOT / "requirements.txt"
     stamp = env / "ink-version"
     expected = hashlib.sha256(req.read_bytes()).hexdigest() + platform.machine()
-    if not binary.is_file() or not stamp.is_file() or stamp.read_text() != expected:
+    ready = binary.is_file() and stamp.is_file() and stamp.read_text() == expected
+    if ready and "--setup-only" not in sys.argv:
+        # On a normal launch an unavailable speech CDN must not block Cloud.
+        # Model settings and an explicit setup still support retries.
+        build_helper()
+        return binary
+    if not ready:
         print("Nabu Ink · Setting up a private Python environment …", flush=True)
         venv.EnvBuilder(with_pip=True).create(env)
         subprocess.run(

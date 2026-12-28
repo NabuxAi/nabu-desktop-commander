@@ -1,5 +1,27 @@
 """Reversible UI selections. A preset is never a device capability or a stored grant."""
 
+def link_report(data, device):
+    """An old gateway can report a live agent without reporting its checks."""
+    if not isinstance(data, dict):
+        raise ValueError("invalid link status")
+    if data.get("linked") is False:
+        return "unlinked", device, None
+    if data.get("linked") is not True or type(data.get("online")) is not bool:
+        raise ValueError("invalid link status")
+    if not data["online"]:
+        return "offline", device, None
+    checks = data.get("diagnostic")
+    return "online", device, checks if type(checks) is bool else None
+
+
+def next_probe(remaining, *, pairing, busy):
+    """One tick per second. Never overlap probes or repeat a connect request."""
+    if pairing or busy:
+        return remaining, False
+    if remaining > 1:
+        return remaining - 1, False
+    return 15, True
+
 
 class SessionSelection:
     def __init__(self):

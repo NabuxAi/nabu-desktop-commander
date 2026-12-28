@@ -69,3 +69,40 @@ class CloudPresetTests(unittest.TestCase):
             self.assertFalse(panel.draw.isChecked())
             self.assertNotIn("downloads", panel.grant("pc"))
             launch.assert_called_once()
+
+    def test_running_external_agent_never_accepts_local_changes(self):
+        panel = self.panel("darwin")
+        with patch.object(cloud_panel.loc, "LANG", "en"), patch("cloud_panel.run_local") as launch:
+            panel.checked(("online", "mac", False))
+            self.assertIn("checks are off", panel.message.text())
+            self.assertIn("not applied", panel.message.text())
+            panel.launch = False
+            panel.checked(("online", "mac", True))
+            self.assertIn("checks enabled", panel.message.text())
+            self.assertNotIn("not applied", panel.message.text())
+            panel.checked(("online", "mac"))
+            self.assertIn("did not report", panel.message.text())
+            launch.assert_not_called()
+
+    def test_stop_invalidates_an_in_flight_status_result(self):
+        panel = self.panel("darwin")
+        panel.active_probe = panel.probe_generation
+        panel.stop()
+        message = panel.message.text()
+        panel.probe_done(("online", "mac", True))
+        panel.probe_failed("late error")
+        self.assertEqual(panel.message.text(), message)
+
+    def test_running_agent_only_probes_on_timer(self):
+        panel = self.panel("darwin")
+        with patch("cloud_panel.run_local") as launch, patch.object(
+            QMessageBox, "exec", return_value=QMessageBox.Yes
+        ), patch.object(panel, "check") as check:
+            launch.return_value.poll.return_value = None
+            panel.checked(("offline", "mac"))
+            panel.poll()
+            check.assert_not_called()
+            panel.poll()
+            check.assert_called_once_with(False, background=True)
+            launch.assert_called_once()
+            panel.stop()

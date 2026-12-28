@@ -106,9 +106,20 @@ struct CommanderProfile: Codable, Identifiable {
     private var legacyService: URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/LaunchAgents/com.nabuxai.nabucommander.central-agent.plist")
     }
+    private var standaloneInstalled: Bool {
+        let plist = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/LaunchAgents/com.nabuxai.desktop-commander.plist")
+        return FileManager.default.fileExists(atPath: plist.path)
+    }
     private func profileConfig(_ id: String) -> URL {
         let base = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/NabuCommander")
-        return (id == "default" ? base : base.appendingPathComponent("profiles").appendingPathComponent(id)).appendingPathComponent("agent-central.json")
+        let central = (id == "default" ? base : base.appendingPathComponent("profiles").appendingPathComponent(id)).appendingPathComponent("agent-central.json")
+        // Read the standalone installer's enrollment only for the default
+        // profile, never as a substitute for a selected named account.
+        if id == "default", standaloneInstalled, !FileManager.default.fileExists(atPath: central.path) {
+            return base.appendingPathComponent("agent.json")
+        }
+        return central
     }
     func addProfile() {
         let name = newProfileName.trimmingCharacters(in:.whitespacesAndNewlines)
@@ -120,8 +131,8 @@ struct CommanderProfile: Codable, Identifiable {
     }
     func selectProfile(_ id: String) async {
         guard id != activeProfile, profiles.contains(where:{$0.id == id}), !profileBusy, !updateBusy else {return}
-        guard !FileManager.default.fileExists(atPath:legacyService.path) else {
-            message = "A legacy login agent is configured. Disable it explicitly before switching local accounts."
+        guard !standaloneInstalled, !FileManager.default.fileExists(atPath:legacyService.path) else {
+            message = "A login agent is configured. Disconnect it locally before switching accounts."
             return
         }
         profileBusy = true
@@ -229,9 +240,11 @@ struct CommanderProfile: Codable, Identifiable {
         healthGeneration += 1
         let generation = healthGeneration
         let profile = activeProfile
-        gatewayStatus = "Checking…"
-        deviceStatus = "Checking device…"
-        deviceOnline = false
+        if !deviceOnline {
+            gatewayStatus = "Checking…"
+            deviceStatus = "Checking device…"
+        }
+        var reachedGateway = false
         do {
             var req = URLRequest(url: URL(string:"https://link.nabuxai.com/health")!)
             req.timeoutInterval = 5
@@ -239,13 +252,25 @@ struct CommanderProfile: Codable, Identifiable {
             guard generation == healthGeneration else { return }
             let json = try JSONSerialization.jsonObject(with:data) as? [String:String]
             gatewayStatus = (response as? HTTPURLResponse)?.statusCode == 200 && json?["status"] == "ok" ? "Cloud gateway online" : "Unexpected response"
-            guard gatewayStatus == "Cloud gateway online" else { deviceStatus = "Not connected"; return }
+            guard gatewayStatus == "Cloud gateway online" else {
+                deviceOnline = false
+                deviceStatus = "Not connected"
+                return
+            }
+            reachedGateway = true
             let config = profileConfig(profile)
-            guard let local = try? Data(contentsOf: config),
+            guard (try? config.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == false,
+                  let local = try? Data(contentsOf: config),
                   let credentials = try? JSONSerialization.jsonObject(with: local) as? [String: Any],
-                  let id = credentials["device_id"] as? String,
-                  let token = credentials["token"] as? String else {
+                  let id = credentials["device_id"] as? String, !id.isEmpty,
+                  let token = credentials["token"] as? String, !token.isEmpty else {
+                deviceOnline = false
                 deviceStatus = "Not linked"; return
+            }
+            guard credentials["server"] as? String == "https://link.nabuxai.com" else {
+                deviceOnline = false
+                deviceStatus = "This profile uses another gateway"
+                return
             }
             var status = URLRequest(url: URL(string: "https://link.nabuxai.com/v1/agent/link-status")!)
             status.httpMethod = "POST"
@@ -255,14 +280,24 @@ struct CommanderProfile: Codable, Identifiable {
             let (body, reply) = try await URLSession.shared.data(for: status)
             guard generation == healthGeneration else { return }
             guard (reply as? HTTPURLResponse)?.statusCode == 200,
-                  let state = try JSONSerialization.jsonObject(with: body) as? [String: Bool] else {
-                deviceStatus = "Not connected"; return
+                  let state = try JSONSerialization.jsonObject(with: body) as? [String: Bool],
+                  let linked = state["linked"], let online = state["online"] else {
+                deviceOnline = false
+                deviceStatus = "Could not verify device"; return
             }
-            deviceOnline = state["linked"] == true && state["online"] == true && (connector?.isRunning == true || (profile == "default" && FileManager.default.fileExists(atPath:legacyService.path)))
-            deviceStatus = deviceOnline ? "Connected" : state["linked"] == true ? "Linked · offline" : "Not linked"
+            deviceOnline = linked && online
+            if deviceOnline {
+                deviceStatus = connector?.isRunning == true ? "Connected" : "Connected via another agent"
+                if let checks = state["diagnostic"] {
+                    deviceStatus += checks ? " · system checks on" : " · system checks off"
+                }
+            } else {
+                deviceStatus = linked ? "Linked · offline" : "Not linked"
+            }
         } catch {
             guard generation == healthGeneration else { return }
-            if gatewayStatus == "Checking…" { gatewayStatus = "Cloud gateway unavailable" }
+            if !reachedGateway { gatewayStatus = "Cloud gateway unavailable" }
+            deviceOnline = false
             deviceStatus = "Not connected"
         }
     }
@@ -335,7 +370,10 @@ struct CommanderProfile: Codable, Identifiable {
     }
     private var connector: Process?
     func openDashboard() {
-        if connector?.isRunning == true {
+        if connector?.isRunning == true || deviceOnline || (activeProfile == "default" && standaloneInstalled) {
+            if connector?.isRunning != true {
+                message = "An external agent manages this connection. No second agent was started. Session changes must be reviewed in the active agent."
+            }
             NSWorkspace.shared.open(URL(string:"https://link.nabuxai.com/")!)
             return
         }
@@ -661,7 +699,7 @@ struct MainView: View {
                 TextField("New account label",text:$model.newProfileName)
                 Button("Add profile") { model.addProfile() }.disabled(model.profiles.count >= 10 || model.newProfileName.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
             }
-            Button("Disconnect local agent") { model.stopConnector() }
+            Button("Disconnect local agent") { model.stopConnector() }.disabled(!model.connectorActive)
             Text("Each profile requires its own browser verification. Labels are local, not proof of cloud identity.").font(.caption).foregroundStyle(.secondary)
             Divider()
             Text("NabuAuth").font(.title2.bold())

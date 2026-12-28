@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (
     QListWidget,
 )
 from assistant_engine import Worker, binary
-from session_access import SessionSelection, cloud_choices
+from session_access import SessionSelection, cloud_choices, link_report, next_probe
 import models
 
 HOST = "link.nabuxai.com"
@@ -62,7 +62,7 @@ def enrollment():
     return next((p for p in profiles() if p.is_file()), None)
 
 
-def status(path):
+def status(path, *, details=False):
     if path is None:
         return ("new", "")
     if path.is_symlink() or path.stat().st_size > 128 * 1024:
@@ -84,12 +84,8 @@ def status(path):
         reply = conn.getresponse()
         if reply.status != 200:
             raise OSError("link status unavailable")
-        state = json.loads(reply.read(4096))
-        if state.get("linked") is False:
-            return ("unlinked", device)
-        if state.get("linked") is not True or type(state.get("online")) is not bool:
-            raise ValueError("bad link status")
-        return ("online" if state["online"] else "offline", device)
+        report = link_report(json.loads(reply.read(4096)), device)
+        return report if details else report[:2]
     finally:
         conn.close()
 
@@ -295,6 +291,8 @@ class Cloud(QWidget):
         stack.setContentsMargins(6, 3, 6, 4)
         stack.setSpacing(11)
         self.worker = self.proc = None
+        self.probe_generation = 0
+        self.probe_in = 2
         self.apps = {}
         self.folder = ""
         self.roots = []
@@ -502,20 +500,33 @@ class Cloud(QWidget):
         else:
             self.check(True)
 
-    def check(self, start):
+    def check(self, start, *, background=False):
         if self.worker:
             return
         self.inspect.setEnabled(False)
-        self.connect.setEnabled(False)
+        self.connect.setEnabled(self.proc is not None)
         self.options.setEnabled(False)
-        self.message.setText(tr('در حال بررسی اتصال…'))
-        self.path = enrollment()
+        if not background:
+            self.message.setText(tr('در حال بررسی اتصال…'))
+        if self.proc is None:
+            self.path = enrollment()
+        path = self.path
+        self.probe_generation += 1
+        self.active_probe = self.probe_generation
         self.launch = start
-        self.worker = Worker(self, lambda cancel, notify: status(self.path))
-        self.worker.success.connect(self.checked)
-        self.worker.failure.connect(self.failed)
+        self.worker = Worker(self, lambda cancel, notify: status(path, details=True))
+        self.worker.success.connect(self.probe_done)
+        self.worker.failure.connect(self.probe_failed)
         self.worker.finished.connect(self.reset)
         self.worker.start()
+
+    def probe_done(self, result):
+        if self.active_probe == self.probe_generation:
+            self.checked(result)
+
+    def probe_failed(self, *unused):
+        if self.active_probe == self.probe_generation:
+            self.failed()
 
     def reset(self):
         self.worker.deleteLater()
@@ -545,7 +556,8 @@ class Cloud(QWidget):
         )
 
     def checked(self, result):
-        state, device = result
+        state, device = result[:2]
+        checks = result[2] if len(result) == 3 else None
         self.message.setText(
             {
                 "new": tr('این دستگاه هنوز ثبت نشده است.'),
@@ -555,15 +567,31 @@ class Cloud(QWidget):
                 "other": tr('این پروفایل به سرور دیگری متصل است.'),
             }[state]
         )
-        if (self.launch and state == "online" and not self.proc
-                and any(box is not None and box.isChecked()
-                        for box in (self.media, self.brightness, self.display_off, self.ssh, self.downloads, self.draw))):
-            self.message.setText(monitor_text(
-                "An agent is already connected. End that session before starting this one.",
-                "یک عامل دیگر متصل است. ابتدا اتصال قبلی را در این کامپیوتر قطع کن.",
-                "هناك اتصال نشط. أنهِ الاتصال السابق على هذا الجهاز أولاً."))
+        if state == "online":
+            lines = [self.message.text()]
+            if checks is True:
+                lines.append(monitor_text(
+                    "The agent reports fixed system checks enabled.",
+                    "عامل دستگاه فعال بودن بررسی‌های ثابت سیستم را گزارش کرد.",
+                    "أبلغ الجهاز بتفعيل فحوصات النظام المحددة."))
+            elif checks is False:
+                lines.append(monitor_text(
+                    "Fixed system checks are off for the connected agent.",
+                    "بررسی‌های ثابت سیستم در اتصال فعلی غیرفعال است.",
+                    "فحوصات النظام المحددة معطلة في الاتصال الحالي."))
+            else:
+                lines.append(monitor_text(
+                    "The gateway did not report system check availability.",
+                    "سرور وضعیت بررسی‌های سیستم را گزارش نکرد.",
+                    "لم ترسل البوابة حالة فحوصات النظام."))
+            if self.launch and self.proc is None:
+                lines.append(monitor_text(
+                    "These selections were not applied. Disconnect the other agent locally, wait up to 45 seconds, then review and connect here.",
+                    "انتخاب‌های جدید اعمال نشد. اتصال عامل قبلی را روی همین دستگاه قطع کن، تا ۴۵ ثانیه صبر کن و دوباره از این پنل وصل شو.",
+                    "لم تطبّق الاختيارات. افصل الاتصال السابق على هذا الجهاز وانتظر حتى ٤٥ ثانية ثم اتصل من هنا."))
+            self.message.setText("\n".join(lines))
             return
-        if not self.launch or state in ("online", "other") or self.proc:
+        if not self.launch or state == "other" or self.proc:
             return
         pair = state in ("new", "unlinked")
         if pair and (
@@ -633,17 +661,26 @@ class Cloud(QWidget):
             self.failed()
             return
         self.pairing = pair
+        self.probe_in = 2
         self.options.setEnabled(False)
         self.timer.start()
         self.connect.setText(tr('توقف ورود') if pair else tr('قطع اتصال پنل'))
         self.message.setText(
             tr('ورود را در مرورگر تکمیل کن.')
             if pair
-            else tr('عامل پنل اجرا شد. برای تأیید آنلاین بودن، اتصال را بررسی کن.')
+            else monitor_text("Agent started. Waiting for the gateway to confirm.",
+                              "عامل اجرا شد. منتظر تأیید اتصال از سرور هستیم.",
+                              "بدأ التشغيل. ننتظر تأكيد الاتصال من البوابة.")
         )
 
     def poll(self):
-        if self.proc is None or self.proc.poll() is None:
+        if self.proc is None:
+            return
+        if self.proc.poll() is None:
+            self.probe_in, due = next_probe(
+                self.probe_in, pairing=self.pairing, busy=self.worker is not None)
+            if due:
+                self.check(False, background=True)
             return
         ok = self.proc.returncode == 0 and self.pairing
         self.stop()
@@ -654,6 +691,7 @@ class Cloud(QWidget):
         )
 
     def stop(self):
+        self.probe_generation += 1
         self.media_bridge.disable()
         self.launch = False
         self.restore_preset()
