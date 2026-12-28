@@ -44,14 +44,14 @@ type session struct {
 	stopped       bool
 }
 
-func helper(exe string) nativeFunc {
+func helper(exe string, args ...string) nativeFunc {
 	return func(ctx context.Context, request object) (nativeReply, error) {
 		raw, err := json.Marshal(request)
 		if err != nil {
 			return nativeReply{}, err
 		}
 		// User-supplied text travels over a private pipe, never in argv or the environment.
-		cmd := exec.CommandContext(ctx, exe)
+		cmd := exec.CommandContext(ctx, exe, args...)
 		cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + os.Getenv("HOME"), "TMPDIR=" + os.TempDir()}
 		cmd.Stdin = bytes.NewReader(raw)
 		var r nativeReply
@@ -80,8 +80,8 @@ func main() {
 		fmt.Fprintln(os.Stderr, "Mac Assist requires a Mac with an active desktop.")
 		os.Exit(1)
 	}
-	if len(os.Args) != 2 || (os.Args[1] != "--stdio" && os.Args[1] != "--doctor" && os.Args[1] != "--start") {
-		fmt.Fprintln(os.Stderr, "Usage: nabu-assist --doctor | --start | --stdio")
+	if len(os.Args) != 2 || (os.Args[1] != "--offline" && os.Args[1] != "--stdio" && os.Args[1] != "--doctor" && os.Args[1] != "--start") {
+		fmt.Fprintln(os.Stderr, "Usage: nabu-assist --doctor | --offline | --start | --stdio")
 		os.Exit(2)
 	}
 	if err := run(); err != nil {
@@ -107,6 +107,14 @@ func run() error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
 	s := &session{native: native, root: root, until: time.Now().Add(20 * time.Minute)}
+	if os.Args[1] == "--offline" {
+		// No lease is issued for other clients. No MCP transport is started.
+		if info, err := os.Stdin.Stat(); err != nil || info.Mode()&os.ModeCharDevice == 0 {
+			return errors.New("Open the offline console in Terminal")
+		}
+		s.native = helper(filepath.Join(dir, "NabuReview"), "--offline")
+		return offlineConsole(ctx, s, os.Stdin, os.Stdout, 5*time.Second)
+	}
 	if os.Args[1] == "--doctor" {
 		check, stop := context.WithTimeout(ctx, 8*time.Second)
 		defer stop()

@@ -4,6 +4,12 @@
 
 Mac Assist is a private stdio MCP server for one Mac with a person at the keyboard. It works separately from the cloud navigation connector, the local web dashboard and the desktop app. Starting the dashboard, enrolling a device or running `connect` does not grant these tools. The public website distributes source and instructions. It has no screen, input, terminal or file endpoints for Mac Assist.
 
+## Offline console
+
+Open `Nabu-Offline.command` in the extracted source folder or run `bash Nabu-Offline.command`. The console uses the native reviewer directly. It requires no AI service, account, remote desktop software or network connection. It starts no server and grants no access to other clients. Previously opened cloud agents and other clients run separately. The launcher uses the installed Go toolchain with module downloads disabled.
+
+Choose 1–6 for a fixed local check, 7 for a single preview, 8 to move, 9 to type or 10 to click. Use X and Y between 0 and 1000, with 500 500 at the center of the primary display. After entering the action, switch to the intended document within five seconds. Review the image and action on your Mac. The command result stays in Terminal and images are never printed. Do not enter secrets. Type q to quit. The 20-minute console has no remote controls.
+
 ## Start on the Mac
 
 Requires macOS 13+, Xcode Command Line Tools and Go 1.25+. Use a normal user account. Review the source, then run from the extracted package or repository root. The launcher builds a local, ad-hoc signed review helper. This preview has no Apple notarization. No login item or background service is installed.

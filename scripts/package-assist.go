@@ -17,7 +17,7 @@ func main() {
 	if len(os.Args) != 2 {
 		panic("package-assist.go OUTPUT.zip")
 	}
-	files := []string{"Assist-Mac.command", "macos/NabuReview.swift", "docs/MAC_ASSIST.md", "LICENSE", "src/go.mod"}
+	files := []string{"Assist-Mac.command", "Nabu-Offline.command", "macos/NabuReview.swift", "docs/MAC_ASSIST.md", "LICENSE", "src/go.mod"}
 	code, err := filepath.Glob("src/cmd/nabu-assist/*.go")
 	check(err)
 	if len(code) == 0 {
@@ -35,7 +35,7 @@ func main() {
 		check(err)
 		h := zip.FileHeader{Name: "Nabu-Mac-Assist/" + filepath.ToSlash(name), Method: zip.Deflate}
 		h.SetMode(0644)
-		if name == "Assist-Mac.command" {
+		if name == "Assist-Mac.command" || name == "Nabu-Offline.command" {
 			h.SetMode(0755)
 		}
 		w, err := archive.CreateHeader(&h)
