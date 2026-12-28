@@ -12,7 +12,15 @@ With macOS 13 or later, Xcode command line tools, Go 1.25+ and Python 3.10–3.1
 
 The builder leaves existing windows, login agents and permissions alone. After dragging the app into Applications, click **Open installed copy**. It checks the copy against the local build and opens it separately. Check for 0.6.2 in the sidebar. An older gateway can leave diagnostic status unknown.
 
-## 0.6.2 local Mac setup
+## 0.6.3 Mac publisher build
+
+Only the release owner should double-click `Build-Signed-Mac.command`. The launcher asks before creating or reusing a dedicated Ed25519 key in the login Keychain. It records only the public key in `~/Library/Application Support/NabuCommander/Publisher/mac-ota-public.txt`. Keep this Keychain item for future builds. If a previous public pin exists, a missing or mismatched key stops signing. An existing CI signing key is independent. If the project already uses another signing key, use that established release workflow instead. A locally generated key cannot sign updates for clients pinned to another key.
+
+The local publisher tests the code, binds the public key to the native app and verifies the signed manifest with the packaged Go executable. It checks the extracted app signature and version before moving the ZIP and `ota-manifest.json` into `Signed-Mac` beside the DMG. The owner build targets this Mac's architecture. For a build with both `SIGN_IDENTITY` (Developer ID Application) and `NOTARY_PROFILE` (an existing notarytool Keychain profile) configured, the launcher submits the app to Apple and requires acceptance and staple verification before signing the archive. Without these settings, the app is signed ad hoc for local testing. No private key goes into the ZIP, DMG or repository.
+
+This launcher does not publish to GitHub. Never replace the six-target release manifest with a single-Mac test manifest. The stable updater requires a newer release at the official GitHub location signed by the same key. A keyless build must be replaced manually once. For the first installation, drag the app to Applications and select **Open installed copy**.
+
+## Local preview and updates
 
 Local builds without a release verification key show **Manual updates only** and skip background update checks. For a preview, build the newer source and drag the app to Applications. For automatic updates, first install a build with the project's pinned release public key. Updates require a newer signed stable release with an OTA manifest. A source ZIP or a prerelease alone cannot update a running app.
 

@@ -5,6 +5,7 @@ cd "$(dirname "$0")"
 export PATH="/opt/homebrew/bin:/usr/local/go/bin:/usr/local/bin:$PATH"
 export PYTHONDONTWRITEBYTECODE=1
 umask 077
+unset OTA_SIGNING_SEED
 fail() { printf '%s\n' "$1" >&2; exit 1; }
 
 [[ "$(uname -s)" == Darwin ]] || fail "Run this preview builder on a Mac."
@@ -34,21 +35,31 @@ fi
 echo "Agent tests and go vet passed."
 "$python" tests/test_mac_connection.py
 "$python" tests/test_mac_update_mode.py
+"$python" tests/test_owner_build.py
 (cd ink && "$python" -m unittest test_cloud_readiness test_pilot_updates test_session_access test_persian_commands test_chrome_link)
 
+version=0.6.3
+identity=-
+if [[ "${1:-}" == "--owner-sign" ]]; then
+    source macos/owner-build.sh
+    prepare_owner_build
+fi
 echo "Building the Mac app and verifying the local signature..."
-SIGN_IDENTITY=- NABU_RELEASE_VERSION=0.6.2 /bin/bash macos/build.sh "$out"
+SIGN_IDENTITY="$identity" NABU_RELEASE_VERSION="$version" /bin/bash macos/build.sh "$out"
 app="$out/Nabu Desktop Commander.app"
 codesign --verify --strict --deep "$app"
 
+if [[ "${1:-}" == "--owner-sign" ]]; then
+    sign_owner_archive
+fi
 echo "Building the complete Pilot installer..."
 "$python" scripts/package-pilot-base.py --mac --out "$out"
 (cd "$out" && shasum -a 256 Nabu-Pilot-Mac-*.zip > SHA256SUMS && shasum -a 256 -c SHA256SUMS)
 echo "Building the drag-to-Applications installer…"
-/bin/bash macos/make-local-dmg.sh "$app" "$out/Nabu-Commander-0.6.2.dmg" "$python"
+/bin/bash macos/make-local-dmg.sh "$app" "$out/Nabu-Commander-0.6.3.dmg" "$python"
 echo "Drag Nabu Desktop Commander to Applications, then open the installed app."
 echo "For the Chrome bridge, select the Pilot ZIP in $out from Connection → Set up Chrome Pilot."
-open "$out/Nabu-Commander-0.6.2.dmg"
+open "$out/Nabu-Commander-0.6.3.dmg"
 choice=$(/usr/bin/osascript -e 'button returned of (display dialog "1. Drag Nabu Desktop Commander onto Applications in the disk image.\n2. After copying, click Open installed copy.\n3. Under Connection, identify the previous agent before disconnecting it.\n4. Follow the steps in Permissions." with title "Install Nabu Desktop Commander" buttons {"Later", "Open installed copy"} default button "Open installed copy")') || exit 0
 if [[ "$choice" = "Open installed copy" ]]; then
     installed="/Applications/Nabu Desktop Commander.app"
@@ -59,6 +70,6 @@ if [[ "$choice" = "Open installed copy" ]]; then
         # Target this exact copy when Launch Services already knows an older window.
         /usr/bin/open -n "$installed"
     else
-        /usr/bin/osascript -e 'display dialog "The new copy was not found in Applications. Finish dragging it there, then open Nabu Desktop Commander 0.6.2 from Applications." buttons {"OK"} default button "OK"'
+        /usr/bin/osascript -e 'display dialog "The new copy was not found in Applications. Finish dragging it there, then open Nabu Desktop Commander 0.6.3 from Applications." buttons {"OK"} default button "OK"'
     fi
 fi

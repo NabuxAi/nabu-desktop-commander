@@ -47,8 +47,8 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns "$tmp/Commander.iconset" -o "$app/Contents/Resources/Commander.icns"
 identity="${SIGN_IDENTITY:--}"
-codesign --force --sign "$identity" "$app/Contents/MacOS/nabu-commander"
 if [ "$identity" = "-" ]; then
+  codesign --force --sign - "$app/Contents/MacOS/nabu-commander"
   codesign --force --sign - "$app/Contents/MacOS/nabu-pilot-hud"
   codesign --force --sign - "$app"
 else
@@ -56,8 +56,8 @@ else
     "Developer ID Application:"*) ;;
     *) echo "Use a Developer ID Application signing identity for distribution." >&2; exit 1 ;;
   esac
-  # A second executable in the bundle is signed on its own first; the bundle
-  # signature then seals it. It needs no entitlements.
+  # Harden both nested executables before sealing the app.
+  codesign --force --options runtime --timestamp --sign "$identity" "$app/Contents/MacOS/nabu-commander"
   codesign --force --options runtime --timestamp --sign "$identity" "$app/Contents/MacOS/nabu-pilot-hud"
   codesign --force --options runtime --timestamp --entitlements Entitlements.plist --sign "$identity" "$app"
 fi

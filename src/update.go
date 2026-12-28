@@ -131,6 +131,9 @@ func otaGet(ctx context.Context, c *http.Client, address string) (io.ReadCloser,
 	}
 	if res.StatusCode != 200 {
 		res.Body.Close()
+		if res.StatusCode == http.StatusNotFound && address == updateManifest {
+			return nil, errors.New("no signed update manifest is available on the stable release channel (HTTP 404)")
+		}
 		return nil, fmt.Errorf("update server returned HTTP %d", res.StatusCode)
 	}
 	return res.Body, nil
@@ -232,13 +235,70 @@ func otaCheck(ctx context.Context, c *http.Client, download bool) (*otaPackage, 
 	return pkg, nil
 }
 
+// Verify the exact build offline with the key embedded in the packaged
+// executable. This never installs anything or changes downgrade protection.
+func otaVerifyLocal(dir string) error {
+	key, err := otaKey()
+	if err != nil {
+		return err
+	}
+	metadata := filepath.Join(dir, "ota-manifest.json")
+	info, err := os.Lstat(metadata)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 1<<20 {
+		return errors.New("invalid local manifest")
+	}
+	raw, err := os.ReadFile(metadata)
+	if err != nil {
+		return err
+	}
+	m, err := otaVerify(raw, key, time.Now())
+	if err != nil {
+		return err
+	}
+	id := runtime.GOOS + "-" + runtime.GOARCH
+	a, ok := m.Assets[id]
+	if !ok || m.Version != strings.TrimPrefix(version, "v") || a.Name != "nabu-commander-"+id+".zip" {
+		return errors.New("local release target mismatch")
+	}
+	archive := filepath.Join(dir, a.Name)
+	info, err = os.Lstat(archive)
+	if err != nil || !info.Mode().IsRegular() || info.Size() != a.Size {
+		return errors.New("invalid local archive")
+	}
+	digest, err := otaHashFile(archive)
+	if err != nil || digest != a.SHA256 {
+		return errors.New("local archive checksum mismatch")
+	}
+	fmt.Println("Verified signed release", m.Version, id)
+	return nil
+}
+
 func update(args []string) error {
 	f := flag.NewFlagSet("update", flag.ContinueOnError)
+	verify := f.String("verify-local", "", "verify a local signed release without installing")
 	download := f.Bool("download", false, "download a verified update package for manual installation")
 	install := f.Bool("install", false, "install the signed update after exiting Commander")
 	app := f.Bool("apply-app", false, "apply to the idle native macOS app")
 	if e := f.Parse(args); e != nil {
 		return e
+	}
+	if f.NArg() != 0 {
+		return errors.New("unexpected update argument")
+	}
+	offline := false
+	f.Visit(func(option *flag.Flag) {
+		if option.Name == "verify-local" {
+			offline = true
+		}
+	})
+	if offline {
+		if strings.TrimSpace(*verify) == "" {
+			return errors.New("local release folder required")
+		}
+		if *download || *install || *app {
+			return errors.New("offline verification cannot install or download")
+		}
+		return otaVerifyLocal(*verify)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
 	defer cancel()
