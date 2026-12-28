@@ -73,7 +73,7 @@ func publicCloudTools() []any {
 	add("desktop_action", "Open a web address, search Google, open a configured app or a workspace folder, draw a temporary shape, control approved local media, or find model filenames in approved folders on a selected online computer. Read or set monitor brightness only on a Windows device that advertises brightness. Turn off both displays on an authorized Windows computer. Run a fixed check on a device advertising diagnostic.", map[string]any{
 		"device_id": map[string]string{"type": "string"},
 		"operation": map[string]any{"type": "string", "enum": []string{"open_url", "search_web", "open_app", "open_folder", "draw", "find_model", "media", brightnessOp, displayOffOp, checksOp}},
-		"path":      map[string]string{"type": "string", "description": "HTTP(S) URL, search terms, approved app name, or folder path. " + inkHelp + " " + inkFindHelp + " " + mediaHelp + " " + brightnessHelp + " " + displayOffHelp + " " + checksHelp},
+		"path":      map[string]string{"type": "string", "description": "HTTP(S) URL, search terms, approved app name, or relative folder path (use . to open the approved folder itself). " + inkHelp + " " + inkFindHelp + " " + mediaHelp + " " + brightnessHelp + " " + displayOffHelp + " " + checksHelp},
 	}, []string{"device_id", "operation", "path"}, false)
 	if publicBrowserEnabled(){tools=append(tools,browserToolDefinition(true),publicBrowserResultTool())}
 	if publicSSHEnabled() {

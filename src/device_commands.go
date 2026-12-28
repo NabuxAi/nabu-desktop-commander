@@ -82,9 +82,15 @@ func (g *Gateway) workspaceDeviceCommand(w http.ResponseWriter,r *http.Request){
  write(w,201,cloudJobStatus(j))
 }
 func mobileToolDefinitions()[]map[string]any{
+ pilotActions:=[]string{"mouse_click","keyboard_text","set_mute","open_url"}
+ pilotDescription:="Queue one locally approved macOS Pilot action. Requires native input opt-in for click/type. Coordinates are explicit main-display pixels. Actions: mouse_click, keyboard_text, set_mute, open_url."
+ if cloudAdvancedControlEnabled(){
+  pilotActions=[]string{"open_url"}
+  pilotDescription="Open one web page with locally approved macOS Pilot. Input and sound require computer_action with an independent capability grant."
+ }
  return []map[string]any{
  cloudTool("mobile_action","Queue a locally approved Android/iOS action. Target is a URL, allowlisted app/task/shortcut, volume 0–100, notification text, or package|normalized coordinates for tap/swipe, or package|text for type. Both platforms support approved speech playback and user-selected file metadata or a temporary file share of up to 512 KiB. File sharing opens the system picker and requires a second local confirmation. iOS also supports status, HTTP(S) URL and an allowlisted Shortcut. Android screen_snapshot requests one system-consented frame with a separate local preview approval; not a live stream. The user must approve on the phone.",map[string]any{"device_id":map[string]string{"type":"string"},"action":map[string]any{"type":"string","enum":[]string{"status","open_url","open_app","volume","notification","tasker_run","tap","swipe","type","apps","shortcut_run","speak","file_info","file_share","screen_snapshot"}},"target":map[string]string{"type":"string"}},[]string{"device_id","action"},false),
- cloudTool("desktop_input","Queue one locally approved macOS Pilot action. Requires native input opt-in for click/type. Coordinates are explicit main-display pixels. Actions: mouse_click, keyboard_text, set_mute, open_url.",map[string]any{"device_id":map[string]string{"type":"string"},"step":map[string]any{"type":"object","additionalProperties":false,"required":[]string{"action"},"properties":map[string]any{"action":map[string]any{"type":"string","enum":[]string{"mouse_click","keyboard_text","set_mute","open_url"}},"x":map[string]string{"type":"integer"},"y":map[string]string{"type":"integer"},"text":map[string]string{"type":"string"},"muted":map[string]string{"type":"boolean"},"url":map[string]string{"type":"string"}}}},[]string{"device_id","step"},false),
+ cloudTool("desktop_input",pilotDescription,map[string]any{"device_id":map[string]string{"type":"string"},"step":map[string]any{"type":"object","additionalProperties":false,"required":[]string{"action"},"properties":map[string]any{"action":map[string]any{"type":"string","enum":pilotActions},"x":map[string]string{"type":"integer"},"y":map[string]string{"type":"integer"},"text":map[string]string{"type":"string"},"muted":map[string]string{"type":"boolean"},"url":map[string]string{"type":"string"}}}},[]string{"device_id","step"},false),
  }
 }
 func (g *Gateway) cloudDeviceCommand(c cloudClaims,grant cloudGrant,name string,args json.RawMessage)map[string]any{
@@ -98,6 +104,7 @@ func (g *Gateway) cloudDeviceCommand(c cloudClaims,grant cloudGrant,name string,
  if pilotDecode(args,&p)!=nil||!grant.permits(p.DeviceID){return cloudError("invalid or unauthorized device")}
  d:=g.state.Devices[p.DeviceID]
  if d==nil||d.Owner!=c.Subject||d.OS!="darwin"||!d.PilotEnabled||!cloudOnline(d){return cloudError("online, owned, opted-in macOS Pilot required")}
+ if cloudAdvancedControlEnabled() && p.Step.Action!="open_url" {return cloudError("use computer_action with an independent capability grant")}
  if !slices.Contains([]string{"mouse_click","keyboard_text","set_mute","open_url"},p.Step.Action)||validatePilot([]PilotStep{p.Step},90)!=nil{return cloudError("invalid desktop action")}
  if (p.Step.Action=="mouse_click"||p.Step.Action=="keyboard_text")&&!d.PilotInputEnabled{return cloudError("native input opt-in required")}
  if len(g.state.Jobs)>=10000{return cloudError("job history full")}

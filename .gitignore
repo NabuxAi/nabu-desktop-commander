@@ -1,6 +1,8 @@
 /bin/
 /nabu-commander*
 /data/
+admin.token
+state.json
 agent.json
 .env
 *.log

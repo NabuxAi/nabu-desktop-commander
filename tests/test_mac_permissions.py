@@ -62,6 +62,8 @@ class MacPermissions(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "darwin" or shutil.which("swiftc"), "Swift compiler unavailable")
     def test_permission_plan(self):
         compiler = ["xcrun", "swiftc"] if sys.platform == "darwin" else ["swiftc"]
+        if sys.platform.startswith("linux") and not shutil.which("ld.gold") and shutil.which("ld.bfd"):
+            compiler.append("-use-ld=bfd")
         with tempfile.TemporaryDirectory() as tmp:
             binary = Path(tmp) / "permission-checks"
             subprocess.run(compiler + ["-swift-version", "5", "-parse-as-library",

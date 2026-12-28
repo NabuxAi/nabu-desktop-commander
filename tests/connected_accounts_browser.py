@@ -1,4 +1,5 @@
 """Render the real dashboard with isolated, in-memory Nabu sessions."""
+import os
 from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
@@ -19,6 +20,9 @@ def run_case(browser, width, theme):
         if not request.url.startswith(ORIGIN + "/"):
             return route.abort()
         path = request.url[len(ORIGIN):]
+        if path.startswith("/web/"):
+            file = Path(__file__).resolve().parents[1] / "src" / "web" / Path(path).name
+            return route.fulfill(path=file)
         if path == "/connect":
             return route.fulfill(body=HTML, content_type="text/html")
         if path == "/auth/nabu/status":
@@ -88,7 +92,7 @@ def run_case(browser, width, theme):
 
 if __name__ == "__main__":
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(channel="chrome")
+        browser = pw.chromium.launch(executable_path=os.environ["CHROMIUM"]) if "CHROMIUM" in os.environ else pw.chromium.launch(channel="chrome")
         for viewport in (320, 390, 1280):
             run_case(browser, viewport, "light" if viewport == 320 else "dark")
         browser.close()

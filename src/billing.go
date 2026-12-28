@@ -119,6 +119,12 @@ var landingHTML string
 
 func landing(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
-	io.WriteString(w, landingHTML)
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; script-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+	page := landingHTML
+	if os.Getenv("NABU_CLOUD_MCP_MODE") != "public" {
+		// Keep the main workspace button local. Subscriptions belong to the hosted service.
+		page = strings.Replace(page, `href="/connect"`, `href="/"`, 1)
+		page = strings.ReplaceAll(page, `href="/connect`, `href="`+nabuOrigin+`/connect`)
+	}
+	io.WriteString(w, page)
 }

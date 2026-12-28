@@ -17,6 +17,12 @@ if [[ -z "$chrome" && -x '/Applications/Google Chrome.app/Contents/MacOS/Google 
   chrome='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 fi
 if [[ -z "$chrome" ]]; then echo 'BLOCKED: Chrome 150+ required' >&2; exit 2; fi
+if [[ "$chrome" != /* || ! -f "$chrome" || ! -x "$chrome" ]]; then
+  echo 'BLOCKED: NABU_BROWSER_CHROME_BIN must name an absolute, executable browser file' >&2
+  exit 2
+fi
+# Run the MCP check with the same executable whose version was verified here.
+export NABU_BROWSER_CHROME_BIN="$chrome"
 version="$("$chrome" --version)"
 echo "$version"
 major="$(printf '%s\n' "$version" | sed -nE 's/^[^0-9]*([0-9]+).*/\1/p')"

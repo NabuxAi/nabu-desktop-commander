@@ -73,11 +73,11 @@ func (g *Gateway) cloudComputerCommand(c cloudClaims,grant cloudGrant,args json.
  g.mu.Lock();defer g.mu.Unlock()
  d:=g.state.Devices[p.DeviceID]
  if d==nil||d.Owner!=c.Subject||!cloudOnline(d)||!slices.Contains(d.DesktopActions,"control:"+p.Action.Kind){return cloudError("device offline or capability disabled")}
- if cloudAdvancedControlEnabled() && !advancedComputerAllowed(d,c.Subject,c.Scope,p.Action.Kind){return cloudError("independent capability grant required")}
+ if cloudAdvancedControlEnabled() && (c.Exp<=time.Now().Unix() || !advancedComputerAllowed(d,c.Subject,c.Scope,p.Action.Kind)){return cloudError("independent capability grant required")}
  if len(g.state.Jobs)>=10000{return cloudError("job history full")}
  for _,j:=range g.state.Jobs{if j.DeviceID==d.ID&&j.Operation=="desktop_control"&&((j.Status=="running"&&time.Since(j.Started)<3*time.Minute)||(j.Status=="queued"&&time.Since(j.Created)<2*time.Minute)){return cloudError("device has an active control request")}}
  b,_:=json.Marshal(p);j:=&Job{ID:token()[:24],DeviceID:d.ID,Owner:c.Subject,CloudSubject:c.Subject,Operation:"desktop_control",Path:string(b),Timeout:90,Status:"queued",Created:time.Now().UTC()}
- if cloudAdvancedControlEnabled(){j.CloudAdvancedScope=advancedComputerCapability(p.Action.Kind).scope(); j.CloudAdvancedExpires=time.Now().Add(90*time.Second); if exp:=time.Unix(c.Exp,0);exp.Before(j.CloudAdvancedExpires){j.CloudAdvancedExpires=exp}}
+ if cloudAdvancedControlEnabled(){j.CloudAdvancedScope=advancedComputerCapability(p.Action.Kind).scope(); j.CloudAdvancedExpires=j.Created.Add(90*time.Second); if exp:=time.Unix(c.Exp,0);exp.Before(j.CloudAdvancedExpires){j.CloudAdvancedExpires=exp}}
  if e:=g.persistScopedCommand(j);e!=nil{return cloudError(e.Error())};return cloudText(cloudJobStatus(j))
 }
 func controlApprove(ctx context.Context,p ComputerCommand)error{
@@ -129,6 +129,10 @@ func executeDesktopControl(ctx context.Context,j *Job,cfg Config)Result{
  var p ComputerCommand
  if json.Unmarshal([]byte(j.Path),&p)!=nil||validateComputerCommand(&p)!=nil||p.DeviceID!=cfg.DeviceID||time.Since(j.Created)>=2*time.Minute||!slices.Contains(controlCapabilities(cfg),"control:"+p.Action.Kind){return deny("invalid, expired or locally disabled action")}
  if !advancedComputerLocalAllowed(cfg,j,p.Action.Kind){return deny("independent local capability disabled or expired")}
+ if j.CloudAdvancedScope!="" {
+  var stop context.CancelFunc
+  ctx,stop=context.WithDeadline(ctx,j.CloudAdvancedExpires);defer stop()
+ }
  approval,cancel:=context.WithTimeout(ctx,30*time.Second)
  e:=controlApprove(approval,p);cancel();if e!=nil{return deny("local approval denied or unavailable")}
  if !slices.Contains(controlCapabilities(cfg),"control:"+p.Action.Kind)||!advancedComputerLocalAllowed(cfg,j,p.Action.Kind){return deny("local capability no longer available or expired")}

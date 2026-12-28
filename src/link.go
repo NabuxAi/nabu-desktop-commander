@@ -4,13 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"flag"
-	"regexp"
+	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -133,25 +133,51 @@ func openLink(address string) error {
 }
 
 func connectDesktop(launchOnly bool) error {
- return connectDesktopProfile(launchOnly, nil)
+	return connectDesktopProfile(launchOnly, nil)
 }
 
-func connectDesktopProfile(launchOnly bool,args []string) error {
- flags := flag.NewFlagSet("connect",flag.ContinueOnError)
- var ssh sshSession
- ssh.flags(flags)
- chrome := flags.Bool("chrome", false, "open the macOS account verification page in Google Chrome")
- profile := flags.String("profile","default","local account profile")
- if err:=flags.Parse(args);err!=nil{return err}
- if err:=ssh.activate();err!=nil{return err}
- if launchOnly && ssh.valid(){return errors.New("verification cannot start an SSH session")}
- if flags.NArg()!=0 || (*profile!="default"&&!regexp.MustCompile("^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$").MatchString(*profile)){return errors.New("invalid account profile")}
- root, err := os.UserConfigDir()
+func connectDesktopProfile(launchOnly bool, args []string) error {
+	flags := flag.NewFlagSet("connect", flag.ContinueOnError)
+	var ssh sshSession
+	ssh.flags(flags)
+	folder := flags.Bool("folder-stdin", false, "temporary Finder navigation grant from the Mac app")
+	noBrowser := flags.Bool("no-browser", false, "pair from another browser using a separate server profile with fixed diagnostics")
+	chrome := flags.Bool("chrome", false, "open the macOS account verification page in Google Chrome")
+	profile := flags.String("profile", "default", "local account profile")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if *noBrowser && (*folder || *chrome || ssh.host != "" || ssh.deploy) {
+		return errors.New("--no-browser cannot be combined with Finder, Chrome or SSH access")
+	}
+	if err := ssh.activate(); err != nil {
+		return err
+	}
+	if launchOnly && *folder {
+		return errors.New("verification cannot start a folder session")
+	}
+	if launchOnly && ssh.valid() {
+		return errors.New("verification cannot start an SSH session")
+	}
+	if flags.NArg() != 0 || (*profile != "default" && !regexp.MustCompile("^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$").MatchString(*profile)) {
+		return errors.New("invalid account profile")
+	}
+	root, err := os.UserConfigDir()
 	if err != nil {
 		return err
 	}
 	dir := filepath.Join(root, "NabuCommander")
-	if *profile!="default" {dir=filepath.Join(dir,"profiles",*profile)}
+	if *profile != "default" {
+		dir = filepath.Join(dir, "profiles", *profile)
+	}
+	if *noBrowser {
+		dir = filepath.Join(dir, "headless")
+		unlock, err := lockServerProfile(dir)
+		if err != nil {
+			return err
+		}
+		defer unlock()
+	}
 	if err = os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
@@ -164,6 +190,9 @@ func connectDesktopProfile(launchOnly bool,args []string) error {
 		data, err = os.ReadFile(pending)
 		if os.IsNotExist(err) {
 			cfg = newDesktopConfig()
+			if *noBrowser {
+				cfg.AllowDesktopNavigation = false
+			}
 			data, err = json.Marshal(cfg)
 			if err != nil {
 				return err
@@ -214,12 +243,17 @@ func connectDesktopProfile(launchOnly bool,args []string) error {
 	}
 	address := nabuOrigin + "/connect"
 	if !reply.Linked {
-		if len(reply.Verify) != 64 {
+		if !regexp.MustCompile(`^[a-f0-9]{64}$`).MatchString(reply.Verify) {
 			return errors.New("invalid verification response")
 		}
 		address += "#verify=" + reply.Verify
 	}
-	if runtime.GOOS == "darwin" && *chrome {
+	if *noBrowser {
+		if !reply.Linked {
+			fmt.Fprintln(os.Stderr, "Open this private link in your browser and verify the device within 10 minutes. Do not share it.")
+			fmt.Fprintln(os.Stderr, address)
+		}
+	} else if runtime.GOOS == "darwin" && *chrome {
 		err = exec.Command("/usr/bin/open", "-b", "com.google.Chrome", address).Run()
 	} else {
 		err = openLink(address)
@@ -239,13 +273,21 @@ func connectDesktopProfile(launchOnly bool,args []string) error {
 			return err
 		}
 	}
+	if *noBrowser {
+		fmt.Fprintln(os.Stderr, "Account linked. Server profile:", path)
+	}
 	if launchOnly {
 		return nil
 	}
 	agentArgs := []string{"--config", path}
+	if *folder {
+		agentArgs = append(agentArgs, "--folder-stdin")
+	}
 	if ssh.valid() {
 		agentArgs = append(agentArgs, "--ssh-host", ssh.host)
-		if ssh.deploy { agentArgs = append(agentArgs, "--ssh-deploy") }
+		if ssh.deploy {
+			agentArgs = append(agentArgs, "--ssh-deploy")
+		}
 	}
 	return agent(agentArgs)
 }
@@ -274,5 +316,15 @@ func (g *Gateway) linkStatus(w http.ResponseWriter, r *http.Request) {
 	// This is the last agent report, not a grant to the caller or an MCP tool.
 	diagnostic := online && d.ExecEnabled && slices.Contains(d.DesktopActions, checksOp)
 	w.Header().Set("Cache-Control", "no-store")
+	if online {
+		if agentVersionPattern.MatchString(d.AgentVersion) {
+			w.Header().Set("X-Nabu-Agent-Version", d.AgentVersion)
+		}
+		folder := "off"
+		if slices.Contains(d.DesktopActions, "open_folder") {
+			folder = "on"
+		}
+		w.Header().Set("X-Nabu-Open-Folder", folder)
+	}
 	write(w, 200, map[string]bool{"linked": linked, "online": online, "diagnostic": diagnostic})
 }
