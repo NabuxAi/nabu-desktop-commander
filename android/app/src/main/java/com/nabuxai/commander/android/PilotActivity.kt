@@ -22,6 +22,7 @@ class PilotActivity : Activity() {
         super.onCreate(state)
         web = WebView(this)
         setContentView(web)
+        web.respectBars()
         web.settings.apply {
             javaScriptEnabled = true
             allowFileAccess = false

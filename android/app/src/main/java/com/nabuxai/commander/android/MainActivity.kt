@@ -113,46 +113,61 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         loadProfiles()
-        val view = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(32,48,32,32) }
-        fun label(t:String) = TextView(this).apply { text=t; textSize=18f; view.addView(this) }
-        fun button(t:String, action:()->Unit) = Button(this).apply { text=t; setOnClickListener { action() }; view.addView(this) }
-        label("Nabu Android Commander")
-        button("Nabu Pilot · نقاشی و فرمان صوتی") { startActivity(Intent(this, PilotActivity::class.java)) }
-        status = label("Disconnected")
-        label("Local account profile")
-        profilePicker=Spinner(this).apply { view.addView(this) }
+        val view = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(20),dp(20),dp(20),dp(32)) }
+        fun label(t:String) = TextView(this).apply {
+            text=t; textSize=15f; setTextColor(0xff493f63.toInt())
+            setPadding(0,dp(4),0,dp(6)); view.addView(this)
+        }
+        fun button(t:String, action:()->Unit) = Button(this).apply {
+            text=t; styleAction(); setOnClickListener { action() }; view.addView(this)
+        }
+        label("Nabu Commander").apply { textSize=28f; setTypeface(typeface,android.graphics.Typeface.BOLD) }
+        label("Android  ·  "+BuildConfig.VERSION_NAME)
+        status = label(ConnectionService.lastStatus).apply { textSize=18f; setTextColor(0xff5531a5.toInt()) }
+        profilePicker=Spinner(this).apply { minimumHeight=dp(48); contentDescription="Account profile"; view.addView(this) }
         renderProfiles()
-        button("Open device controls") { startActivity(Intent(this, DeviceControlsActivity::class.java)) }
-        addAccount=button("Add account profile"){showNewAccount()}
-        label("Approved Tasker aliases, one per line. Every request requires your confirmation.")
-        aliases = EditText(this).apply { setText(prefs.getString("aliases","")); minLines=3; view.addView(this) }
-        nativeEnabled = CheckBox(this).apply { text="Allow battery and media volume requests (confirm each action)"; isChecked=prefs.getBoolean("native",false); view.addView(this) }
-        fileEnabled=CheckBox(this).apply{text="Allow selected-file requests (128 KiB; confirm each transfer)";isChecked=prefs.getBoolean("selected_file",false);view.addView(this)}
-        button("Grant Tasker permission") { requestPermissions(arrayOf(TASKER_PERMISSION), 10) }
         pair=button("Link account in browser") { startPairing() }
-        connect=button("Connect this phone") { startSession() }
+        connect=button("Connect this phone") { startSession() }.apply { styleAction(true) }
         stop=button("Disconnect") { stopSession() }
-        label("Connection stays visible in notifications. Open this app to approve each action. Disconnect from the app or notification at any time.")
-        label("Local files · select only the file you want to share")
+        label("Confirm your account in the browser, then return here to connect. Keep notifications enabled. Each action needs your approval.")
+        addAccount=button("Add account profile"){showNewAccount()}
+        view.section("Tools")
+        button("Nabu Pilot · نقاشی و فرمان صوتی") { startActivity(Intent(this, PilotActivity::class.java)) }
+        button("Open device controls") { startActivity(Intent(this, DeviceControlsActivity::class.java)) }
+        label("Device controls use a separate foreground link. Review the device name before confirming it.")
+        view.section("Connection permissions")
+        label("Choose before connecting. With no actions selected the phone sends its online status only.")
+        nativeEnabled = CheckBox(this).apply { text="Battery and media volume requests"; isChecked=prefs.getBoolean("native",false); view.addView(this) }
+        fileEnabled=CheckBox(this).apply{text="Selected files up to 128 KiB";isChecked=prefs.getBoolean("selected_file",false);view.addView(this)}
+        aliases = EditText(this).apply { hint="Optional Tasker aliases, one per line"; setText(prefs.getString("aliases","")); minLines=2; view.addView(this) }
+        button("Grant Tasker permission") { requestPermissions(arrayOf(TASKER_PERMISSION), 10) }
+        view.section("Local files")
+        label("Select only the file you want to share.")
         documentStatus=label("No file selected")
         button("Choose file"){chooseDocument()}
         shareDocument=button("Review and share selected file"){shareSelectedDocument()}
         shareDocument.isEnabled=false
         button("Clear selected file"){clearDocument()}
         button("Check incoming files"){checkInbox()}
-        label("Screen snapshot · local review before sharing")
+        view.section("Screen snapshot")
+        label("Review locally before sharing.")
         button("Capture with Android consent"){requestSnapshot()}
         button("Preview or save snapshot"){previewSnapshot()}
         button("Discard snapshot"){ScreenSnapshotService.clear();savingPreview=null}
-        label("Live preview · your paired account only · 60 seconds")
+        view.section("Live preview")
+        label("Your paired account only · 60 seconds")
         button("Start live preview with consent"){requestLivePreview()}
         button("Stop live preview"){stopService(Intent(this,LivePreviewService::class.java))}
-        label("Software updates")
-        updateStatus=label(if(BuildConfig.ANDROID_OTA_PUBLIC_KEY.isEmpty())"OTA signing key not configured" else "Check for a signed APK update")
-        button("Check and download signed update"){checkUpdate()}
+        view.section("Software updates")
+        updateStatus=label(if(BuildConfig.ANDROID_OTA_PUBLIC_KEY.isEmpty())"Use your distribution channel for updates." else "Check for a signed APK update")
+        val checkButton=button("Check and download signed update"){checkUpdate()}
         installUpdate=button("Install verified update"){installVerifiedUpdate()}
         installUpdate.isEnabled=false
-        setContentView(ScrollView(this).apply { addView(view) })
+        if (BuildConfig.ANDROID_OTA_PUBLIC_KEY.isEmpty()) {
+            checkButton.visibility=android.view.View.GONE
+            installUpdate.visibility=android.view.View.GONE
+        }
+        setContentView(ScrollView(this).apply { addView(view); respectBars() })
         profilePicker.onItemSelectedListener=object:AdapterView.OnItemSelectedListener{
             override fun onNothingSelected(parent:AdapterView<*>?){}
             override fun onItemSelected(parent:AdapterView<*>?,view:android.view.View?,position:Int,id:Long){
@@ -198,7 +213,11 @@ class MainActivity : Activity() {
             if(pending!=null&&SystemClock.elapsedRealtime()<pending.expires&&resumed&&!(getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked)showApproval(service,pending)
         }
     }
-    private fun controls(running:Boolean){ connect.isEnabled=!running; pair.isEnabled=!running; aliases.isEnabled=!running; nativeEnabled.isEnabled=!running;fileEnabled.isEnabled=!running; profilePicker.isEnabled=!running; addAccount.isEnabled=!running&&profileList.size<10; stop.isEnabled=running }
+    private fun controls(running:Boolean){
+        connect.visibility=if(running) android.view.View.GONE else android.view.View.VISIBLE
+        stop.visibility=if(running) android.view.View.VISIBLE else android.view.View.GONE
+        pair.alpha=if(running) 0.5f else 1f
+        connect.isEnabled=!running; pair.isEnabled=!running; aliases.isEnabled=!running; nativeEnabled.isEnabled=!running;fileEnabled.isEnabled=!running; profilePicker.isEnabled=!running; addAccount.isEnabled=!running&&profileList.size<10; stop.isEnabled=running }
     private fun randomHex(n:Int):String = ByteArray(n).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it.toInt() and 255) }
     private fun credentials():Pair<String,String>{
         val id=prefs.getString("id",null)
@@ -233,10 +252,16 @@ class MainActivity : Activity() {
             try {
                 val r=JSONObject(post("/v1/agent/register",JSONObject().put("name",(Build.MODEL+" / "+(profileList.firstOrNull{it.first==profileId}?.second?:"Default account")).take(90))))
                 val code=r.optString("verify")
-                val uri=if(r.optBoolean("linked")) ORIGIN+"/" else {
+                if (r.optBoolean("linked")) {
+                    runOnUiThread { if (resumed && epoch==current) {
+                        active=false; controls(false); status.text="Already linked. Tap Connect this phone."
+                    } }
+                    return@Thread
+                }
+                val uri=run {
                     check(code.matches(Regex("^[a-f0-9]{64}$")));ORIGIN+"/connect#verify="+code
                 }
-                runOnUiThread { if(resumed && epoch==current){active=false;controls(false);status.text="Verify in browser, then return and connect";startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(uri)))} }
+                runOnUiThread { if(resumed && epoch==current){active=false;controls(false);status.text="Verify in browser, then return and connect";try { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(uri))) } catch (_:android.content.ActivityNotFoundException) { status.text="Install a browser to verify your account." }} }
             }catch(e:Exception){runOnUiThread { if(epoch==current){active=false;controls(false);status.text="Pairing failed. Try again."} }}
         }.also{it.start()}
     }
@@ -253,6 +278,13 @@ class MainActivity : Activity() {
     }
     private fun allowedTasks():Set<String> = aliases.text.toString().lineSequence().map{it.trim()}.filter{it.isNotEmpty()}.toSet()
     private fun hasTaskerPermission()=checkSelfPermission(TASKER_PERMISSION)==PackageManager.PERMISSION_GRANTED
+    override fun onRequestPermissionsResult(code:Int, names:Array<out String>, results:IntArray) {
+        super.onRequestPermissionsResult(code,names,results)
+        if (code==11) {
+            status.text=if (results.firstOrNull()==PackageManager.PERMISSION_GRANTED)
+                "Notifications enabled. Tap Connect this phone." else "Notifications are required for the visible connection."
+        }
+    }
     private fun startSession(){
         if(ConnectionService.active()||active||worker?.isAlive==true)return
         val tasks=allowedTasks()

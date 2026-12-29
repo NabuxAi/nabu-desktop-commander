@@ -71,6 +71,14 @@ func (g *Gateway) enqueueDeviceCommand(subject string,c DeviceCommand)(*Job,erro
  return j,nil
 }
 func mobileDispatchAllowed(d *Device,j *Job)bool{
+ // The Android service receives three narrow operations outside the foreground
+ // mobile_action channel. Recheck the current heartbeat and account at delivery.
+ if isAndroidOperation(j.Operation) {
+  return d.OS=="android" && d.ID==j.DeviceID && d.Owner!="" && j.Owner==d.Owner &&
+   cloudOnline(d) && time.Since(j.Created)<2*time.Minute && time.Until(j.Created)<=5*time.Second &&
+   slices.Contains(d.DesktopActions,j.Operation) && slices.Contains(d.DesktopApps,j.Path) &&
+   validateDesktopTarget(j.Operation,j.Path)==nil
+ }
  if j.Operation!="mobile_action"{return d.OS!="android"&&d.OS!="ios"}
  var c DeviceCommand
  return time.Since(j.Created)<2*time.Minute&&json.Unmarshal([]byte(j.Path),&c)==nil&&c.DeviceID==d.ID&&j.Owner==d.Owner&&commandAllowed(d,c)

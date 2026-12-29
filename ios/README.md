@@ -1,19 +1,25 @@
-# Nabu Commander for iOS and iPadOS
+# Nabu Commander for iPhone and iPad
 
-**0.7.0 beta 3 · iOS 16+ · Xcode source** 
+Build 704 · 0.7.0 beta 4 · iOS and iPadOS 16+
 
-Open the Pilot board from the first section of the app. Draw on the blank board or select an image, dictate Persian text with the keyboard microphone and confirm it with the drawing button. The board is bundled locally. The system share sheet is the only export path. Dictation availability depends on the keyboard and OS.
+Open **NabuMobileCommander.xcodeproj** on a Mac with Xcode. The shared scheme, app icon, Swift sources and Pilot board are included. Select an installed simulator and press Command–R. For a real phone, choose your team in Signing & Capabilities, use a bundle identifier registered to your team and select the phone as the run destination. See [Apple device setup](https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices).
 
-On a Mac with Xcode and XcodeGen, in this directory run
+## Account and requests
 
-```sh
-xcodegen generate
-xcodebuild -project NabuMobileCommander.xcodeproj -scheme NabuMobileCommander -sdk iphonesimulator -configuration Debug CODE_SIGNING_ALLOWED=NO build
-open NabuMobileCommander.xcodeproj
-```
+Use **Link via NabuAuth** and verify the device in the browser. Returning to the app checks the account. If needed tap **Check connection**, then **Allow foreground requests**. Connected means the gateway accepted a heartbeat. You can check the phone's status from your workspace. Incoming requests require a local decision. Only exact Shortcut names saved in the app are advertised. File sharing requires a system picker and another confirmation. Entering the background disconnects this session. Re-enable foreground requests on return.
 
-For a physical device select your own signing team and registered bundle ID in Xcode. The source package contains no signing assets or IPA. Do not install a developer pairing profile for this app.
+Pilot works on a blank board or a selected image. Use keyboard dictation for Persian text. Export through the system share sheet.
 
-To connect, use **Link via NabuAuth** and approve the device in the browser. Return to the app and allow foreground requests. Review each request. Shortcut names must match the local list. The companion disconnects in the background. Keep the app foregrounded while accepting a request. Photo annotation stays within the board. Other applications are not covered by the canvas. No system-wide gesture simulation is implemented.
+## Signing and TestFlight
 
-To update the HTML from the repository, run `python3 scripts/sync-pilot.py` from repository root and regenerate the project.
+Use an Xcode version accepted by App Store Connect. Sign in to the publisher account in Xcode, check the registered bundle ID and ensure an app record exists before upload. The default is `com.nabuxai.commander.ios`. If the record uses a different ID, set `NABU_IOS_BUNDLE_ID` in your shell. The launcher asks for your ten-character Apple Team ID. Set `NABU_APPLE_TEAM_ID` locally to supply it without a prompt. Keep signing identities in Xcode. Never paste private keys or account passwords into the repository.
+
+| Command from this directory | Action |
+| --- | --- |
+| `bash Publish-TestFlight.command --simulator` | Compile the simulator target without signing |
+| `bash Publish-TestFlight.command --archive` | Sign, validate and open a local archive without uploading |
+| `bash Publish-TestFlight.command --upload` | Sign and upload the build to App Store Connect |
+
+Double-clicking **Publish-TestFlight.command** runs the upload path. The launcher validates the archived app's signature, bundle ID and team first. It does not change the build number. If 704 already exists for version 0.7.0, increment the build number in Xcode and project.yml before another upload. Uploading a build does not assign testers or publish to the App Store. Check processing and any required information in [App Store Connect](https://appstoreconnect.apple.com/apps). See [Apple upload requirements](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/).
+
+For development, `project.yml` remains available to regenerate the project with XcodeGen. Run `python3 scripts/sync-pilot.py` at the repository root to refresh the board.

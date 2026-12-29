@@ -11,3 +11,14 @@ agent.json
 /ink/vosk-model-*/
 /ink/bin/
 /ink/.ruff_cache/
+/android/.gradle/
+/android/**/build/
+/android/local.properties
+/android/**/*.jks
+/android/**/*.keystore
+/android/**/*.p12
+/ios/build/
+/ios/**/xcuserdata/
+/ios/**/*.p8
+/ios/**/*.p12
+/ios/**/*.mobileprovision
