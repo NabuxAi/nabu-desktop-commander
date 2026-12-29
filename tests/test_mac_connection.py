@@ -59,6 +59,18 @@ class Session(unittest.TestCase):
         other = self.exe + " connect --profile other --folder-stdin"
         self.assertIsNone(agent.classify(self.exe, other, self.profile))
 
+    def test_studio_selection_never_appears_in_command_line(self):
+        for suffix in ("", " --folder-stdin", " --folder-stdin --ssh-host example"):
+            self.assertEqual(agent.classify(self.exe, self.cmd+" --studio-stdin"+suffix, self.profile), "Commander")
+        for suffix in (" --studio-stdin", " --panel", " https://example.com/"):
+            self.assertIsNone(agent.classify(self.exe, self.cmd+" --studio-stdin"+suffix, self.profile))
+
+    def test_dormant_plist_requires_both_services_confirmed_absent(self):
+        for status, problem, absent in [(0, "", False), (1, "unknown", False), (113, "Could not find service", True)]:
+            agent.call.return_value.returncode = status
+            agent.call.return_value.stderr = problem
+            self.assertEqual(agent.login_services_unloaded(), absent)
+
     def test_other_profiles_and_processes_rejected(self):
         for suffix in [".bak"," --other", " --config xxx", " && abc"]:
             self.assertIsNone(agent.classify(self.exe,self.cmd+suffix,self.profile))

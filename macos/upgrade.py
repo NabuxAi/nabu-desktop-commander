@@ -48,12 +48,42 @@ def installed_app():
 
 
 def public_pin(executable):
-    """Read the Go linker's public pin without executing an older CLI.
+    """Verify both slices of the universal Commander build before upgrading."""
+    with executable.open("rb") as binary:
+        header = binary.read(8)
+        if header[:4] != b"\xca\xfe\xba\xbe":
+            return thin_public_pin(executable)
+        if len(header) != 8 or struct.unpack(">I", header[4:])[0] != 2:
+            raise UpgradeError("Expected a universal Intel and Apple Silicon build.")
+        table = binary.read(40)
+        if len(table) != 40:
+            raise UpgradeError("Missing architecture table.")
+        expected = {0x01000007, 0x0100000C}
+        slices = list(struct.iter_unpack(">5I", table))
+        if {cpu for cpu, *_ in slices} != expected:
+            raise UpgradeError("Unsupported universal architectures.")
+        end = 48
+        pins = set()
+        with tempfile.TemporaryDirectory() as tmp:
+            for cpu, _, offset, size, align in sorted(slices, key=lambda entry: entry[2]):
+                if (offset < end or not 32 <= size <= 256 << 20 or align > 30
+                        or offset % (1 << align) or offset + size > executable.stat().st_size):
+                    raise UpgradeError("Invalid universal architecture range.")
+                end = offset + size
+                binary.seek(offset)
+                data = binary.read(size)
+                if len(data) != size or data[:8] != struct.pack("<II", 0xfeedfacf, cpu):
+                    raise UpgradeError("Invalid universal architecture contents.")
+                part = Path(tmp) / str(cpu)
+                part.write_bytes(data)
+                pins.add(thin_public_pin(part))
+        if len(pins) != 1:
+            raise UpgradeError("The installed architectures have different update keys.")
+        return pins.pop()
 
-    Versions through 0.6.5 lack 'update --status'. The normal builder emits a
-    thin Mach-O binary and retains Go symbols. Reject other formats instead of
-    clearing a pin or trusting a value from the network or environment.
-    """
+
+def thin_public_pin(executable):
+    """Read a thin Go executable without executing it, including older builds."""
     symbols = {}
     for line in run("go", "tool", "nm", executable).splitlines():
         match = re.fullmatch(r"\s*([0-9a-fA-F]+)\s+\w\s+_?(main\.updatePublicKey(?:\.str)?)", line)

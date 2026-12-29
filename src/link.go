@@ -140,6 +140,7 @@ func connectDesktopProfile(launchOnly bool, args []string) error {
 	flags := flag.NewFlagSet("connect", flag.ContinueOnError)
 	var ssh sshSession
 	ssh.flags(flags)
+	studio := flags.Bool("studio-stdin", false, "temporary Studio permission from the app")
 	folder := flags.Bool("folder-stdin", false, "temporary Finder navigation grant from the Mac app")
 	noBrowser := flags.Bool("no-browser", false, "pair from another browser using a separate server profile with fixed diagnostics")
 	chrome := flags.Bool("chrome", false, "open the macOS account verification page in Google Chrome")
@@ -147,6 +148,7 @@ func connectDesktopProfile(launchOnly bool, args []string) error {
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
+	if *studio && (launchOnly || *noBrowser) { return errors.New("Studio requires an interactive app connection") }
 	if *noBrowser && (*folder || *chrome || ssh.host != "" || ssh.deploy) {
 		return errors.New("--no-browser cannot be combined with Finder, Chrome or SSH access")
 	}
@@ -280,6 +282,7 @@ func connectDesktopProfile(launchOnly bool, args []string) error {
 		return nil
 	}
 	agentArgs := []string{"--config", path}
+	if *studio { agentArgs = append(agentArgs, "--studio-stdin") }
 	if *folder {
 		agentArgs = append(agentArgs, "--folder-stdin")
 	}
@@ -316,6 +319,15 @@ func (g *Gateway) linkStatus(w http.ResponseWriter, r *http.Request) {
 	// This is the last agent report, not a grant to the caller or an MCP tool.
 	diagnostic := online && d.ExecEnabled && slices.Contains(d.DesktopActions, checksOp)
 	w.Header().Set("Cache-Control", "no-store")
+	if linked {
+		var caps []string
+		for _, cap := range studioPolicy()[d.Owner][d.ID] {
+			if studioAllowed(d, d.Owner, d.studioSession, cap) {
+				caps = append(caps, cap)
+			}
+		}
+		if len(caps) > 0 { w.Header().Set("X-Nabu-Studio", strings.Join(caps, ",")) }
+	}
 	if online {
 		if agentVersionPattern.MatchString(d.AgentVersion) {
 			w.Header().Set("X-Nabu-Agent-Version", d.AgentVersion)

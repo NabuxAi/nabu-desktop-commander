@@ -13,6 +13,10 @@ Nabu Commander · Linux / macOS · Go 1.25+
   sh run.sh connect --no-browser         Pair with Nabu Cloud using a separate browser
   sh run.sh agent --config ./agent.json  Connect an enrolled agent in the foreground
   sh run.sh gateway --state ./state.json Use a configured NABULINK_ADMIN_TOKEN
+  sh run.sh studio-check notes           Test date, note creation, edit and readback over local MCP
+  sh run.sh studio-check blender         Build one new .blend using your installed Blender
+  sh run.sh studio --allow checks,notes  Start a local stdio MCP server
+  sh run.sh mcp-client --http URL        List tools on a trusted MCP endpoint
   sh run.sh version                      Print the Commander version
 
 Other arguments go directly to the Commander CLI. See docs/linux.md for SSH access.

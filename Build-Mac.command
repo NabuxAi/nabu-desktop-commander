@@ -2,7 +2,7 @@
 # Only the reviewed --upgrade mode replaces an app. Profiles and login agents stay in place.
 set -euo pipefail
 cd "$(dirname "$0")"
-version=0.6.10
+version=0.6.11
 mode="${1:-}"
 [[ -n "$mode" ]] || mode=--preview
 case "$mode" in
@@ -52,8 +52,11 @@ command -v go >/dev/null && go version | grep -q 'go version go' ||
     fail "Install Go 1.25 or later from https://go.dev/dl/ and retry."
 xcrun --find swiftc >/dev/null || fail "Install the Xcode command line tools and retry."
 python=""
-for candidate in python3.12 python3.13 python3.11 python3.10 python3; do
-    if command -v "$candidate" >/dev/null && "$candidate" -c 'import sys; sys.exit(not (3, 10) <= sys.version_info[:2] <= (3, 13))'; then
+# The local upgrade uses only standard library modules and skips Pilot packaging.
+max_minor=13
+if [[ "$mode" = --upgrade ]]; then max_minor=15; fi
+for candidate in python3.12 python3.13 python3.11 python3.10 python3 python3.14 python3.15; do
+    if command -v "$candidate" >/dev/null && "$candidate" -c 'import sys; sys.exit(not (3, 10) <= sys.version_info[:2] <= (3, int(sys.argv[1])))' "$max_minor"; then
         python=$(command -v "$candidate")
         break
     fi
@@ -106,6 +109,8 @@ codesign --verify --strict --deep "$app"
     fail "App version mismatch."
 
 if [[ "$mode" = --upgrade ]]; then
+    phase="checking Studio on this Mac"
+    "$python" -I -B scripts/test-studio.py "$app/Contents/MacOS/nabu-commander" --skip-blender
     phase="upgrading the installed Commander app"
     echo "[4/5] Verifying this local build and reviewing the upgrade"
     "$python" -I -B macos/upgrade.py "$version" --install "$app" --expected "${plan%%:*}"

@@ -16,6 +16,7 @@ func downloadsEnabled() bool { return os.Getenv("NABU_PUBLIC_DOWNLOADS_ENABLED")
 
 func publicResourceScopes() []string {
 	scopes := []string{"openid", "profile"}
+	if len(studioPolicy()) != 0 { scopes = append(scopes, studioScope) }
 	if publicSSHEnabled() {
 		scopes = append(scopes, cloudSSH.scope())
 	}

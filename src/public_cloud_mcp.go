@@ -82,6 +82,7 @@ func publicCloudTools() []any {
 	if downloadsEnabled() {
 		tools = append(tools, downloadsTools()...)
 	}
+	tools = append(tools, studioTools()...)
 	return append(tools, commanderProfileTool())
 }
 
@@ -239,6 +240,10 @@ func (g *Gateway) publicCloudMCP(w http.ResponseWriter, r *http.Request) {
 				break
 			}
 			response["result"] = profile
+			break
+		}
+		if strings.HasPrefix(call.Name, "studio_") {
+			response["result"] = g.studioCall(owner, auth, call.Name, call.Arguments)
 			break
 		}
 		if call.Name == sshOp || call.Name == sshResultOp {
