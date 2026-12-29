@@ -48,6 +48,7 @@ footer{border-block:1px solid var(--line);font-size:14px;flex-wrap:wrap}
 <h1 data-fa="همراه شما روی مک">Help on your Mac</h1>
 <p class="lead" data-fa="برای هر درخواست روی مک تصمیم بگیرید. قبل از اشتراک تصویر، پیش‌نمایش را ببینید و قبل از ذخیره، تغییرات را بررسی کنید.">Choose what to share for each request. Preview the screen image before sending it and review document changes before saving.</p>
 <div class="links"><a class="button primary" href="/?download=mac-assist" data-fa="دانلود سورس مک ↓">Download Mac source ↓</a><a href="#setup" data-fa="راهنمای اتصال">Connection guide</a></div>
+<details><summary data-fa="کار با سندها بدون اتصال به دستیار">Edit documents offline</summary><p data-fa="در پوشهٔ سورس، دستور زیر را اجرا کنید. متن را روی مک کپی کنید، گزینهٔ ۱۱ را بزنید و به سند قابل‌ویرایش بروید. متن چندخطی پس از تأیید، در محل نشانگر درج می‌شود. برای خروج q را بزنید.">Run the command below in the source folder. Copy your text, select 11, and switch to an editable document. Review the destination on your Mac before pasting. Press q to quit.</p><code dir="ltr">bash Nabu-Offline.command</code></details>
 <details><summary data-fa="بررسی بستهٔ دریافتی">Check the download</summary><code dir="ltr">shasum -a 256 Nabu-Mac-Assist.zip</code><code dir="ltr">BUNDLE_DIGEST</code></details>
 </div>
 <img class="hero-art" src="/web/commander.webp" alt="">
@@ -64,7 +65,7 @@ footer{border-block:1px solid var(--line);font-size:14px;flex-wrap:wrap}
 <button id="gpt" aria-pressed="true">ChatGPT</button>
 <button id="codex" aria-pressed="false">Codex</button>
 </div>
-<div class="note"><b data-fa="پایان دسترسی">End access</b><p data-fa="برای توقف، در ترمینال دستیار کلیدهای Control + C را بزنید. هر نشست حداکثر ۲۰ دقیقه طول می‌کشد.">Press Control + C in the Assist terminal to stop. Each local session lasts up to 20 minutes.</p></div>
+<div class="note"><b data-fa="پایان دسترسی">End access</b><p data-fa="برای توقف، در ترمینال دستیار کلیدهای Control + C را بزنید. هر نشست دستیار حداکثر ۲۰ دقیقه طول می‌کشد.">Press Control + C in the Assist terminal to stop. Each assistant session lasts up to 20 minutes.</p></div>
 </div>
 <div class="box">
 <div class="step">

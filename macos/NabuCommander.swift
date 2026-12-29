@@ -929,7 +929,7 @@ struct MainView: View {
                         .background(mint.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
                 }
                 .buttonStyle(.plain)
-                .help("Open a 20-minute local session in Terminal. No account required.")
+                .help("Open a local menu in Terminal. Press q to quit. No account required.")
                 .disabled(model.updateBusy)
                 Label(model.deviceOnline ? "Device connected" : "Device not connected",systemImage:"circle.fill").font(.caption).foregroundStyle(model.deviceOnline ? mint : .white.opacity(0.6))
             }.padding(19).frame(width:220).background(Color.white.opacity(0.055))

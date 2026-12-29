@@ -11,7 +11,7 @@ cd -P "$(dirname "$0")"
 if [[ ! -f src/cmd/nabu-assist/offline.go ]]; then
   cd -P "$HOME/Nabu-Offline" || fail "Extract the full Nabu Offline package first."
 fi
-[[ -f src/cmd/nabu-assist/offline.go && -f macos/NabuReview.swift && -f macos/MacClick.swift ]] || fail "Nabu Offline source files missing."
+[[ -f src/cmd/nabu-assist/offline.go && -f macos/NabuReview.swift && -f macos/MacClick.swift && -f macos/DocumentInput.swift ]] || fail "Nabu Offline source files missing."
 apps="$HOME/Applications"
 work="$HOME/NabuWorkspace"
 for dir in "$apps" "$work"; do
@@ -73,7 +73,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 PLIST
 target="$(uname -m)-apple-macos13.0"
 go build -C src -buildvcs=false -trimpath -o "$bin/nabu-assist" ./cmd/nabu-assist
-/usr/bin/xcrun swiftc -swift-version 5 -O -target "$target" -parse-as-library macos/NabuReview.swift macos/MacClick.swift -o "$bin/NabuReview"
+/usr/bin/xcrun swiftc -swift-version 5 -O -target "$target" -parse-as-library macos/NabuReview.swift macos/MacClick.swift macos/DocumentInput.swift -o "$bin/NabuReview"
 /usr/bin/xcrun swiftc -swift-version 5 -O -target "$target" "$stage/Launcher.swift" -o "$bin/NabuOffline"
 if [[ -f assets/commander-icon.svg ]] && /usr/bin/qlmanage -t -s 1024 -o "$stage" assets/commander-icon.svg >/dev/null 2>&1 && [[ -s "$stage/commander-icon.svg.png" ]]; then
   mkdir "$stage/Commander.iconset"

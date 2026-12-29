@@ -10,6 +10,14 @@ Open **Local control…** in the sidebar or menu bar and choose **Start local co
 - **Stop** or close the panel to end the session. No countdown runs. Locking, sleeping, changing the display setup, switching users, hiding the app or quitting ends it. It never resumes automatically.
 - This approval is local to the GUI. It grants no access to a remote assistant, shell, network client or MCP connection. The separate terminal console still requests review for each action.
 
+### Work across documents
+
+1. Copy text, including multiple lines, and switch to the editor with ⌘Tab. Click the insertion point or select the text to replace.
+2. Choose **Paste text** on the floating panel. Nabu reads the Mac clipboard for this action only. It sends plain text to the active selection without opening the file or replacing the whole document. The panel does not impose a character count, file size, folder or file extension filter.
+3. Switch documents and repeat. A change to the active window, editor, selection or clipboard during the operation cancels the insertion. Nabu leaves saving and undo to the editor.
+
+The editor must expose a writable selection to macOS Accessibility. If it does not, use the editor’s own ⌘V command. Password fields, protected system windows and read-only content are outside the editing feature. The receiving app may have its own limits. This local action never grants a remote client access to documents or clipboard data.
+
 ### Restart after a permission change
 
 If macOS cannot finish **Quit & Reopen**, finish active requests and dismiss any open Nabu dialogs. Double-click [Restart-Nabu.command](../Restart-Nabu.command) in the source folder or run `bash Restart-Nabu.command` there. It verifies the app in `/Applications`, asks that copy to quit, and checks that a new process finished launching. A force quit needs separate confirmation. The helper leaves profiles, privacy settings and other apps alone. Start any new control session yourself.
@@ -28,15 +36,25 @@ xcrun swiftc -swift-version 5 -parse-as-library macos/MacClick.swift tests/MacCl
 "$out/MacClickCheck"
 ```
 
+### Check document insertion after a build
+
+Run this interactive test on an unlocked Mac with TextEdit available. It creates two private temporary documents, one plain text and one RTF, and replaces only a known selection with multiline Persian text. It also checks that a revoked operation and a moved selection cannot write. Close the two test windows after inspection.
+
+```sh
+out="$(mktemp -d)" &&
+xcrun swiftc -swift-version 5 -parse-as-library macos/DocumentInput.swift tests/MacDocumentCheck.swift -o "$out/MacDocumentCheck" &&
+"$out/MacDocumentCheck"
+```
+
 ## Upgrade a local Mac app
 
 If **Software updates** shows HTTP 404, the stable channel has no signed manifest at the expected URL. The app has not compared versions yet. Reinstalling the same version or changing privacy permissions cannot supply the missing file.
 
 **For Developer ID installations**, keep the installed app and use a verified update from the same publisher. The source upgrader refuses to replace a Developer ID app with an ad-hoc build. See [signed updates](../docs/SIGNED_UPDATES.md) for channel checks.
 
-**For a locally built app**, use these steps to move from 0.6.7 or an older compatible build to 0.6.8. You need macOS 13+, Xcode command line tools, Go 1.25+ and Python 3.10–3.13. Use your regular Mac account.
+**For a locally built app**, use these steps to move from 0.6.8 or an older compatible build to 0.6.9. You need macOS 13+, Xcode command line tools, Go 1.25+ and Python 3.10–3.13. Use your regular Mac account.
 
-1. Review and extract the [Commander source](https://github.com/NabuxAi/nabu-desktop-commander) in a new directory. Check that the launcher and builder both specify 0.6.8. Only run code you trust.
+1. Review and extract the [Commander source](https://github.com/NabuxAi/nabu-desktop-commander) in a new directory. Check that the launcher and builder both specify 0.6.9. Only run code you trust.
 2. Finish active requests. Keep exactly one copy in `/Applications` or `~/Applications`. Quit any other copies, including a copy running from a disk image.
 3. Double-click `Upgrade-Mac.command` or run the following command from the extracted folder.
 
@@ -45,15 +63,15 @@ bash Upgrade-Mac.command
 ```
 
 4. Review the displayed version and destination. Choose **Upgrade and reopen** to quit the exact running app normally, retain a backup and launch the new app. Cancel leaves the current installation in place. If macOS refuses to quit, close Commander and retry.
-5. Check **0.6.8** in the sidebar. Open **Connection** and verify the installed path, active profile and agent version. Reconnect the app if needed. macOS may ask you to review permissions again after a new local signature.
+5. Check **0.6.9** in the sidebar. Open **Connection** and verify the installed path, active profile and agent version. Reconnect the app if needed. macOS may ask you to review permissions again after a new local signature.
 
-The installer verifies the existing bundle, keeps its public update key or manual mode, and builds from the source you reviewed. It does not access private signing keys or change profiles, login agents, Pilot or permission settings. It checks signatures and the offline CLI status before and after an atomic exchange. A failed launch or probe restores the previous app if the target has stopped and both copies are still identifiable. If recovery cannot proceed safely, quit Commander and review the backup before doing anything else. The terminal and `~/Downloads/Nabu-Mac-0.6.8.*/build.log` record its exact path. In Finder, use **Go → Go to Folder** to reach the hidden backup directory.
+The installer verifies the existing bundle, keeps its public update key or manual mode, and builds from the source you reviewed. It does not access private signing keys or change profiles, login agents, Pilot or permission settings. It checks signatures and the offline CLI status before and after an atomic exchange. A failed launch or probe restores the previous app if the target has stopped and both copies are still identifiable. If recovery cannot proceed safely, quit Commander and review the backup before doing anything else. The terminal and `~/Downloads/Nabu-Mac-0.6.9.*/build.log` record its exact path. In Finder, use **Go → Go to Folder** to reach the hidden backup directory.
 
 The existing app must belong to your user and its Applications directory must be writable. The updater stops on duplicate copies, symbolic links, unknown signing identities, unavailable public key metadata or a version that is already current. Do not use sudo. A local upgrade leaves the public release channel unchanged. Until the publisher supplies a matching signed release, Settings can still show **Waiting for a signed release**.
 
 ## Built-in offline console
 
-Choose **Offline console** in the sidebar or menu bar to open a 20-minute local session in Terminal. The app includes the console and its review helper. No separate Nabu Offline install, account, or tunnel is required. Use **s** for status, **1–6** for fixed diagnostics, **7** for a preview, **8–10** for supported input, and **q** to quit. The session does not grant access to other clients. The main window can still check cloud connection status independently.
+Choose **Offline console** in the sidebar or menu bar to open the local menu in Terminal. The app includes the console and its review helper. No separate Nabu Offline install, account, or tunnel is required. Use **s** for status, **1–6** for fixed diagnostics, **7** for a preview, **8–10** for pointer movement, one line of text or a click, **11** for multiline clipboard text, and **q** to quit. The menu remains open until you quit. Each action has its own review and expiry. Other clients receive no access. The main window can still check cloud connection status independently.
 
 ## First launch and permissions
 
@@ -67,7 +85,7 @@ Commander asks for missing permissions one at a time. The microphone prompt come
 
 You can open Connection independently. **Continue** checks the selected permissions and a project folder. Choosing a folder alone does not enable remote navigation. In **Connection**, enable **Allow Finder to open this folder and its subfolders for this connection** and start a new connection. Use `folder .` for the chosen directory or `folder Reports` for an existing child. The grant ends on disconnect. It never changes the persistent profile or enables reading and writing files. Check the app path, selected profile, reported agent version and Finder state before sending a request. Login item registration is optional and may require system approval.
 
-This is a permissions and connection companion, not an implemented screen streaming, input injection, or voice recording engine. It does not grant itself permissions or modify TCC. The hosted connection uses NabuAuth. The device must be linked before the agent starts a session. Full Disk Access, global keyboard monitoring and blanket Apple Events access are not requested. No background recording or input control.
+Screen preview and document input run locally in the foreground. It does not grant itself permissions or modify TCC. The hosted connection uses NabuAuth. The device must be linked before the agent starts a session. Full Disk Access, global keyboard monitoring and blanket Apple Events access are not requested. No background recording or input control.
 
 
 ## Build from a source archive
@@ -76,9 +94,9 @@ With macOS 13 or later, Xcode command line tools, Go 1.25+ and Python 3.10–3.1
 
 For a first install, drag the app into Applications and click **Open installed copy**. The builder checks the copy against the local build. If it finds an existing installation, it saves the disk image without opening it. Use the [local upgrade procedure](#upgrade-a-local-mac-app) for subsequent builds. An older gateway can leave diagnostic status unknown.
 
-## 0.6.8 Mac publisher build
+## 0.6.9 Mac publisher build
 
-Only the release owner should double-click `Start-Nabu-0.6.8.command`. Its first line must say `Nabu Desktop Commander 0.6.8 | OTA publisher`. The earlier `Build-Signed-Mac.command` entry point still works in this directory. The launcher asks before creating or reusing a dedicated Ed25519 key in the login Keychain. It records only the public key in `~/Library/Application Support/NabuCommander/Publisher/mac-ota-public.txt`. Keep this Keychain item for future builds. If a previous public pin exists, a missing or mismatched key stops signing. An existing CI signing key is independent. If the project already uses another signing key, use that established release workflow instead. A locally generated key cannot sign updates for clients pinned to another key.
+Only the release owner should double-click `Start-Nabu-0.6.9.command`. Its first line must say `Nabu Desktop Commander 0.6.9 | OTA publisher`. The earlier `Build-Signed-Mac.command` entry point still works in this directory. The launcher asks before creating or reusing a dedicated Ed25519 key in the login Keychain. It records only the public key in `~/Library/Application Support/NabuCommander/Publisher/mac-ota-public.txt`. Keep this Keychain item for future builds. If a previous public pin exists, a missing or mismatched key stops signing. An existing CI signing key is independent. If the project already uses another signing key, use that established release workflow instead. A locally generated key cannot sign updates for clients pinned to another key.
 
 The local publisher tests the code, binds the public key to the native app and verifies the signed manifest with the packaged Go executable. It checks the extracted app signature and version before moving the ZIP and `ota-manifest.json` into `Signed-Mac` beside the DMG. The owner build targets this Mac's architecture. For a build with both `SIGN_IDENTITY` (Developer ID Application) and `NOTARY_PROFILE` (an existing notarytool Keychain profile) configured, the launcher submits the app to Apple and requires acceptance and staple verification before signing the archive. Without these settings, the app is signed ad hoc for local testing. No private key goes into the ZIP, DMG or repository.
 
@@ -96,7 +114,7 @@ Local builds without a release verification key show **Manual updates only** and
 
 Maintainers can export the project's trusted base64 Ed25519 public key as `OTA_PUBLIC_KEY` in the build environment. The builder passes it to the Go verifier and enables the corresponding Swift controls. Leave it unset for a manual preview. Never supply a private key or a signing seed to the Mac builder.
 
-Run `Build-Mac.command` from the extracted source. It runs the connection and packaging checks and creates a disk image under `Downloads/Nabu-Mac-0.6.8.*`. The verified Pilot ZIP and checksum are in the adjacent `Pilot` subfolder. The image uses the illustrated installer when dmgbuild and Pillow are available. An offline build uses the macOS disk image utility. Use the disk image for a first installation. It leaves login items unchanged.
+Run `Build-Mac.command` from the extracted source. It runs the connection and packaging checks and creates a disk image under `Downloads/Nabu-Mac-0.6.9.*`. The verified Pilot ZIP and checksum are in the adjacent `Pilot` subfolder. The image uses the illustrated installer when dmgbuild and Pillow are available. An offline build uses the macOS disk image utility. Use the disk image for a first installation. It leaves login items unchanged.
 
 - **Connection** shows the matching agent, PID and executable path. Finish any active requests, then choose **Disconnect previous session**. The controller rechecks the selected device profile, user, executable and process start time. For a matching user login agent it unloads only the running job. For a matching foreground agent it sends an interrupt. It prefers PowerShell 7 when present and otherwise uses native macOS commands. It does not remove the login configuration. A login agent can return at the next sign-in. If the source is ambiguous the disconnect button remains unavailable.
 - After the previous heartbeat expires, choose **Start connection here** to reuse the same local enrollment. The previous agent's permissions are unchanged. Optional SSH remains a separately reviewed feature.

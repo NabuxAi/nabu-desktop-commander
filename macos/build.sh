@@ -29,17 +29,17 @@ out=$(cd "$out" && pwd)
 mkdir -p "$out"
 app="$out/Nabu Desktop Commander.app"
 mkdir -p "$app/Contents/MacOS"
-(cd ../src && GOOS=darwin GOARCH="$arch" CGO_ENABLED=0 go build -trimpath -ldflags "-X main.version=${NABU_RELEASE_VERSION:-0.6.8} -X main.updatePublicKey=${OTA_PUBLIC_KEY:-}" -o "$app/Contents/MacOS/nabu-commander" .)
+(cd ../src && GOOS=darwin GOARCH="$arch" CGO_ENABLED=0 go build -trimpath -ldflags "-X main.version=${NABU_RELEASE_VERSION:-0.6.9} -X main.updatePublicKey=${OTA_PUBLIC_KEY:-}" -o "$app/Contents/MacOS/nabu-commander" .)
 cp Info.plist "$app/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${NABU_RELEASE_VERSION:-0.6.8}" "$app/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${NABU_RELEASE_VERSION:-0.6.9}" "$app/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist"
-xcrun swiftc -D "$update_mode" -swift-version 5 -parse-as-library -O -target "$cpu-apple-macos13.0" PermissionRoutes.swift NabuCommander.swift MacClick.swift DesktopControls.swift -o "$app/Contents/MacOS/NabuCommander"
+xcrun swiftc -D "$update_mode" -swift-version 5 -parse-as-library -O -target "$cpu-apple-macos13.0" PermissionRoutes.swift NabuCommander.swift MacClick.swift DocumentInput.swift DesktopControls.swift -o "$app/Contents/MacOS/NabuCommander"
 # Pilot overlay helper, inside the bundle.
 xcrun swiftc -swift-version 5 -parse-as-library -O -target "$cpu-apple-macos13.0" NabuPilotHUD.swift -o "$app/Contents/MacOS/nabu-pilot-hud"
 mkdir -p "$app/Contents/Resources"
 # Keep the local console independent of cloud and update credentials.
 (cd ../src && GOOS=darwin GOARCH="$arch" CGO_ENABLED=0 go build -buildvcs=false -trimpath -o "$app/Contents/MacOS/nabu-assist" ./cmd/nabu-assist)
-xcrun swiftc -module-name NabuReview -swift-version 5 -O -target "$cpu-apple-macos13.0" -parse-as-library NabuReview.swift MacClick.swift -o "$app/Contents/MacOS/NabuReview"
+xcrun swiftc -module-name NabuReview -swift-version 5 -O -target "$cpu-apple-macos13.0" -parse-as-library NabuReview.swift MacClick.swift DocumentInput.swift -o "$app/Contents/MacOS/NabuReview"
 install -m 755 Nabu-Offline.command "$app/Contents/Resources/Nabu-Offline.command"
 for resource in agent_session.py Disconnect-Nabu.ps1 setup_chrome.py; do
   install -m 644 "$resource" "$app/Contents/Resources/$resource"

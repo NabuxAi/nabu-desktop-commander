@@ -11,7 +11,7 @@ func TestMacAssistIsDownloadOnly(t *testing.T) {
 	h := publicWebHandler()
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest("GET", "/?view=mac", nil))
-	for _, expected := range []string{"Mac Assist", "/?asset=base.css.", "--chatgpt", "--codex", "mac_status", "NabuWorkspace", "--stdio"} {
+	for _, expected := range []string{"Mac Assist", "/?asset=base.css.", "--chatgpt", "--codex", "mac_status", "NabuWorkspace", "--stdio", "bash Nabu-Offline.command", "Edit documents offline"} {
 		if w.Code != 200 || !strings.Contains(w.Body.String(), expected) {
 			t.Fatal("missing", expected)
 		}

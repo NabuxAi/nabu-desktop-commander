@@ -122,7 +122,7 @@ private final class DesktopFrames: NSObject, SCStreamOutput, SCStreamDelegate {
         }
         prompt.messageText = "Start local control on this Mac?"
         prompt.informativeText = """
-        View a display and use the floating panel to move or click in the foreground app. Your keyboard stays with that app. No images or control are shared with remote clients.
+        Move or click in the foreground window. Paste text reads your Mac clipboard only when you press it and replaces the current selection in an editable document. Your keyboard stays with that app. This session stays on your Mac.
 
         There is no countdown. Stop or close the panel to end. Locking the Mac, switching users, changing displays or quitting also ends the session.
 
@@ -149,7 +149,7 @@ private final class DesktopFrames: NSObject, SCStreamOutput, SCStreamDelegate {
         stopButton.bezelStyle = .rounded
         stopButton.bezelColor = .systemRed
         stopButton.keyEquivalent = "\u{1b}"
-        let panel = ControlPanel(contentRect: NSRect(x: 0, y: 0, width: 480, height: 366),
+        let panel = ControlPanel(contentRect: NSRect(x: 0, y: 0, width: 520, height: 390),
             styleMask: [.titled, .closable, .nonactivatingPanel, .utilityWindow, .resizable],
             backing: .buffered, defer: false)
         panel.title = "Nabu  •  Starting local control…"
@@ -157,7 +157,7 @@ private final class DesktopFrames: NSObject, SCStreamOutput, SCStreamDelegate {
         panel.hidesOnDeactivate = false
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.contentMinSize = NSSize(width: 420, height: 242)
+        panel.contentMinSize = NSSize(width: 478, height: 242)
         panel.delegate = self
         preview.imageScaling = .scaleProportionallyUpOrDown
         preview.imageAlignment = .alignCenter
@@ -167,7 +167,10 @@ private final class DesktopFrames: NSObject, SCStreamOutput, SCStreamDelegate {
         status.lineBreakMode = .byTruncatingTail
         status.font = .systemFont(ofSize: 12, weight: .medium)
         status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let toolbar = NSStackView(views: [screens, mode, stopButton])
+        let paste = NSButton(title: "Paste text", target: self, action: #selector(pasteText))
+        paste.bezelStyle = .rounded
+        paste.toolTip = "Insert plain text from this Mac at the document selection, including multiple lines."
+        let toolbar = NSStackView(views: [screens, mode, paste, stopButton])
         toolbar.orientation = .horizontal
         toolbar.spacing = 10
         screens.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -292,6 +295,35 @@ private final class DesktopFrames: NSObject, SCStreamOutput, SCStreamDelegate {
             }
             status.stringValue = sent ? "Click sent to \(front.localizedName ?? "the front app")" : "Window or pointer changed. Click cancelled."
         }
+    }
+
+    @objc private func pasteText() {
+        guard active, panel?.isVisible == true, preview.image != nil,
+              AXIsProcessTrusted(), CGPreflightScreenCaptureAccess() else { stop(); return }
+        guard let pid = previewPID, pid != getpid(),
+              let window = previewWindow, let bounds = previewBounds,
+              let visible = frontWindow(pid), visible.0 == window, visible.1 == bounds,
+              let selection = DocumentSelection.focused(pid) else {
+            status.stringValue = "Focus an editable document first. You can also use ⌘V in the editor."
+            return
+        }
+        let ticket = generation
+        let clipboard = NSPasteboard.general
+        let revision = clipboard.changeCount
+        guard let text = clipboard.string(forType: .string), !text.isEmpty else {
+            status.stringValue = "Copy some text first."
+            return
+        }
+        let sent = selection.insert(text) {
+            guard self.active, self.panel?.isVisible == true, self.generation == ticket,
+                  self.previewPID == pid, self.previewWindow == window,
+                  self.previewBounds == bounds, clipboard.changeCount == revision,
+                  CGPreflightScreenCaptureAccess(), AXIsProcessTrusted(),
+                  NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+                  let current = self.frontWindow(pid) else { return false }
+            return current.0 == window && current.1 == bounds
+        }
+        status.stringValue = sent ? "Text sent to the editor." : "Check the selection and clipboard, or use ⌘V in the editor."
     }
 
     @objc private func endSession() { stop() }

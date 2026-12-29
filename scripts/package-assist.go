@@ -17,7 +17,7 @@ func main() {
 	if len(os.Args) != 2 {
 		panic("package-assist.go OUTPUT.zip")
 	}
-	files := []string{"Install-Nabu-Offline.command", "assets/commander-icon.svg", "Assist-Mac.command", "Nabu-Offline.command", "macos/NabuReview.swift", "macos/MacClick.swift", "docs/MAC_ASSIST.md", "LICENSE", "src/go.mod"}
+	files := []string{"Install-Nabu-Offline.command", "assets/commander-icon.svg", "Assist-Mac.command", "Nabu-Offline.command", "macos/NabuReview.swift", "macos/MacClick.swift", "macos/DocumentInput.swift", "docs/MAC_ASSIST.md", "LICENSE", "src/go.mod"}
 	code, err := filepath.Glob("src/cmd/nabu-assist/*.go")
 	check(err)
 	if len(code) == 0 {
