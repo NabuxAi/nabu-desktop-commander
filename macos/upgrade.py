@@ -48,86 +48,124 @@ def installed_app():
 
 
 def public_pin(executable):
-    """Verify both slices of the universal Commander build before upgrading."""
+    """Verify every architecture in place, without running the installed CLI."""
     with executable.open("rb") as binary:
+        length = os.fstat(binary.fileno()).st_size
         header = binary.read(8)
         if header[:4] != b"\xca\xfe\xba\xbe":
-            return thin_public_pin(executable)
+            return thin_public_pin(binary, 0, length)
         if len(header) != 8 or struct.unpack(">I", header[4:])[0] != 2:
             raise UpgradeError("Expected a universal Intel and Apple Silicon build.")
         table = binary.read(40)
         if len(table) != 40:
             raise UpgradeError("Missing architecture table.")
-        expected = {0x01000007, 0x0100000C}
         slices = list(struct.iter_unpack(">5I", table))
-        if {cpu for cpu, *_ in slices} != expected:
+        if {cpu for cpu, *_ in slices} != {0x01000007, 0x0100000C}:
             raise UpgradeError("Unsupported universal architectures.")
         end = 48
         pins = set()
-        with tempfile.TemporaryDirectory() as tmp:
-            for cpu, _, offset, size, align in sorted(slices, key=lambda entry: entry[2]):
-                if (offset < end or not 32 <= size <= 256 << 20 or align > 30
-                        or offset % (1 << align) or offset + size > executable.stat().st_size):
-                    raise UpgradeError("Invalid universal architecture range.")
-                end = offset + size
-                binary.seek(offset)
-                data = binary.read(size)
-                if len(data) != size or data[:8] != struct.pack("<II", 0xfeedfacf, cpu):
-                    raise UpgradeError("Invalid universal architecture contents.")
-                part = Path(tmp) / str(cpu)
-                part.write_bytes(data)
-                pins.add(thin_public_pin(part))
+        for cpu, _, offset, size, align in sorted(slices, key=lambda entry: entry[2]):
+            if (offset < end or not 32 <= size <= 256 << 20 or align > 30
+                    or offset % (1 << align) or offset + size > length):
+                raise UpgradeError("Invalid universal architecture range.")
+            end = offset + size
+            pins.add(thin_public_pin(binary, offset, size, cpu))
         if len(pins) != 1:
             raise UpgradeError("The installed architectures have different update keys.")
         return pins.pop()
 
 
-def thin_public_pin(executable):
-    """Read a thin Go executable without executing it, including older builds."""
+def thin_public_pin(binary, origin, length, expected_cpu=None):
+    """Read the two Go symbols from this slice's Mach-O LC_SYMTAB."""
+    def block(offset, size):
+        if offset < 0 or size < 0 or offset + size > length:
+            raise UpgradeError("Mac executable data outside its architecture.")
+        binary.seek(origin + offset)
+        raw = binary.read(size)
+        if len(raw) != size:
+            raise UpgradeError("Incomplete Mac executable.")
+        return raw
+
+    magic, cpu, _, kind, count, commands_size, _, _ = struct.unpack("<8I", block(0, 32))
+    if (magic != 0xfeedfacf or cpu not in (0x01000007, 0x0100000C) or kind != 2
+            or expected_cpu not in (None, cpu) or count > 256 or commands_size > 1 << 20):
+        raise UpgradeError("Unsupported Mac executable format.")
+    commands = block(32, commands_size)
+    segments = []
+    table = None
+    pos = 0
+    for _ in range(count):
+        if pos + 8 > len(commands):
+            raise UpgradeError("Missing Mac load command.")
+        command, size = struct.unpack_from("<II", commands, pos)
+        if size < 8 or size % 8 or pos + size > len(commands):
+            raise UpgradeError("Invalid Mac load command.")
+        if command == 0x19:  # LC_SEGMENT_64
+            if size < 72:
+                raise UpgradeError("Incomplete Mac segment.")
+            segment = struct.unpack_from("<16s4Q", commands, pos + 8)
+            if segment[3] + segment[4] > length:
+                raise UpgradeError("Invalid Mac segment range.")
+            segments.append(segment)
+        elif command == 2:  # LC_SYMTAB
+            if size != 24 or table is not None:
+                raise UpgradeError("Invalid Mac symbol table.")
+            table = struct.unpack_from("<4I", commands, pos + 8)
+        pos += size
+    if pos != len(commands) or table is None:
+        raise UpgradeError("Missing Mac symbol table. Keep this app and use a signed release.")
+
+    symoff, nsyms, stroff, strsize = table
+    if (not 0 < nsyms <= 1_000_000 or not 0 < strsize <= 32 << 20
+            or symoff < 32 + commands_size or symoff + 16 * nsyms > stroff):
+        raise UpgradeError("Invalid Mac symbol table range.")
+    strings = block(stroff, strsize)
     symbols = {}
-    for line in run("go", "tool", "nm", executable).splitlines():
-        match = re.fullmatch(r"\s*([0-9a-fA-F]+)\s+\w\s+_?(main\.updatePublicKey(?:\.str)?)", line)
-        if match:
-            symbols[match[2]] = int(match[1], 16)
-    if "main.updatePublicKey" not in symbols:
+    key = b"main.updatePublicKey"
+    literal = key + b".str"
+    # Mach-O nlist_64 entries use a string table index and a virtual address.
+    for index, flags, section, _, address in struct.iter_unpack("<IBBHQ", block(symoff, 16 * nsyms)):
+        if index >= strsize:
+            raise UpgradeError("Invalid Mac symbol name offset.")
+        if strings.startswith(b"_", index):
+            index += 1
+        if not strings.startswith(key, index):
+            continue
+        name = strings[index:index + len(literal) + 1].partition(b"\0")
+        if not name[1] or name[0] not in (key, literal):
+            continue
+        # Only a defined section symbol is usable, never a debug or import entry.
+        if flags & 0xee != 0x0e or not section or name[0] in symbols:
+            raise UpgradeError("Ambiguous Mac update key symbol.")
+        symbols[name[0]] = address
+    if key not in symbols:
         raise UpgradeError("Cannot identify the existing public key. Keep this app and use a signed release.")
-    with executable.open("rb") as binary:
-        header = struct.unpack("<8I", binary.read(32))
-        if header[0] != 0xfeedfacf or header[4] > 256:
-            raise UpgradeError("Unsupported Mac executable format.")
-        segments = []
-        for _ in range(header[4]):
-            pos = binary.tell()
-            command, size = struct.unpack("<II", binary.read(8))
-            if size < 8 or size > 1 << 20:
-                raise UpgradeError("Invalid Mac executable header.")
-            if command == 0x19:  # LC_SEGMENT_64
-                segments.append(struct.unpack("<16s4Q", binary.read(48)))
-            binary.seek(pos + size)
 
-        def read(address, size):
-            for name, base, length, offset, stored in segments:
-                if name.rstrip(b"\0") not in (b"__DATA", b"__DATA_CONST", b"__TEXT"):
-                    continue
-                start = address - base
-                if 0 <= start and start + size <= length:
-                    if start >= stored:
-                        return bytes(size)  # zero-initialized data
-                    if start + size <= stored:
-                        binary.seek(offset + start)
-                        return binary.read(size)
-            raise UpgradeError("Cannot verify the existing public key location.")
+    def read(address, size):
+        for name, base, span, offset, stored in segments:
+            if name.rstrip(b"\0") not in (b"__DATA", b"__DATA_CONST", b"__TEXT"):
+                continue
+            start = address - base
+            if 0 <= start and start + size <= span:
+                if start >= stored:
+                    return bytes(size)  # zero-initialized data
+                if start + size <= stored:
+                    return block(offset + start, size)
+        raise UpgradeError("Cannot verify the existing public key location.")
 
-        _, length = struct.unpack("<QQ", read(symbols["main.updatePublicKey"], 16))
-        if length == 0:
-            return ""
-        if length != 44 or "main.updatePublicKey.str" not in symbols:
-            raise UpgradeError("Cannot preserve the existing public key. Use a signed release.")
-        pin = read(symbols["main.updatePublicKey.str"], length)
+    _, size = struct.unpack("<QQ", read(symbols[key], 16))
+    if size == 0:
+        return ""
+    if size != 44 or literal not in symbols:
+        raise UpgradeError("Cannot preserve the existing public key. Use a signed release.")
+    pin = read(symbols[literal], size)
+    try:
         decoded = base64.b64decode(pin, validate=True)
-        if len(decoded) != 32 or base64.b64encode(decoded) != pin:
-            raise UpgradeError("The existing public key is invalid.")
-        return pin.decode("ascii")
+    except ValueError as exc:
+        raise UpgradeError("The existing public key is invalid.") from exc
+    if len(decoded) != 32 or base64.b64encode(decoded) != pin:
+        raise UpgradeError("The existing public key is invalid.")
+    return pin.decode("ascii")
 
 
 def inspect_bundle(app):

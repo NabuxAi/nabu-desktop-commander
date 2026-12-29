@@ -115,6 +115,8 @@ In step 3, run `bash Upgrade-Auto-Mac.command` instead. This also works from the
 
 ### Recovery
 
+If the original 0.6.12 installer stopped after 30 seconds running `go tool nm`, the installed app has not been replaced. Use the [corrected source installer](https://github.com/NabuxAi/nabu-desktop-commander/releases/tag/mac-v0.6.12-upgrade.1) or pull the latest `main` in the checkout and rerun the same launcher. The corrected reader checks both architectures directly from the Mach-O file. There is no need to delete your app, profile or Keychain entry.
+
 The standard `Upgrade-Mac.command` installer verifies the existing bundle, keeps its public update key or manual mode, and builds from the source you reviewed. It does not access private signing keys or change profiles, login agents, Pilot or permission settings. It checks signatures and the offline CLI status before and after an atomic exchange. A failed launch or probe restores the previous app if the target has stopped and both copies are still identifiable. If recovery cannot proceed safely, quit Commander and review the backup before doing anything else. The terminal and `~/Downloads/Nabu-Mac-0.6.12.*/build.log` record its exact path. In Finder, use **Go → Go to Folder** to reach the hidden backup directory.
 
 The existing app must belong to your user and its Applications directory must be writable. The updater stops on duplicate copies, symbolic links, unknown signing identities, unavailable public key metadata or a version that is already current. Do not use sudo. A local upgrade leaves the public release channel unchanged. Until the publisher supplies a matching signed release, Settings can still show **Waiting for a signed release**.
