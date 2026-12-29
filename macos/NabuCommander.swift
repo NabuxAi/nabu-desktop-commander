@@ -209,6 +209,12 @@ private struct UpdateReport: Decodable, Sendable {
         if profiles.contains(where:{$0.id == chosen}) { activeProfile = chosen }
         if CommandLine.arguments.contains("--background-lock-test") { page = "Background" }
         guard hasUpdateKey else { return }
+        if CommandLine.arguments.contains("--enable-signed-updates") {
+            automaticUpdates = true
+            UserDefaults.standard.set(true, forKey: "commander.autoUpdate")
+            updateStatus = "Automatic updates enabled. First check in about 15 seconds."
+            page = "Settings"
+        }
         Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 15_000_000_000)
             while !Task.isCancelled, self != nil {
@@ -298,14 +304,26 @@ private struct UpdateReport: Decodable, Sendable {
     @Published var updateBusy = false
     @Published private(set) var missingStableManifest = false
     @Published var automaticUpdates = (UserDefaults.standard.object(forKey: "commander.autoUpdate") as? Bool) ?? true {
-        didSet { UserDefaults.standard.set(automaticUpdates, forKey: "commander.autoUpdate") }
+        didSet {
+            UserDefaults.standard.set(automaticUpdates, forKey: "commander.autoUpdate")
+            schedule = MacUpdateSchedule()
+            if !automaticUpdates { updateStatus = "Automatic updates paused." }
+        }
     }
-    private var nextAutomaticCheck = Date.distantPast
+    @Published private(set) var checkingFeed = false
+    private var schedule = MacUpdateSchedule()
+    private var idleForUpdate: Bool {
+        !localControls.active && !studioTesting && !background.busy && !connectorActive &&
+        !profileBusy && connector?.isRunning != true && NSApp.modalWindow == nil && !NSApp.isActive
+    }
     private func automaticUpdateIfIdle() {
-        guard !studioTesting, !background.busy, automaticUpdates, Date() >= nextAutomaticCheck, !updateBusy, !profileBusy,
-              connector?.isRunning != true, NSApp.modalWindow == nil, !NSApp.isActive else { return }
-        nextAutomaticCheck = Date().addingTimeInterval(3600)
-        checkUpdate(automatic: true)
+        let action = schedule.action(at: Date(), enabled: installed && automaticUpdates,
+                                     busy: updateBusy || checkingFeed, idle: idleForUpdate)
+        switch action {
+        case .check: checkUpdate(automatic: true, metadataOnly: true)
+        case .install: checkUpdate(automatic: true)
+        case .wait: break
+        }
     }
     private func reopenVerifiedApp() {
         let config = NSWorkspace.OpenConfiguration()
@@ -596,10 +614,11 @@ private struct UpdateReport: Decodable, Sendable {
             alert.runModal()
         }
     }
-    func checkUpdate(download: Bool = false, install: Bool = false, automatic: Bool = false) {
-        guard hasUpdateKey, !updateBusy, let executable = Bundle.main.url(forAuxiliaryExecutable: "nabu-commander") else { return }
-        if install && background.busy {
-            updateStatus = "Pause active background tasks before installing."
+    func checkUpdate(download: Bool = false, install: Bool = false, automatic: Bool = false, metadataOnly: Bool = false) {
+        guard hasUpdateKey, !updateBusy, !checkingFeed, let executable = Bundle.main.url(forAuxiliaryExecutable: "nabu-commander") else { return }
+        if automatic && !metadataOnly && !idleForUpdate { return }
+        if install && (background.busy || localControls.active || studioTesting || connectorActive || profileBusy) {
+            updateStatus = "Finish active sessions and background tasks before installing."
             return
         }
         if install {
@@ -610,11 +629,12 @@ private struct UpdateReport: Decodable, Sendable {
             alert.addButton(withTitle:"Cancel")
             guard alert.runModal() == .alertFirstButtonReturn else { return }
         }
-        updateBusy = true
+        checkingFeed = metadataOnly
+        updateBusy = !metadataOnly
         updateStatus = download ? "Downloading verified package…" : "Checking for updates…"
         let process = Process()
         process.executableURL = executable
-        let action: [String] = automatic ? ["--apply-app"] : install ? ["--install"] : download ? ["--download"] : []
+        let action: [String] = metadataOnly ? [] : automatic ? ["--apply-app"] : install ? ["--install"] : download ? ["--download"] : []
         process.arguments = ["update", "--json"] + action
         let pipe = Pipe()
         process.standardOutput = pipe
@@ -627,18 +647,22 @@ private struct UpdateReport: Decodable, Sendable {
             let success = finished.terminationReason == .exit && finished.terminationStatus == 0
             Task { @MainActor in
                 guard let self = self else { return }
+                self.checkingFeed = false
+                if metadataOnly && !self.automaticUpdates { return }
                 self.missingStableManifest = result?.state == .noManifest
-                if automatic && success && result?.state == .installed {
+                if automatic && !metadataOnly && success && result?.state == .installed {
                     self.reopenVerifiedApp()
                     return
                 }
-                if self.missingStableManifest {
-                    self.nextAutomaticCheck = Date().addingTimeInterval(3600)
-                } else if automatic && (!success || result == nil) {
-                    self.nextAutomaticCheck = Date().addingTimeInterval(900)
-                }
+                let available = success && (result?.state == .available || result?.state == .downloaded)
+                self.schedule.finish(at: Date(), available: available,
+                    retry: !self.missingStableManifest && (!success || result == nil))
                 self.updateBusy = false
                 self.updateStatus = result?.message ?? "Could not read the update result. Check the installed app and try again."
+                if available && self.automaticUpdates {
+                    self.updateStatus += " Will install when idle after active sessions finish."
+                    if metadataOnly { self.automaticUpdateIfIdle() }
+                }
                 if success && install && result?.state == .installerStarted {
                     self.stopConnector()
                     NSApplication.shared.terminate(nil)
@@ -651,10 +675,18 @@ private struct UpdateReport: Decodable, Sendable {
         }
         do { try process.run() } catch {
             missingStableManifest = false
-            if automatic { nextAutomaticCheck = Date().addingTimeInterval(900) }
+            checkingFeed = false
+            schedule.finish(at: Date(), available: false, retry: true)
             updateBusy = false
             updateStatus = error.localizedDescription
         }
+    }
+    func openSignedUpdatesFolder() {
+        let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/NabuCommander/Signed-Mac")
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            NSWorkspace.shared.open(folder)
+        } catch { updateStatus = error.localizedDescription }
     }
     func setLogin(_ enabled: Bool) {
         do {
@@ -1086,7 +1118,7 @@ struct MainView: View {
                     }.buttonStyle(.plain)
                 }
                 Spacer()
-                DesktopControlButton(controls: model.localControls)
+                DesktopControlButton(controls: model.localControls).disabled(model.updateBusy)
                     .buttonStyle(.plain).frame(maxWidth: .infinity, alignment: .leading)
                 Button { model.openOfflineConsole() } label: {
                     Label("Offline console", systemImage: "terminal.fill")
@@ -1477,9 +1509,9 @@ struct MainView: View {
                 if model.missingStableManifest && !model.updateBusy {
                     Label("Waiting for a signed release", systemImage: "clock").font(.headline)
                     if model.automaticUpdates {
-                        Text("Commander will check again in about an hour when idle.").font(.caption)
+                        Text("Commander will check again in about an hour.").font(.caption)
                     }
-                    Text("For a local build, review the source and run Upgrade-Mac.command from the extracted folder. For a Developer ID build, wait for a verified release from the same publisher.")
+                    Text("A public preview without a matching signature will be skipped. Your existing version remains installed.")
                         .font(.caption).fixedSize(horizontal: false, vertical: true)
                     Link("Review the Mac upgrade guide", destination: URL(string: "https://github.com/NabuxAi/nabu-desktop-commander/blob/main/macos/README.md#upgrade-a-local-mac-app")!)
                     Link("View releases on GitHub", destination: URL(string: "https://github.com/NabuxAi/nabu-desktop-commander/releases")!)
@@ -1491,11 +1523,13 @@ struct MainView: View {
                         .disabled(model.missingStableManifest)
                     Button("Install update") { model.checkUpdate(download:true,install:true) }
                         .disabled(model.missingStableManifest)
-                }.disabled(model.updateBusy)
+                }.disabled(model.updateBusy || model.checkingFeed)
+                Text("Checks start about 15 seconds after launch, then hourly. Installation waits until the app is idle. Updates must match this app’s signing key. A local publisher can provide a signed package in the Signed-Mac folder.").font(.caption).foregroundStyle(.secondary)
+                Button("Open signed update folder") { model.openSignedUpdatesFolder() }
                 Text("Packages are verified before installation. The previous version is retained for recovery.").font(.caption).foregroundStyle(.secondary)
             } else {
                 Label("Manual updates only", systemImage: "info.circle").font(.headline)
-                Text("This build has no release verification key. To enable automatic updates, manually install a newer official Mac release that includes the key.").fixedSize(horizontal: false, vertical: true)
+                Text("This build has no release verification key. To enable automatic updates on a local build, run Upgrade-Auto-Mac.command from a newer trusted source release.").fixedSize(horizontal: false, vertical: true)
                 Text("For a local app, review the new source and run Upgrade-Mac.command from the extracted folder.").font(.caption).foregroundStyle(.secondary)
                 Link("Review the Mac upgrade guide", destination: URL(string: "https://github.com/NabuxAi/nabu-desktop-commander/blob/main/macos/README.md#upgrade-a-local-mac-app")!)
                 Link("View releases on GitHub", destination: URL(string: "https://github.com/NabuxAi/nabu-desktop-commander/releases")!)
@@ -1529,8 +1563,8 @@ struct MainView: View {
                     Button("Disconnect and stop Studio") { model.stopConnector() }
                 }
                 Button("Open command center") { model.openDashboard() }.buttonStyle(AuroraButton()).disabled(model.profileBusy)
-                BackgroundMenu(tasks: model.background) { model.page = "Background" }
-                DesktopControlButton(controls: model.localControls)
+                BackgroundMenu(tasks: model.background) { model.page = "Background" }.disabled(model.updateBusy)
+                DesktopControlButton(controls: model.localControls).disabled(model.updateBusy)
                 Button("Offline console") { model.openOfflineConsole() }.disabled(model.updateBusy)
                 Button("Check connection") { Task { await model.checkGateway() } }.disabled(model.profileBusy)
                 Button("Open Nabu Ink…") { model.openInk() }

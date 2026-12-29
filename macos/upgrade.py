@@ -188,10 +188,25 @@ def exchange(first, second):
         raise OSError(number, os.strerror(number))
 
 
-def replace(app, built, version, expected, session):
+def local_publisher_pin():
+    path = Path.home() / "Library/Application Support/NabuCommander/Publisher/mac-ota-public.txt"
+    if (path.resolve(strict=True) != path or not path.is_file() or path.stat().st_size != 44
+            or path.stat().st_uid != os.getuid() or path.stat().st_mode & 0o022):
+        raise UpgradeError("Could not verify the local publisher pin.")
+    pin = path.read_text(encoding="ascii")
+    key = base64.b64decode(pin, validate=True)
+    if len(key) != 32 or base64.b64encode(key).decode("ascii") != pin:
+        raise UpgradeError("Invalid local publisher pin.")
+    return pin
+
+
+def replace(app, built, version, expected, session, enable_auto=False):
     old, pin, current = snapshot(app, version)
     if expected != current:
         raise UpgradeError("The installed app changed during the build. Start again.")
+    original_pin = pin
+    if enable_auto and not pin:
+        pin = local_publisher_pin()
     original_inode = app.stat().st_ino
     candidate = verify_candidate(built, version, pin)
     folder = Path(tempfile.mkdtemp(prefix=f".nabu-backup-{old}-", dir=app.parent))
@@ -202,12 +217,14 @@ def replace(app, built, version, expected, session):
         if verify_candidate(backup, version, pin) != candidate:
             raise UpgradeError("The staged app differs from the local build.")
         staged_inode = backup.stat().st_ino
-        if not session("review", app, old, version):
+        if not session("review", app, old, version, *(["auto"] if enable_auto else [])):
             print("Upgrade cancelled. The existing app is unchanged.")
             return
         if (snapshot(app, version)[2] != expected or backup.stat().st_ino != staged_inode
                 or inspect_bundle(backup) != candidate):
             raise UpgradeError("The app changed during review. Nothing was replaced.")
+        if enable_auto and not original_pin and local_publisher_pin() != pin:
+            raise UpgradeError("Local publisher changed during review.")
         session("idle", app)
         exchange(app, backup)
         swapped = True
@@ -215,12 +232,12 @@ def replace(app, built, version, expected, session):
         try:
             if verify_candidate(app, version, pin) != candidate:
                 raise UpgradeError("The installed copy does not match the staged app.")
-            session("launch", app)
+            session("launch", app, *(["auto"] if enable_auto else []))
         except Exception:
             # Do not swap under a running app or overwrite another user's change.
             session("idle", app)
             if (app.lstat().st_ino != staged_inode or backup.lstat().st_ino != original_inode
-                    or inspect_bundle(backup)[:2] != (old, pin)):
+                    or inspect_bundle(backup)[:2] != (old, original_pin)):
                 raise UpgradeError(f"Could not verify rollback. Previous app retained at {backup}")
             exchange(app, backup)
             swapped = False
@@ -239,6 +256,7 @@ def main():
     parser.add_argument("version")
     parser.add_argument("--install", type=Path)
     parser.add_argument("--expected")
+    parser.add_argument("--enable-auto", action="store_true")
     args = parser.parse_args()
     if sys.platform != "darwin" or os.getuid() == 0:
         raise UpgradeError("Run as the signed-in Mac user.")
@@ -260,7 +278,7 @@ def main():
                 raise UpgradeError("Could not verify the active app. Close Commander and check the reported backup path.")
             return True
 
-        replace(app, args.install, args.version, args.expected, session)
+        replace(app, args.install, args.version, args.expected, session, args.enable_auto)
 
 
 if __name__ == "__main__":

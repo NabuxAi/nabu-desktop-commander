@@ -2,11 +2,13 @@
 # Only the reviewed --upgrade mode replaces an app. Profiles and login agents stay in place.
 set -euo pipefail
 cd "$(dirname "$0")"
-version=0.6.11
+version=0.6.12
 mode="${1:-}"
 [[ -n "$mode" ]] || mode=--preview
+auto=0
 case "$mode" in
     --preview) label="Local preview" ;;
+    --upgrade-auto) auto=1; mode=--upgrade; label="Upgrade and enable signed updates" ;;
     --upgrade) label="Upgrade a local build" ;;
     --owner-sign) label="OTA publisher" ;;
     --ci) label="CI verification" ;;
@@ -73,6 +75,14 @@ if [[ "$mode" = --upgrade ]]; then
     # Preserve only the public pin read from this exact installation.
     printf -v OTA_PUBLIC_KEY '%s' "${plan#*:}"
     export OTA_PUBLIC_KEY
+    if [[ "$auto" == 1 && -z "$OTA_PUBLIC_KEY" ]]; then
+        phase="preparing the local publisher key"
+        /usr/bin/osascript -e 'display dialog "This app has no update key. Create or reuse your Nabu publisher key in the login Keychain? Automatic installation will accept only newer packages signed by this Mac publisher. Unsigned GitHub previews will not be installed. The private key stays on this Mac. Cancel to keep the current installation." with title "Nabu automatic updates" buttons {"Cancel", "Use local publisher"} default button "Use local publisher" cancel button "Cancel"' >/dev/null || exit 0
+        unset SIGN_IDENTITY NOTARY_PROFILE
+        source macos/owner-build.sh
+        prepare_owner_build
+        [[ -n "$OTA_PUBLIC_KEY" ]] || fail "Unable to confirm the local publisher key."
+    fi
 fi
 
 phase="testing the Commander agent"
@@ -113,7 +123,11 @@ if [[ "$mode" = --upgrade ]]; then
     "$python" -I -B scripts/test-studio.py "$app/Contents/MacOS/nabu-commander" --skip-blender
     phase="upgrading the installed Commander app"
     echo "[4/5] Verifying this local build and reviewing the upgrade"
-    "$python" -I -B macos/upgrade.py "$version" --install "$app" --expected "${plan%%:*}"
+    if [[ "$auto" == 1 ]]; then
+        "$python" -I -B macos/upgrade.py "$version" --install "$app" --expected "${plan%%:*}" --enable-auto
+    else
+        "$python" -I -B macos/upgrade.py "$version" --install "$app" --expected "${plan%%:*}"
+    fi
     echo "[5/5] Finished. Separate Pilot installations and login agents were left unchanged."
     exit 0
 fi

@@ -298,8 +298,12 @@ func otaApply(args []string) error {
 		if out, err := exec.Command("/usr/bin/codesign", "--verify", "--deep", "--strict", staged).CombinedOutput(); err != nil {
 			return fmt.Errorf("macOS code signature failed: %s", out)
 		}
+		cli := filepath.Join(staged, "Contents", "MacOS", "nabu-commander")
+		if e = probeMacPublisher(cli, m.Version); e != nil {
+			return e
+		}
 		if relative == "" {
-			staged = filepath.Join(staged, "Contents", "MacOS", "nabu-commander")
+			staged = cli
 		}
 	}
 	if e = otaProbe(filepath.Join(staged, relative), m.Version); e != nil {

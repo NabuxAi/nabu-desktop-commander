@@ -37,7 +37,7 @@ func waitUntil(_ condition: () -> Bool) -> Bool {
 
 switch args[1] {
 case "review":
-    guard args.count == 5 else { stop("Missing version information.") }
+    guard args.count == 5 || (args.count == 6 && args.last == "auto") else { stop("Missing version information.") }
     let before = current()
     let application = NSApplication.shared
     application.setActivationPolicy(.accessory)
@@ -50,8 +50,15 @@ case "review":
     This build is signed locally. Only proceed if you reviewed and trust its source.
     Finish active requests before continuing. Commander will quit, keep a backup, and reopen with the same profiles and release key settings.
     """
+    if args.count == 6 {
+        dialog.informativeText = """
+        \(target.path)
+
+        This local build keeps your profiles and a backup. It enables hourly checks for newer updates signed by your trusted publisher. Nabu installs them while idle. Turn off automatic updates in Settings at any time. Finish active work before continuing.
+        """
+    }
     dialog.addButton(withTitle: "Cancel")
-    dialog.addButton(withTitle: "Upgrade and reopen")
+    dialog.addButton(withTitle: args.count == 6 ? "Upgrade and enable updates" : "Upgrade and reopen")
     guard dialog.runModal() == .alertSecondButtonReturn else { exit(2) }
     if let running = current() {
         guard let original = before, running.processIdentifier == original.processIdentifier,
@@ -65,7 +72,9 @@ case "idle":
 case "launch":
     guard current() == nil else { stop("Another Commander session opened during installation.") }
     do {
-        let launched = try NSWorkspace.shared.launchApplication(at: target, options: [], configuration: [:])
+        var config: [NSWorkspace.LaunchConfigurationKey: Any] = [:]
+        if args.count == 4 && args.last == "auto" { config[.arguments] = ["--enable-signed-updates"] }
+        let launched = try NSWorkspace.shared.launchApplication(at: target, options: [], configuration: config)
         guard waitUntil({
             !launched.isTerminated && launched.isFinishedLaunching &&
                 current()?.processIdentifier == launched.processIdentifier

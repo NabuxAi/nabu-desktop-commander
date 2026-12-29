@@ -148,7 +148,11 @@ func otaDownload(ctx context.Context, c *http.Client, m otaManifest, a otaAsset,
 		return "", e
 	}
 	defer body.Close()
-	if e = os.MkdirAll(dir, 0700); e != nil {
+	return otaCache(body, a, dir)
+}
+
+func otaCache(body io.Reader, a otaAsset, dir string) (string, error) {
+	if e := os.MkdirAll(dir, 0700); e != nil {
 		return "", e
 	}
 	file, e := os.CreateTemp(dir, ".ota-*")
@@ -326,7 +330,7 @@ type otaResult struct {
 // The native UI acts on an explicit outcome, never on a translated sentence,
 // an old cached file, or a successful exit alone.
 func otaRun(ctx context.Context, c *http.Client, download, install, app bool) (otaResult, error) {
-	pkg, err := otaCheck(ctx, c, download || install || app)
+	pkg, err := checkAppSources(ctx, c, macDeliveryFolder(), "darwin-"+runtime.GOARCH, download || install || app)
 	if err != nil {
 		return otaResult{}, err
 	}
