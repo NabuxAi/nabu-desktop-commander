@@ -1,6 +1,40 @@
 # Native macOS companion (source preview)
 Requires macOS 13+, Xcode command-line tools, and Go 1.25 or later. The connection view checks the hosted Nabu gateway. Build with `bash macos/build.sh`, then open the app bundle in macos/dist. For distribution use a stable Developer ID identity and notarize the bundle; default ad-hoc signing is local testing only. The bundle identifier is com.nabuxai.commander.mac.
 
+## Background Tasks
+
+Open **Background Tasks** in the sidebar or the Nabu menu in the menu bar. These jobs run in the Mac app, independently of the selected cloud profile. You can switch pages, close the window or lock your screen with Control–Command–Q. Leave Nabu running in the menu bar. You can use this feature offline, without a separate script or screen and keyboard permissions.
+
+### Check a batch of files
+
+1. Choose **Choose files…**, select the local files and press **Start checking**. Files are read in 1 MiB chunks. Originals stay untouched.
+2. The progress bar shows completed files and the part of the current file already processed. **Pause** ends the active read. **Resume** checks the metadata of completed files and restarts any unfinished or modified file from its beginning. A file removed or changed during a read is reported as unavailable. The remaining files still run.
+3. Choose **Show report** to reveal the JSON results in Finder. Each entry includes the path and either a byte size and SHA-256 checksum or an error. **Check again** reuses a result when the file identity, timestamps and size match. **Clear results** removes the saved selection and report. Choose a new batch afterward.
+
+Nabu saves paths, metadata, checksums and progress in a private folder at `~/Library/Application Support/NabuCommander/Background`. This folder is shared by the app's local profiles under the same Mac account. The app does not send the batch to the gateway. It skips symbolic links, folders and special files. After quitting, restarting or losing power, relaunch the app and choose **Resume**. The app only opens the selected documents again after you ask.
+
+### Keep a Terminal job running
+
+Start your job in Terminal. In Activity Monitor, find its process ID (PID). Enter the PID in **Terminal task** and click **Keep awake**. Leave that Terminal session open. Nabu watches for the process to exit and then releases its request to prevent idle sleep. **Stop watching** releases the request immediately and leaves the process running. Nabu does not issue shell commands, read output or relaunch processes through this feature.
+
+Active tasks can increase battery use. Closing the lid, choosing Sleep, logging out and shutting down can still interrupt local processing. File checks continue when the Mac wakes if the app is still running. Screen preview, mouse and keyboard control end when the Mac locks.
+
+### Verify progress during a lock
+
+Select **Start lock test**, wait for the first result and press Control–Command–Q. Unlock after at least 15 seconds. The test reads and verifies a temporary 1 MiB file about once a second for 120 checks. Inspect the total and the number of checks while locked. A zero count means a locked interval was not confirmed. The test leaves your saved batch intact. Only counters and status remain in `lock-test.json`. To start this test from Terminal with Nabu closed, use the following command.
+
+```sh
+open "/Applications/Nabu Desktop Commander.app" --args --background-lock-test
+```
+
+For a repeatable native test of interruption, recovery, file changes, errors, the process watcher and test cancellation, run these commands from the source directory.
+
+```sh
+out="$(mktemp -d)" &&
+xcrun swiftc -swift-version 5 -parse-as-library macos/BackgroundFiles.swift macos/BackgroundTasks.swift tests/MacBackgroundTests.swift -o "$out/Check" &&
+"$out/Check"
+```
+
 ## Local control
 
 Open **Local control…** in the sidebar or menu bar and choose **Start local control** on the Mac. The installed app needs screen recording and Accessibility access. macOS may request these separately after a local build changes.
@@ -52,9 +86,9 @@ If **Software updates** shows HTTP 404, the stable channel has no signed manifes
 
 **For Developer ID installations**, keep the installed app and use a verified update from the same publisher. The source upgrader refuses to replace a Developer ID app with an ad-hoc build. See [signed updates](../docs/SIGNED_UPDATES.md) for channel checks.
 
-**For a locally built app**, use these steps to move from 0.6.8 or an older compatible build to 0.6.9. You need macOS 13+, Xcode command line tools, Go 1.25+ and Python 3.10–3.13. Use your regular Mac account.
+**For a locally built app**, use these steps to move from 0.6.9 or an older compatible build to 0.6.10. You need macOS 13+, Xcode command line tools, Go 1.25+ and Python 3.10–3.13. Use your regular Mac account.
 
-1. Review and extract the [Commander source](https://github.com/NabuxAi/nabu-desktop-commander) in a new directory. Check that the launcher and builder both specify 0.6.9. Only run code you trust.
+1. Review and extract the [Commander source](https://github.com/NabuxAi/nabu-desktop-commander) in a new directory. Check that the launcher and builder both specify 0.6.10. Only run code you trust.
 2. Finish active requests. Keep exactly one copy in `/Applications` or `~/Applications`. Quit any other copies, including a copy running from a disk image.
 3. Double-click `Upgrade-Mac.command` or run the following command from the extracted folder.
 
@@ -63,9 +97,9 @@ bash Upgrade-Mac.command
 ```
 
 4. Review the displayed version and destination. Choose **Upgrade and reopen** to quit the exact running app normally, retain a backup and launch the new app. Cancel leaves the current installation in place. If macOS refuses to quit, close Commander and retry.
-5. Check **0.6.9** in the sidebar. Open **Connection** and verify the installed path, active profile and agent version. Reconnect the app if needed. macOS may ask you to review permissions again after a new local signature.
+5. Check **0.6.10** in the sidebar. Open **Connection** and verify the installed path, active profile and agent version. Reconnect the app if needed. macOS may ask you to review permissions again after a new local signature.
 
-The installer verifies the existing bundle, keeps its public update key or manual mode, and builds from the source you reviewed. It does not access private signing keys or change profiles, login agents, Pilot or permission settings. It checks signatures and the offline CLI status before and after an atomic exchange. A failed launch or probe restores the previous app if the target has stopped and both copies are still identifiable. If recovery cannot proceed safely, quit Commander and review the backup before doing anything else. The terminal and `~/Downloads/Nabu-Mac-0.6.9.*/build.log` record its exact path. In Finder, use **Go → Go to Folder** to reach the hidden backup directory.
+The installer verifies the existing bundle, keeps its public update key or manual mode, and builds from the source you reviewed. It does not access private signing keys or change profiles, login agents, Pilot or permission settings. It checks signatures and the offline CLI status before and after an atomic exchange. A failed launch or probe restores the previous app if the target has stopped and both copies are still identifiable. If recovery cannot proceed safely, quit Commander and review the backup before doing anything else. The terminal and `~/Downloads/Nabu-Mac-0.6.10.*/build.log` record its exact path. In Finder, use **Go → Go to Folder** to reach the hidden backup directory.
 
 The existing app must belong to your user and its Applications directory must be writable. The updater stops on duplicate copies, symbolic links, unknown signing identities, unavailable public key metadata or a version that is already current. Do not use sudo. A local upgrade leaves the public release channel unchanged. Until the publisher supplies a matching signed release, Settings can still show **Waiting for a signed release**.
 
@@ -94,9 +128,9 @@ With macOS 13 or later, Xcode command line tools, Go 1.25+ and Python 3.10–3.1
 
 For a first install, drag the app into Applications and click **Open installed copy**. The builder checks the copy against the local build. If it finds an existing installation, it saves the disk image without opening it. Use the [local upgrade procedure](#upgrade-a-local-mac-app) for subsequent builds. An older gateway can leave diagnostic status unknown.
 
-## 0.6.9 Mac publisher build
+## 0.6.10 Mac publisher build
 
-Only the release owner should double-click `Start-Nabu-0.6.9.command`. Its first line must say `Nabu Desktop Commander 0.6.9 | OTA publisher`. The earlier `Build-Signed-Mac.command` entry point still works in this directory. The launcher asks before creating or reusing a dedicated Ed25519 key in the login Keychain. It records only the public key in `~/Library/Application Support/NabuCommander/Publisher/mac-ota-public.txt`. Keep this Keychain item for future builds. If a previous public pin exists, a missing or mismatched key stops signing. An existing CI signing key is independent. If the project already uses another signing key, use that established release workflow instead. A locally generated key cannot sign updates for clients pinned to another key.
+Only the release owner should double-click `Start-Nabu-0.6.10.command`. Its first line must say `Nabu Desktop Commander 0.6.10 | OTA publisher`. The earlier `Build-Signed-Mac.command` entry point still works in this directory. The launcher asks before creating or reusing a dedicated Ed25519 key in the login Keychain. It records only the public key in `~/Library/Application Support/NabuCommander/Publisher/mac-ota-public.txt`. Keep this Keychain item for future builds. If a previous public pin exists, a missing or mismatched key stops signing. An existing CI signing key is independent. If the project already uses another signing key, use that established release workflow instead. A locally generated key cannot sign updates for clients pinned to another key.
 
 The local publisher tests the code, binds the public key to the native app and verifies the signed manifest with the packaged Go executable. It checks the extracted app signature and version before moving the ZIP and `ota-manifest.json` into `Signed-Mac` beside the DMG. The owner build targets this Mac's architecture. For a build with both `SIGN_IDENTITY` (Developer ID Application) and `NOTARY_PROFILE` (an existing notarytool Keychain profile) configured, the launcher submits the app to Apple and requires acceptance and staple verification before signing the archive. Without these settings, the app is signed ad hoc for local testing. No private key goes into the ZIP, DMG or repository.
 
@@ -114,7 +148,7 @@ Local builds without a release verification key show **Manual updates only** and
 
 Maintainers can export the project's trusted base64 Ed25519 public key as `OTA_PUBLIC_KEY` in the build environment. The builder passes it to the Go verifier and enables the corresponding Swift controls. Leave it unset for a manual preview. Never supply a private key or a signing seed to the Mac builder.
 
-Run `Build-Mac.command` from the extracted source. It runs the connection and packaging checks and creates a disk image under `Downloads/Nabu-Mac-0.6.9.*`. The verified Pilot ZIP and checksum are in the adjacent `Pilot` subfolder. The image uses the illustrated installer when dmgbuild and Pillow are available. An offline build uses the macOS disk image utility. Use the disk image for a first installation. It leaves login items unchanged.
+Run `Build-Mac.command` from the extracted source. It runs the connection and packaging checks and creates a disk image under `Downloads/Nabu-Mac-0.6.10.*`. The verified Pilot ZIP and checksum are in the adjacent `Pilot` subfolder. The image uses the illustrated installer when dmgbuild and Pillow are available. An offline build uses the macOS disk image utility. Use the disk image for a first installation. It leaves login items unchanged.
 
 - **Connection** shows the matching agent, PID and executable path. Finish any active requests, then choose **Disconnect previous session**. The controller rechecks the selected device profile, user, executable and process start time. For a matching user login agent it unloads only the running job. For a matching foreground agent it sends an interrupt. It prefers PowerShell 7 when present and otherwise uses native macOS commands. It does not remove the login configuration. A login agent can return at the next sign-in. If the source is ambiguous the disconnect button remains unavailable.
 - After the previous heartbeat expires, choose **Start connection here** to reuse the same local enrollment. The previous agent's permissions are unchanged. Optional SSH remains a separately reviewed feature.

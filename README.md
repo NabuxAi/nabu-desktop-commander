@@ -111,9 +111,13 @@ For an existing private deployment, configure `NABULINK_ADMIN_TOKEN` with a stro
 
 [Open the setup guide](https://link.nabuxai.com/?view=mac) or read [the local instructions](docs/MAC_ASSIST.md). Run `bash Assist-Mac.command --doctor` on your Mac to check prerequisites. For Codex CLI use `bash Assist-Mac.command --codex`. ChatGPT requires a separately configured private MCP tunnel. Each still image, document-window input, fixed diagnostic and workspace document request needs local review. Stop the active session with Control+C.
 
+## Background work on Mac
+
+[Download Commander 0.6.10 for Mac](https://github.com/NabuxAi/nabu-desktop-commander/releases/tag/mac-v0.6.10). In **Background Tasks**, choose files to check locally or enter the PID of a running Terminal process to prevent idle sleep until it exits. You can close the window and lock the screen. Keep the app open in the menu bar. After quitting and relaunching, choose **Resume** to reuse completed file checks. **Start lock test** verifies progress on a temporary file. See the [Mac guide](macos/README.md#background-tasks) for storage, reports and sleep behavior.
+
 ## Desktop downloads
 
-The default Go source version is `0.6.0`, the Mac app build defaults to `0.6.9`, and Pilot source is `0.7.0-beta.20`. These numbers identify different components. The archived downloads below predate the terminal launcher, server pairing and redesigned dashboard. Use this source revision for those features.
+The default Go source version is `0.6.0`, the Mac app build defaults to `0.6.10`, and Pilot source is `0.7.0-beta.20`. These numbers identify different components. The archived downloads below predate the terminal launcher, server pairing and redesigned dashboard. Use this source revision for those features.
 
 | Choose one | Windows | macOS |
 | --- | --- | --- |
@@ -128,13 +132,13 @@ These cross-compiled previews are unsigned by a publisher and have not been test
 
 ### Upgrade a local Mac build
 
-For a compatible, locally built, ad-hoc signed app you own (0.6.5 or earlier), run this from the new source folder without `sudo`.
+For a compatible, locally built, ad-hoc signed app you own (0.6.9 or earlier), run this from the new source folder without `sudo`.
 
 ```sh
 bash Upgrade-Mac.command
 ```
 
-Review the destination and choose **Upgrade and reopen**. The upgrade to 0.6.9 keeps your profiles and the existing public verification key or manual update mode. **Developer ID installations must wait for a verified release from the same publisher.** See [Mac prerequisites and recovery](macos/README.md#upgrade-a-local-mac-app).
+Review the destination and choose **Upgrade and reopen**. The upgrade to 0.6.10 keeps your profiles and the existing public verification key or manual update mode. **Developer ID installations must wait for a verified release from the same publisher.** See [Mac prerequisites and recovery](macos/README.md#upgrade-a-local-mac-app).
 
 ### Check the command-line build
 
