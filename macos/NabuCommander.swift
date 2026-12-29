@@ -64,6 +64,14 @@ private struct UpdateReport: Decodable, Sendable {
 
 @MainActor final class SetupModel: ObservableObject {
     let localControls = DesktopControls()
+    let background = BackgroundTasks()
+    private var openedBackground = false
+    func openBackgroundIfRequested() {
+        guard !openedBackground, CommandLine.arguments.contains("--background-lock-test") else { return }
+        openedBackground = true
+        page = "Background"
+        background.startTest()
+    }
     private var offeredSession = false
     func showControlRequestIfNeeded() {
         guard !offeredSession, installed, CommandLine.arguments.contains("--show-local-control") else { return }
@@ -99,6 +107,7 @@ private struct UpdateReport: Decodable, Sendable {
         }
         let chosen = UserDefaults.standard.string(forKey:"commander.activeProfile") ?? "default"
         if profiles.contains(where:{$0.id == chosen}) { activeProfile = chosen }
+        if CommandLine.arguments.contains("--background-lock-test") { page = "Background" }
         guard hasUpdateKey else { return }
         Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 15_000_000_000)
@@ -193,7 +202,7 @@ private struct UpdateReport: Decodable, Sendable {
     }
     private var nextAutomaticCheck = Date.distantPast
     private func automaticUpdateIfIdle() {
-        guard automaticUpdates, Date() >= nextAutomaticCheck, !updateBusy, !profileBusy,
+        guard !background.busy, automaticUpdates, Date() >= nextAutomaticCheck, !updateBusy, !profileBusy,
               connector?.isRunning != true, NSApp.modalWindow == nil, !NSApp.isActive else { return }
         nextAutomaticCheck = Date().addingTimeInterval(3600)
         checkUpdate(automatic: true)
@@ -257,7 +266,7 @@ private struct UpdateReport: Decodable, Sendable {
     }
     func foregroundCheck() {
         refresh()
-        guard installed, NSApp.isActive, guide == nil, !waitingForMic else { return }
+        guard page != "Background", installed, NSApp.isActive, guide == nil, !waitingForMic else { return }
         if !didStartSetup {
             didStartSetup = true
             nextStep()
@@ -277,7 +286,7 @@ private struct UpdateReport: Decodable, Sendable {
         }
     }
     private func nextStep() {
-        guard installed, NSApp.isActive, guide == nil, !waitingForMic else { return }
+        guard page != "Background", installed, NSApp.isActive, guide == nil, !waitingForMic else { return }
         refreshPermissions()
         settingsIssue = nil
         let undecided = AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined
@@ -480,6 +489,10 @@ private struct UpdateReport: Decodable, Sendable {
     }
     func checkUpdate(download: Bool = false, install: Bool = false, automatic: Bool = false) {
         guard hasUpdateKey, !updateBusy, let executable = Bundle.main.url(forAuxiliaryExecutable: "nabu-commander") else { return }
+        if install && background.busy {
+            updateStatus = "Pause active background tasks before installing."
+            return
+        }
         if install {
             let alert = NSAlert()
             alert.messageText = "Install verified update?"
@@ -895,10 +908,10 @@ struct MainView: View {
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduced
     private let mint = auroraMint
-    private let links = [("Overview","square.grid.2x2"),("Connection","desktopcomputer"),("AI Control","sparkles"),("Requests","terminal"),("Setup","checkmark.shield"),("Accounts","person.crop.circle"),("Settings","gearshape")]
+    private let links = [("Overview","square.grid.2x2"),("Connection","desktopcomputer"),("Background","clock.arrow.circlepath"),("AI Control","sparkles"),("Requests","terminal"),("Setup","checkmark.shield"),("Accounts","person.crop.circle"),("Settings","gearshape")]
     var body: some View {
         HStack(spacing:0) {
-            VStack(alignment:.leading,spacing:12) {
+            VStack(alignment:.leading,spacing:8) {
                 HStack(spacing:10) {
                     AuroraMark().frame(width:38,height:38)
                     VStack(alignment:.leading,spacing:2) {
@@ -911,7 +924,7 @@ struct MainView: View {
                     Button { withAnimation(reduced ? nil : .easeInOut(duration:0.18)) { model.page=item.0 } } label: {
                         HStack(spacing:12) {
                             Image(systemName:item.1).font(.system(size:17)).frame(width:23)
-                            Text(item.0 == "Setup" ? "Permissions" : item.0).font(.system(size:14,weight:model.page == item.0 ? .semibold : .regular))
+                            Text(item.0 == "Setup" ? "Permissions" : item.0 == "Background" ? "Background Tasks" : item.0).font(.system(size:14,weight:model.page == item.0 ? .semibold : .regular))
                             Spacer(minLength:0)
                         }.padding(10)
                             .background(model.page==item.0 ? auroraViolet.opacity(0.35) : .clear,in:RoundedRectangle(cornerRadius:12))
@@ -938,6 +951,7 @@ struct MainView: View {
                     if !model.installed { installGuide }
                     switch model.page {
                     case "Overview": overview
+                    case "Background": BackgroundPage(tasks: model.background).disabled(model.updateBusy)
                     case "Setup": setup
                     case "Connection","Accounts": connection
                     case "AI Control": portal("AI Control","Open the authorized cloud workspace to select a device and send supported commands.","sparkles")
@@ -957,9 +971,9 @@ struct MainView: View {
         }
         .preferredColorScheme(.dark)
         .tint(auroraViolet)
-        .task { model.showControlRequestIfNeeded(); model.foregroundCheck(); while !Task.isCancelled { if !model.profileBusy { await model.checkGateway() }; try? await Task.sleep(nanoseconds:10_000_000_000) } }
+        .task { model.openBackgroundIfRequested(); model.showControlRequestIfNeeded(); model.foregroundCheck(); while !Task.isCancelled { if !model.profileBusy { await model.checkGateway() }; try? await Task.sleep(nanoseconds:10_000_000_000) } }
         .sheet(item: $model.guide, onDismiss: { model.foregroundCheck() }) { access in permissionGuide(access) }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in model.stopConnector() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in model.background.shutdown(); model.stopConnector() }
         .onChange(of:phase) { p in if p == .active { model.foregroundCheck() } }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.foregroundCheck() }
     }
@@ -1278,7 +1292,7 @@ struct MainView: View {
 @main struct NabuCommanderApp: App {
     @StateObject private var model = SetupModel()
     var body: some Scene {
-        WindowGroup("Nabu Desktop Commander") { MainView(model:model) }
+        WindowGroup("Nabu Desktop Commander", id: "commander") { MainView(model:model) }
         MenuBarExtra("Nabu Commander",systemImage:"sparkle") {
             VStack(alignment:.leading,spacing:13) {
                 HStack {
@@ -1291,6 +1305,7 @@ struct MainView: View {
                 Divider()
                 Label(model.gatewayStatus,systemImage:"cloud").font(.caption)
                 Button("Open command center") { model.openDashboard() }.buttonStyle(AuroraButton()).disabled(model.profileBusy)
+                BackgroundMenu(tasks: model.background) { model.page = "Background" }
                 DesktopControlButton(controls: model.localControls)
                 Button("Offline console") { model.openOfflineConsole() }.disabled(model.updateBusy)
                 Button("Check connection") { Task { await model.checkGateway() } }.disabled(model.profileBusy)

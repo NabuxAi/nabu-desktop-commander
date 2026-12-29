@@ -53,6 +53,8 @@ jobs:
         run: |
           python3 ../tests/test_mac_build_flow.py
           python3 ../tests/test_mac_documents.py
+          xcrun swiftc -swift-version 5 -parse-as-library ../macos/BackgroundFiles.swift ../macos/BackgroundTasks.swift ../tests/MacBackgroundTests.swift -o "$RUNNER_TEMP/nabu-background-check"
+          "$RUNNER_TEMP/nabu-background-check"
           python3 ../tests/test_mac_restart.py
           python3 ../tests/test_stable_publisher.py
           xcrun swiftc -swift-version 5 -typecheck ../macos/OwnerSigner.swift
@@ -61,7 +63,7 @@ jobs:
           /bin/bash -n ../Assist-Mac.command
       - name: Typecheck native app
         if: runner.os == 'macOS'
-        run: xcrun swiftc -swift-version 5 -typecheck -parse-as-library ../macos/PermissionRoutes.swift ../macos/NabuCommander.swift ../macos/MacClick.swift ../macos/DocumentInput.swift ../macos/DesktopControls.swift
+        run: xcrun swiftc -swift-version 5 -typecheck -parse-as-library ../macos/PermissionRoutes.swift ../macos/NabuCommander.swift ../macos/MacClick.swift ../macos/DocumentInput.swift ../macos/DesktopControls.swift ../macos/BackgroundFiles.swift ../macos/BackgroundTasks.swift
       - name: Build and verify native preview
         if: runner.os == 'macOS'
         shell: bash
