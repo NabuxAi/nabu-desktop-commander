@@ -20,6 +20,8 @@ Use a regular user account. The source launcher requires Go 1.25 or later, a POS
 
 In the Mac app, select **Local control…** and start a session on the device. Pick a display and use the floating preview to move or click in the active window. The panel stays open until stopped, with no network access to its controls. [Session controls and limits](macos/README.md#local-control)
 
+If **Quit & Reopen** stalls after a permission change, use [Restart-Nabu.command](Restart-Nabu.command) for the copy in `/Applications`. [Check permissions after restarting](macos/README.md#restart-after-a-permission-change)
+
 ### Mac offline console
 
 Run `bash Nabu-Offline.command` for locally confirmed diagnostics, a screen preview and input in supported documents. It requires macOS 13+, Go 1.25+ and Xcode Command Line Tools. No AI account or network connection is needed. [Controls](docs/MAC_ASSIST.md#offline-console)
