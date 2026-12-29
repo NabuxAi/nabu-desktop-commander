@@ -16,6 +16,10 @@ Manage enrolled computers and Linux servers from a browser. Run a private gatewa
 
 Use a regular user account. The source launcher requires Go 1.25 or later, a POSIX shell and this source tree. It builds the executable in `bin/` and stays in the foreground. It installs no login items or system services.
 
+### Local control on Mac
+
+In the Mac app, select **Local control…** and start a session on the device. Pick a display and use the floating preview to move or click in the active window. The panel stays open until stopped, with no network access to its controls. [Session controls and limits](macos/README.md#local-control)
+
 ### Mac offline console
 
 Run `bash Nabu-Offline.command` for locally confirmed diagnostics, a screen preview and input in supported documents. It requires macOS 13+, Go 1.25+ and Xcode Command Line Tools. No AI account or network connection is needed. [Controls](docs/MAC_ASSIST.md#offline-console)

@@ -1,6 +1,25 @@
 # Native macOS companion (source preview)
 Requires macOS 13+, Xcode command-line tools, and Go 1.25 or later. The connection view checks the hosted Nabu gateway. Build with `bash macos/build.sh`, then open the app bundle in macos/dist. For distribution use a stable Developer ID identity and notarize the bundle; default ad-hoc signing is local testing only. The bundle identifier is com.nabuxai.commander.mac.
 
+## Local control
+
+Open **Local control…** in the sidebar or menu bar and choose **Start local control** on the Mac. The installed app needs screen recording and Accessibility access. macOS may request these separately after a local build changes.
+
+- Switch to a regular app using ⌘Tab. The floating preview leaves your keyboard focused in that app. Choose a display, then **Move** or **Click** and pick a point in the preview. Move the panel aside if it covers the target.
+- The preview stays on this Mac. Clicks are limited to the unobscured foreground window. Lock screens, protected system interfaces and the Nabu app itself are outside the panel's scope.
+- **Stop** or close the panel to end the session. No countdown runs. Locking, sleeping, changing the display setup, switching users, hiding the app or quitting ends it. It never resumes automatically.
+- This approval is local to the GUI. It grants no access to a remote assistant, shell, network client or MCP connection. The separate terminal console still requests review for each action.
+
+### Check a click after a build
+
+With the main display free for TextEdit, use this interactive check from the repository root on a Mac. It opens a new text fixture, checks rejection of a revoked action and sends one real click inside the fixture. It reports success only when the caret moves and the document text remains intact.
+
+```sh
+out="$(mktemp -d)" &&
+xcrun swiftc -swift-version 5 -parse-as-library macos/MacClick.swift tests/MacClickCheck.swift -o "$out/MacClickCheck" &&
+"$out/MacClickCheck"
+```
+
 ## Upgrade a local Mac app
 
 If **Software updates** shows HTTP 404, the stable channel has no signed manifest at the expected URL. The app has not compared versions yet. Reinstalling the same version or changing privacy permissions cannot supply the missing file.
