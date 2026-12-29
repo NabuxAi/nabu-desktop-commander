@@ -87,6 +87,106 @@ private struct UpdateReport: Decodable, Sendable {
     @Published var sshAlias = ""
     @Published var sshDeploy = false
     @Published var connectorActive = false
+    @Published var studioEnabled = false
+    @Published var studioBlender = false
+    @Published var studioPeer = ""
+    @Published var studioStatus = ""
+    @Published var studioProgram: URL?
+    @Published var studioFeedback = ""
+    @Published var studioTesting = false
+    @Published var waitingForLock = false
+    private var studioProbe: Task<Void, Never>?
+    func chooseStudioPeer() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Choose trusted program"
+        panel.message = "Nabu will launch this local MCP executable over stdio without arguments. Select a program you trust."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard FileManager.default.isExecutableFile(atPath: url.path) else {
+            studioFeedback = "Choose a local MCP executable."
+            return
+        }
+        studioPeer = ""
+        studioProgram = url
+        studioFeedback = ""
+    }
+    func showStudioFolder() {
+        let root = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/NabuCommander/Studio")
+        if !NSWorkspace.shared.open(root) { studioFeedback = "Run a local note or Blender test first." }
+    }
+    private func lockReported() -> Bool {
+        (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool == true
+    }
+    func stopWaiting() { if waitingForLock { studioProbe?.cancel() } }
+    func testStudio(_ kind: String, onLock: Bool = false) {
+        guard !studioTesting, !updateBusy, let cli = Bundle.main.url(forAuxiliaryExecutable: "nabu-commander") else { return }
+        let isPeer = kind == "peer" || kind == "send"
+        let address = studioProgram?.path ?? studioPeer
+        if isPeer && (address.isEmpty || ConnectionOptions.studioSelection(blender: false, peer: studioPeer, program: studioProgram) == nil) {
+            studioFeedback = "Choose a trusted executable or enter an HTTPS or loopback MCP URL."
+            return
+        }
+        studioTesting = true
+        waitingForLock = onLock
+        studioProbe = Task { @MainActor in
+            let activity = WorkActivity("Nabu Studio local test")
+            defer {
+                withExtendedLifetime(activity) {}
+                studioTesting = false
+                waitingForLock = false
+                studioProbe = nil
+            }
+            if onLock {
+                studioFeedback = "Lock this Mac within two minutes. Nabu will run date, create a note and check its edit."
+                for _ in 0..<120 {
+                    if lockReported() || Task.isCancelled { break }
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                }
+                guard !Task.isCancelled, lockReported() else {
+                    studioFeedback = "Test stopped without a confirmed screen lock."
+                    return
+                }
+                waitingForLock = false
+            }
+            studioFeedback = "Testing…"
+            let result = await Self.runStudioCheck(cli, kind, isPeer ? address : "")
+            let prefix = onLock ? (lockReported() ? "Locked at start and finish · " : "Lock only confirmed at start · ") : ""
+            studioFeedback = prefix + result
+        }
+    }
+    private nonisolated static func runStudioCheck(_ cli: URL, _ kind: String, _ peer: String) async -> String {
+        await Task.detached(priority: .utility) { () -> String in
+            let process = Process()
+            let output = Pipe()
+            let input = Pipe()
+            process.executableURL = cli
+            process.arguments = ["studio-check", kind]
+            process.standardInput = input
+            process.standardOutput = output
+            process.standardError = output
+            do {
+                if !peer.isEmpty { try input.fileHandleForWriting.write(contentsOf: JSONEncoder().encode(peer)) }
+                try input.fileHandleForWriting.close()
+                try process.run()
+                let data = output.fileHandleForReading.readDataToEndOfFile()
+                process.waitUntilExit()
+                let text = String(decoding: data.prefix(2400), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                return process.terminationStatus == 0 && !text.isEmpty ? text : "Test failed. " + text
+            } catch { return "The local Studio check could not start." }
+        }.value
+    }
+    private var studioActivity: WorkActivity?
+    var missingSSH: Bool {
+        sshEnabled && ConnectionOptions.sshArguments(true, sshAlias, sshDeploy).isEmpty
+    }
+    var canReconnect: Bool { lastDeviceID != nil && !deviceOnline && !connectorActive }
+    func connectOnly() {
+        clearSSH()
+        endFolderSession()
+        openDashboard()
+    }
     private var healthGeneration = 0
     private var checkedEnrollment = false
     #if NABU_PINNED_UPDATES
@@ -202,7 +302,7 @@ private struct UpdateReport: Decodable, Sendable {
     }
     private var nextAutomaticCheck = Date.distantPast
     private func automaticUpdateIfIdle() {
-        guard !background.busy, automaticUpdates, Date() >= nextAutomaticCheck, !updateBusy, !profileBusy,
+        guard !studioTesting, !background.busy, automaticUpdates, Date() >= nextAutomaticCheck, !updateBusy, !profileBusy,
               connector?.isRunning != true, NSApp.modalWindow == nil, !NSApp.isActive else { return }
         nextAutomaticCheck = Date().addingTimeInterval(3600)
         checkUpdate(automatic: true)
@@ -380,6 +480,7 @@ private struct UpdateReport: Decodable, Sendable {
             let config = profileConfig(profile)
             if !FileManager.default.fileExists(atPath: config.path) {
                 deviceOnline = false
+                lastDeviceID = nil
                 deviceStatus = "Not linked"
                 folderPolicyEnabled = true
                 checkedEnrollment = true
@@ -422,6 +523,14 @@ private struct UpdateReport: Decodable, Sendable {
             deviceOnline = linked && online
             reportedVersion = nil
             reportedFolder = nil
+            if connectorActive && studioEnabled {
+                if !deviceOnline { studioStatus = "Waiting for this agent to come online…" }
+                else if let caps = (reply as? HTTPURLResponse)?.value(forHTTPHeaderField: "X-Nabu-Studio"), !caps.isEmpty {
+                    studioStatus = "Gateway granted " + caps + ". Chat also needs Studio tools and account access."
+                } else {
+                    studioStatus = "Studio unavailable on the gateway for this device. Local MCP still works."
+                }
+            }
             if deviceOnline {
                 let response = reply as? HTTPURLResponse
                 if let v = response?.value(forHTTPHeaderField: "X-Nabu-Agent-Version"),
@@ -561,6 +670,7 @@ private struct UpdateReport: Decodable, Sendable {
     struct LocalReport: Decodable, Sendable {
         let agents: [LocalAgent]?
         let stopped: String?
+        let unloaded: Bool?
     }
     @Published var detected: LocalAgent?
     @Published var agentNote = "Identify the local process before disconnecting."
@@ -694,6 +804,7 @@ private struct UpdateReport: Decodable, Sendable {
             openPortal()
             return
         }
+        guard !connectorActive else { message = "Finishing the previous session. Try again in a moment."; return }
         profileBusy = true
         Task { @MainActor in
             defer { profileBusy = false }
@@ -703,6 +814,17 @@ private struct UpdateReport: Decodable, Sendable {
             guard checkedEnrollment else {
                 message = "Could not check the previous connection. Try again before starting an agent."
                 return
+            }
+            if canReconnect, activeProfile == "default", !canTakeOver,
+               standaloneInstalled || FileManager.default.fileExists(atPath: legacyService.path) {
+                let data = await Self.helper("agent_session", args: [profileConfig(activeProfile).path])
+                guard expected == healthGeneration, !Task.isCancelled, !updateBusy, !deviceOnline else { return }
+                guard let data, let report = try? JSONDecoder().decode(LocalReport.self, from: data),
+                      report.agents?.isEmpty == true, report.unloaded == true else {
+                    message = "A login agent may still manage this Mac. Check its status in Login Items and retry."
+                    return
+                }
+                releasedID = lastDeviceID
             }
             openCheckedDashboard()
         }
@@ -720,42 +842,56 @@ private struct UpdateReport: Decodable, Sendable {
         let process = Process()
         process.executableURL = Bundle.main.url(forAuxiliaryExecutable: "nabu-commander")
         let legacy = activeProfile == "default" && FileManager.default.fileExists(atPath:legacyService.path)
-        let resumeHere = canTakeOver
+        let resumeHere = ConnectionOptions.resume(linked: lastDeviceID != nil, online: deviceOnline,
+            managed: legacy || (activeProfile == "default" && standaloneInstalled), released: canTakeOver)
         var args = resumeHere ? ["agent", "--config", profileConfig(activeProfile).path] : [legacy ? "verify" : "connect", "--profile", activeProfile]
         if !resumeHere && useChrome { args.append("--chrome") }
         var folderPipe: Pipe?
-        if allowFinder {
+        var grants = Data()
+        var notices: [String] = []
+        if studioEnabled {
             guard !legacy || resumeHere else {
-                message = "Disconnect the previous login agent before sharing a Finder folder."
+                message = "Disconnect the legacy agent before starting Studio."
                 return
             }
-            guard folderPolicyEnabled else {
-                message = "Desktop navigation is disabled in this profile. Turn off Finder to connect without it."
+            guard let data = ConnectionOptions.studioSelection(blender: studioBlender, peer: studioPeer, program: studioProgram) else {
+                message = "Use an HTTPS or loopback MCP URL without credentials, query or fragment."
                 return
             }
-            guard let workspace, var data = try? JSONEncoder().encode(workspace.path), data.count < 4096 else {
-                message = "Choose the project folder again before connecting."
-                return
+            args.append("--studio-stdin")
+            grants.append(data)
+            grants.append(10)
+        }
+        if allowFinder {
+            if (!legacy || resumeHere), folderPolicyEnabled, let workspace,
+               (try? workspace.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true,
+               (try? workspace.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false,
+               let data = try? JSONEncoder().encode(workspace.path), data.count < 4096 {
+                grants.append(data)
+                grants.append(10)
+                args.append("--folder-stdin")
+            } else {
+                allowFinder = false
+                notices.append("Finder skipped. Choose an available folder in a profile with navigation enabled.")
             }
+        }
+        if !grants.isEmpty {
             let pipe = Pipe()
-            data.append(10)
-            do { try pipe.fileHandleForWriting.write(contentsOf: data) } catch {
-                message = "Could not start a private folder session."
+            do { try pipe.fileHandleForWriting.write(contentsOf: grants) } catch {
+                message = "Could not start the private session."
                 return
             }
             folderPipe = pipe
             process.standardInput = pipe
-            args.append("--folder-stdin")
         }
         if sshEnabled {
-            guard !legacy || resumeHere else { message = "Disconnect the legacy agent before starting an SSH session."; return }
-            guard sshAlias.range(of: #"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}\z"#, options: .regularExpression) != nil else {
-                message = "Enter one trusted OpenSSH alias on this Mac."
-                return
-            }
-            args += ["--ssh-host", sshAlias]
-            if sshDeploy { args.append("--ssh-deploy") }
+            let ssh = ConnectionOptions.sshArguments(!legacy || resumeHere, sshAlias, sshDeploy)
+            if ssh.isEmpty {
+                clearSSH()
+                notices.append("SSH and deploy skipped. To use SSH, supply a trusted alias next time.")
+            } else { args += ssh }
         }
+        message = notices.joined(separator: " ")
         process.arguments = args
         process.terminationHandler = { [weak self] finished in
             Task { @MainActor in
@@ -774,7 +910,19 @@ private struct UpdateReport: Decodable, Sendable {
             folderLease = folderPipe?.fileHandleForWriting
             connectorActive = true
             detected = nil
-            if resumeHere { releaseTime = nil; openPortal() }
+            if studioEnabled {
+                studioActivity = WorkActivity("Nabu Studio connection")
+                studioStatus = "Waiting for gateway capability report…"
+            }
+            if resumeHere {
+                releaseTime = nil
+                deviceStatus = "Reconnecting with the saved profile…"
+            }
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                guard let self, self.connector === process, process.isRunning else { return }
+                await self.checkGateway()
+            }
         } catch { message = error.localizedDescription }
     }
     private func clearSSH() {
@@ -783,6 +931,12 @@ private struct UpdateReport: Decodable, Sendable {
         sshAlias = ""
     }
     private func endFolderSession() {
+        studioActivity = nil
+        studioEnabled = false
+        studioBlender = false
+        studioPeer = ""
+        studioProgram = nil
+        studioStatus = ""
         try? folderLease?.close()
         folderLease = nil
         allowFinder = false
@@ -958,7 +1112,7 @@ struct MainView: View {
                     case "Requests": portal("Requests","Open the cloud workspace to inspect real request history and results.","terminal")
                     default: settings
                     }
-                    if !model.message.isEmpty { Text(model.message).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
+                    if !model.message.isEmpty && model.page != "Connection" && model.page != "Accounts" { Text(model.message).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
                 }.padding(26).frame(maxWidth:820,alignment:.leading).frame(maxWidth:.infinity,alignment:.center)
             }
         }.frame(minWidth:850,minHeight:640)
@@ -973,7 +1127,7 @@ struct MainView: View {
         .tint(auroraViolet)
         .task { model.openBackgroundIfRequested(); model.showControlRequestIfNeeded(); model.foregroundCheck(); while !Task.isCancelled { if !model.profileBusy { await model.checkGateway() }; try? await Task.sleep(nanoseconds:10_000_000_000) } }
         .sheet(item: $model.guide, onDismiss: { model.foregroundCheck() }) { access in permissionGuide(access) }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in model.background.shutdown(); model.stopConnector() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in model.background.shutdown(); model.stopWaiting(); model.stopConnector() }
         .onChange(of:phase) { p in if p == .active { model.foregroundCheck() } }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.foregroundCheck() }
     }
@@ -1165,6 +1319,72 @@ struct MainView: View {
                 .font(.caption).foregroundStyle(.secondary)
         }.disabled(model.connectorActive || model.profileBusy || model.deviceOnline)
     }
+    private var studioPeerOptions: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                if let program = model.studioProgram {
+                    Text(program.lastPathComponent).textSelection(.enabled)
+                    Button("Clear program") { model.studioProgram = nil }
+                } else {
+                    TextField("Optional trusted MCP URL", text: $model.studioPeer)
+                    Button("Choose stdio…") { model.chooseStudioPeer() }
+                }
+            }.disabled(model.connectorActive || model.profileBusy || model.studioTesting)
+            Text("Choose a trusted executable or enter an HTTPS or loopback URL without secrets. Studio can request tool names and scene info, or send a shape and color.")
+                .font(.caption).foregroundStyle(.secondary)
+            if model.studioProgram != nil || !model.studioPeer.isEmpty {
+                HStack {
+                    Button("List peer tools") { model.testStudio("peer") }
+                    Button("Send torus to peer") { model.testStudio("send") }
+                }.disabled(model.studioTesting || model.updateBusy)
+            }
+        }
+    }
+    private var studioOptions: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Studio · MCP").font(.headline)
+            HStack {
+                Button("Test now") { model.testStudio("notes") }
+                Button("Test on lock") { model.testStudio("notes", onLock: true) }
+                Button("Create .blend sample") { model.testStudio("blender") }
+                Button("Show files") { model.showStudioFolder() }
+            }.disabled(model.studioTesting || model.updateBusy)
+            Text("Local tests work offline. They create a new note or a purple torus in the Studio folder.").font(.caption).foregroundStyle(.secondary)
+            if model.waitingForLock { Button("Cancel lock test") { model.stopWaiting() } }
+            if !model.studioFeedback.isEmpty { Text(model.studioFeedback).font(.callout).textSelection(.enabled) }
+            studioPeerOptions
+            Divider()
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle("Studio for this connection", isOn: $model.studioEnabled)
+                Text("Allow date, uptime, architecture, Nabu text notes and the selected MCP peer during this connection. Runs while locked and prevents idle sleep. Disconnect to stop.")
+                    .font(.caption).foregroundStyle(.secondary)
+                if model.studioEnabled {
+                    Toggle("Build new .blend files with Blender", isOn: $model.studioBlender)
+                }
+            }.disabled(model.connectorActive || model.profileBusy || model.deviceOnline)
+        }.modifier(AuroraGlass(tint: auroraMint))
+    }
+    private var connectionBar: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                if model.connectorActive {
+                    Button("Disconnect and stop", role: .destructive) { model.stopConnector() }
+                } else if !model.deviceOnline {
+                    Button(model.canReconnect ? "Reconnect" : "Connect") { model.openDashboard() }
+                        .buttonStyle(.borderedProminent)
+                    Button("Connect without extras") { model.connectOnly() }
+                }
+                Button("Check connection") { Task { await model.checkGateway() } }
+                Button("Offline console") { model.openOfflineConsole() }.disabled(model.updateBusy)
+            }.disabled(model.profileBusy)
+            if !model.message.isEmpty {
+                Text(model.message).font(.callout).textSelection(.enabled)
+            }
+            if !model.studioStatus.isEmpty {
+                Text(model.studioStatus).font(.callout).textSelection(.enabled)
+            }
+        }
+    }
     private var connection: some View {
         VStack(alignment:.leading,spacing:16) {
             Text("Connection").font(.largeTitle.bold())
@@ -1173,6 +1393,8 @@ struct MainView: View {
             Label(model.deviceStatus,systemImage:"circle.fill").foregroundStyle(model.deviceOnline ? mint : .secondary)
             Text("Cloud gateway • link.nabuxai.com").foregroundStyle(.secondary)
             localConnectionInfo
+            connectionBar
+            studioOptions
             if model.deviceOnline && !model.connectorActive {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Previous connection").font(.headline)
@@ -1209,17 +1431,15 @@ struct MainView: View {
                     HStack {
                         TextField("Trusted OpenSSH alias", text:$model.sshAlias)
                             .onChange(of:model.sshAlias) { _ in model.sshDeploy = false }
-                        Toggle("Allow deploy", isOn:$model.sshDeploy)
+                        Toggle("Allow deploy", isOn:$model.sshDeploy).disabled(model.missingSSH)
+                    }
+                    if model.missingSSH {
+                        Text("Without a valid alias, Nabu will connect with SSH and deploy off.").font(.caption).foregroundStyle(.orange)
                     }
                     Text("Nabu receives the alias. Each SSH task requires approval on this Mac. Disconnect to end the session.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }.disabled(model.connectorActive || model.profileBusy)
-            HStack {
-                Button("Offline console") { model.openOfflineConsole() }.disabled(model.updateBusy)
-                Button("Check connection") { Task { await model.checkGateway() } }.disabled(model.profileBusy)
-                Button(model.canTakeOver ? "Start connection here" : "Connect / open command center") { model.openDashboard() }.buttonStyle(.borderedProminent).disabled(model.profileBusy)
-            }
             Divider()
             Text("Local account profiles").font(.title2.bold())
             Picker("Active profile",selection:Binding(get:{model.activeProfile},set:{ id in Task { await model.selectProfile(id) } })) {
@@ -1304,6 +1524,10 @@ struct MainView: View {
                 }
                 Divider()
                 Label(model.gatewayStatus,systemImage:"cloud").font(.caption)
+                if model.connectorActive && model.studioEnabled {
+                    Text("Studio connection active").foregroundStyle(auroraMint)
+                    Button("Disconnect and stop Studio") { model.stopConnector() }
+                }
                 Button("Open command center") { model.openDashboard() }.buttonStyle(AuroraButton()).disabled(model.profileBusy)
                 BackgroundMenu(tasks: model.background) { model.page = "Background" }
                 DesktopControlButton(controls: model.localControls)

@@ -8,6 +8,18 @@ enum MacPermissionTests {
         func version(_ major: Int, _ minor: Int = 0) -> OperatingSystemVersion {
             OperatingSystemVersion(majorVersion: major, minorVersion: minor, patchVersion: 0)
         }
+        for bad in ["", " ", "a/b", "-x", "host\n", "host cmd", String(repeating: "a", count: 64)] {
+            precondition(ConnectionOptions.sshArguments(true, bad, true).isEmpty)
+        }
+        precondition(ConnectionOptions.sshArguments(true, "mac.lan", true) == ["--ssh-host","mac.lan","--ssh-deploy"])
+        precondition(ConnectionOptions.sshArguments(false, "mac.lan", true).isEmpty)
+        precondition(ConnectionOptions.resume(linked: true, online: false, managed: false, released: false))
+        precondition(!ConnectionOptions.resume(linked: true, online: false, managed: true, released: false))
+        precondition(!ConnectionOptions.resume(linked: false, online: false, managed: false, released: false))
+        for bad in ["http://example.com/mcp", "https://test:secret@localhost", "https://example.com/?key=x"] {
+            precondition(ConnectionOptions.studioSelection(blender: true, peer: bad) == nil)
+        }
+        precondition(ConnectionOptions.studioSelection(blender: true, peer: "http://127.0.0.1:8888/mcp") != nil)
         let control = Access.accessibility
         for os in [version(13), version(26), version(27), version(27, 2)] {
             precondition(control.paneName(on: os) == "Accessibility")

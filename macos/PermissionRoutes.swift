@@ -115,3 +115,34 @@ struct PermissionSetup: Codable, Equatable {
         return nil
     }
 }
+
+// Connection can proceed when an optional grant is incomplete.
+enum ConnectionOptions {
+    static func sshArguments(_ enabled: Bool, _ alias: String, _ deploy: Bool) -> [String] {
+        guard enabled, alias.range(of: #"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}\z"#,
+                                    options: .regularExpression) != nil else { return [] }
+        return ["--ssh-host", alias] + (deploy ? ["--ssh-deploy"] : [])
+    }
+
+    static func resume(linked: Bool, online: Bool, managed: Bool, released: Bool) -> Bool {
+        linked && !online && (!managed || released)
+    }
+
+    static func studioSelection(blender: Bool, peer: String, program: URL? = nil) -> Data? {
+        var grants = ["checks", "notes"]
+        if blender { grants.append("blender") }
+        if let program {
+            guard peer.isEmpty, program.isFileURL, program.path.hasPrefix("/"), program.path.utf8.count <= 2048,
+                  !program.path.contains(where: { $0.isNewline }) else { return nil }
+            grants.append("peer")
+        } else if !peer.isEmpty {
+            guard peer.utf8.count <= 2048, !peer.contains(where: { $0.isWhitespace }),
+                  let url = URLComponents(string: peer), let host = url.host, !host.isEmpty,
+                  url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
+                  url.scheme == "https" || (url.scheme == "http" && ["127.0.0.1", "localhost", "[::1]", "::1"].contains(host))
+            else { return nil }
+            grants.append("peer")
+        }
+        return try? JSONEncoder().encode(["allow": grants.joined(separator: ","), "peer": program?.path ?? peer])
+    }
+}

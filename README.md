@@ -2,7 +2,7 @@
 
 Manage enrolled computers and Linux servers from a browser. Run a private gateway on your own machine, or pair a foreground agent with [Nabu Commander Cloud](https://link.nabuxai.com/connect). Each agent enforces the permissions configured on that device.
 
-[Mac Assist](docs/MAC_ASSIST.md) · [Quick start](#quick-start) · [Linux servers](docs/linux.md) · [Desktop downloads](#desktop-downloads) · [Operator guide](docs/operator-guide.md) · [Signed updates](docs/SIGNED_UPDATES.md) · [MIT license](LICENSE)
+[Studio and Blender MCP](docs/STUDIO.md) · [Mac Assist](docs/MAC_ASSIST.md) · [Quick start](#quick-start) · [Linux servers](docs/linux.md) · [Desktop downloads](#desktop-downloads) · [Operator guide](docs/operator-guide.md) · [Signed updates](docs/SIGNED_UPDATES.md) · [MIT license](LICENSE)
 
 <div dir="rtl">
 
@@ -15,6 +15,19 @@ Manage enrolled computers and Linux servers from a browser. Run a private gatewa
 ## Quick start
 
 Use a regular user account. The source launcher requires Go 1.25 or later, a POSIX shell and this source tree. It builds the executable in `bin/` and stays in the foreground. It installs no login items or system services.
+
+### Studio and Blender in the 0.6.11 source preview
+
+On Mac, open **Connection → Studio · MCP**. Use **Test now**, **Test on lock**, **Create .blend sample** or **List peer tools** without a cloud account. A linked offline profile now has **Reconnect**. An empty SSH alias skips SSH and deployment. **Connect without extras** starts a basic connection.
+
+For local tests without installing an app, run these commands from the repository. The Blender example requires Blender at its standard Mac or Linux location.
+
+```sh
+sh run.sh studio-check notes
+sh run.sh studio-check blender
+```
+
+Studio supports stdio and Streamable HTTP. Cloud actions require the matching gateway version, an account and device grant, a live local session and the Studio tools in the chat connector. [Configuration and end-to-end tests](docs/STUDIO.md)
 
 ### Local control on Mac
 
@@ -117,7 +130,7 @@ For an existing private deployment, configure `NABULINK_ADMIN_TOKEN` with a stro
 
 ## Desktop downloads
 
-The default Go source version is `0.6.0`, the Mac app build defaults to `0.6.10`, and Pilot source is `0.7.0-beta.20`. These numbers identify different components. The archived downloads below predate the terminal launcher, server pairing and redesigned dashboard. Use this source revision for those features.
+The default Go source version is `0.6.0`, the Mac app build defaults to `0.6.11`, and Pilot source is `0.7.0-beta.20`. These numbers identify different components. The archived downloads below predate the terminal launcher, server pairing and redesigned dashboard. Use this source revision for those features.
 
 | Choose one | Windows | macOS |
 | --- | --- | --- |
@@ -132,13 +145,13 @@ These cross-compiled previews are unsigned by a publisher and have not been test
 
 ### Upgrade a local Mac build
 
-For a compatible, locally built, ad-hoc signed app you own (0.6.9 or earlier), run this from the new source folder without `sudo`.
+For a compatible, locally built, ad-hoc signed app you own (0.6.10 or earlier), run this from the new source folder without `sudo`.
 
 ```sh
 bash Upgrade-Mac.command
 ```
 
-Review the destination and choose **Upgrade and reopen**. The upgrade to 0.6.10 keeps your profiles and the existing public verification key or manual update mode. **Developer ID installations must wait for a verified release from the same publisher.** See [Mac prerequisites and recovery](macos/README.md#upgrade-a-local-mac-app).
+Review the destination and choose **Upgrade and reopen**. The upgrade to 0.6.11 keeps your profiles and the existing public verification key or manual update mode. **Developer ID installations must wait for a verified release from the same publisher.** See [Mac prerequisites and recovery](macos/README.md#upgrade-a-local-mac-app).
 
 ### Check the command-line build
 

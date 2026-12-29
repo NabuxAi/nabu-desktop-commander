@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import plistlib
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -19,7 +20,7 @@ sys.path.insert(0, str(ROOT / "macos"))
 import upgrade
 
 PIN = base64.b64encode(bytes(range(32))).decode()
-NEW = "0.6.10"
+NEW = "0.6.11"
 
 
 class MacUpgrade(unittest.TestCase):
@@ -158,17 +159,37 @@ class MacUpgrade(unittest.TestCase):
 
     def test_launcher_selects_upgrade_without_owner_mode(self):
         for launcher, mode in (("Upgrade-Mac.command", "--upgrade"),
-                               ("Start-Nabu-0.6.10.command", "--owner-sign")):
+                               ("Start-Nabu-0.6.11.command", "--owner-sign")):
             path = self.root / launcher
             path.write_text((ROOT / launcher).read_text())
             builder = self.root / "Build-Mac.command"
             builder.write_text('version=0.6.5\necho wrong')
             self.assertNotEqual(subprocess.run(["bash", str(path)], capture_output=True).returncode, 0)
-            builder.write_text('version=0.6.10\necho "$1"')
+            builder.write_text('version=0.6.11\necho "$1"')
             self.assertEqual(subprocess.check_output(["bash", str(path)], text=True).strip(), mode)
 
 
 class LegacyPin(unittest.TestCase):
+    def test_universal_key_agreement(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            file = Path(tmp) / "universal"
+            cpus = (0x01000007, 0x0100000c)
+            def make(start):
+                rows = b"".join(struct.pack(">5I", cpu, 0, offset, 32, 0) for cpu, offset in zip(cpus, (48, start)))
+                parts = b"".join(struct.pack("<II", 0xfeedfacf, cpu) + bytes(24) for cpu in cpus)
+                return struct.pack(">II", 0xcafebabe, 2) + rows + parts
+            file.write_bytes(make(80))
+            with patch.object(upgrade, "thin_public_pin", side_effect=[PIN, PIN]):
+                self.assertEqual(upgrade.public_pin(file), PIN)
+            with patch.object(upgrade, "thin_public_pin", side_effect=[PIN, ""]):
+                with self.assertRaises(upgrade.UpgradeError):
+                    upgrade.public_pin(file)
+            for offset in (48, 65, 1000):
+                file.write_bytes(make(offset))
+                with patch.object(upgrade, "thin_public_pin", return_value=""):
+                    with self.assertRaises(upgrade.UpgradeError):
+                        upgrade.public_pin(file)
+
     @unittest.skipUnless(shutil.which("go"), "Go unavailable")
     def test_old_darwin_linker_symbols(self):
         with tempfile.TemporaryDirectory() as tmp:

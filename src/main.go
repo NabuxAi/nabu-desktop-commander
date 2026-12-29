@@ -37,6 +37,7 @@ const maxBody = 2 * 1024 * 1024
 var agentVersionPattern = regexp.MustCompile(`^v?[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(-[A-Za-z0-9.-]{1,32})?$`)
 
 type Device struct {
+	studioSession string
 	AgentVersion string `json:"agent_version,omitempty"`
 	SSHProfile string `json:"ssh_profile,omitempty"`
 	SSHSession string `json:"ssh_session,omitempty"`
@@ -59,6 +60,7 @@ type Device struct {
 	PilotEnabled      bool       `json:"pilot_enabled,omitempty"`
 }
 type Job struct {
+	Studio *studioEnvelope `json:"studio,omitempty"`
 	SSHProfile string `json:"ssh_profile,omitempty"`
 	SSHSession string `json:"ssh_session,omitempty"`
 	CloudAdvancedScope string `json:"cloud_advanced_scope,omitempty"`
@@ -96,6 +98,7 @@ type State struct {
 	MonthlyUsage map[string]monthlyUsage `json:"monthly_usage,omitempty"`
 }
 type Gateway struct {
+	studioJobs map[string]*studioEntry
 	cloudAdvancedResults map[string]advancedTemporaryResult
 	mobileAttachments map[string]mobileAttachment
 	androidFiles map[string]*androidFile
@@ -110,6 +113,7 @@ type Gateway struct {
 	notify chan struct{}
 }
 type Config struct {
+	studio *studioSession
 	navigation *navigationSession
 	ssh sshSession
 	ExecutionPolicy string `json:"execution_policy,omitempty"`
@@ -318,6 +322,7 @@ func (g *Gateway) routes() http.Handler {
 	m.HandleFunc("POST /v1/pilot/tasks", g.adminOnly(g.submitPilot))
 	m.HandleFunc("GET /v1/jobs/{id}", g.adminOnly(g.job))
 	m.HandleFunc("POST /v1/agent/heartbeat", g.heartbeat)
+	m.HandleFunc("POST /v1/agent/studio/end", g.endStudio)
 	m.HandleFunc("POST /v1/agent/android-disconnect",g.androidDisconnect)
 	m.HandleFunc("POST /v1/agent/poll", g.poll)
 	m.HandleFunc("POST /v1/agent/disconnect", g.mobileDisconnect)
@@ -630,6 +635,7 @@ func (g *Gateway) heartbeat(w http.ResponseWriter, r *http.Request) {
 	d.PilotInputEnabled = in.PilotInputEnabled
 	d.CloudAdvancedOptIns = normalizeCloudAdvancedOptIns(in.CloudAdvancedOptIns)
 	d.LastSeen = time.Now().UTC()
+	g.studioHeartbeat(d, r.Header.Get(studioHeader))
 	g.purgeRevokedResults(d.ID)
 	if err := g.cancelDeniedAdvancedQueue(d); err != nil {
 		fail(w, 500, "queue cancellation persistence failed")
@@ -661,6 +667,11 @@ func (g *Gateway) poll(w http.ResponseWriter, r *http.Request) {
 		if err := g.cancelDeniedAdvancedQueue(d); err != nil {
 			g.mu.Unlock()
 			fail(w, 500, "queue cancellation persistence failed")
+			return
+		}
+		if task := g.pollStudio(d, r.Header.Get(studioHeader)); task != nil {
+			g.mu.Unlock()
+			write(w, 200, task)
 			return
 		}
 		var selected *Job
@@ -711,6 +722,7 @@ func (g *Gateway) result(w http.ResponseWriter, r *http.Request) {
 		fail(w, 401, "unauthorized")
 		return
 	}
+	if g.studioResult(w, r, d, in) { return }
 	j := g.state.Jobs[r.PathValue("id")]
 	if j == nil || j.DeviceID != d.ID {
 		fail(w, 404, "not found")
@@ -862,6 +874,9 @@ func (c *Client) call(ctx context.Context, method, path string, in, out any) err
 	}
 	r.Header.Set("Authorization", "Bearer "+c.secret)
 	r.Header.Set("X-Device-ID", c.id)
+	if id, ok := ctx.Value(studioKey{}).(string); ok && (path == "/v1/agent/heartbeat" || path == "/v1/agent/poll" || path == "/v1/agent/studio/end" || strings.HasPrefix(path, "/v1/agent/result/")) {
+		r.Header.Set(studioHeader, id)
+	}
 	if path == "/v1/agent/heartbeat" && agentVersionPattern.MatchString(version) {
 		r.Header.Set("X-Nabu-Agent-Version", version)
 	}
@@ -903,6 +918,9 @@ func (l *limited) Write(p []byte) (int, error) {
 	return n, nil
 }
 func execute(ctx context.Context, j *Job, cfg Config) Result {
+	if j.Operation == studioOp || j.Studio != nil {
+		return executeStudio(ctx, j, cfg)
+	}
 	if j.Operation == sshOp {
 		return sshJob(ctx, j, cfg, approveLocalMessage, runSSH)
 	}
@@ -996,6 +1014,7 @@ func agent(args []string) error {
 	var ssh sshSession
 	ssh.flags(f)
 	panel := f.Bool("panel", false, "restricted local desktop session over stdin")
+	studio := f.Bool("studio-stdin", false, "temporary Studio permission from the app")
 	folder := f.Bool("folder-stdin", false, "temporary Finder navigation grant from the Mac app")
 	path := f.String("config", "agent.json", "configuration file")
 	if e := f.Parse(args); e != nil {
@@ -1019,6 +1038,7 @@ func agent(args []string) error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
 	if *panel {
+		if *studio { return errors.New("Studio requires a separate session") }
 		if *folder {
 			return errors.New("folder grants cannot override a panel session")
 		}
@@ -1032,8 +1052,15 @@ func agent(args []string) error {
 	} else {
 		if e = ssh.activate(); e != nil { return e }
 		cfg.ssh = ssh
+		var input io.Reader = os.Stdin
+		if *studio {
+			cfg.studio, input, e = readStudioSession(cfg, input, *folder, cancel)
+			if e != nil { return e }
+			ctx = context.WithValue(ctx, studioKey{}, cfg.studio.id)
+			defer c.stopStudio(ctx)
+		}
 		if *folder {
-			cfg.navigation, e = readNavigationSession(cfg, os.Stdin, cancel)
+			cfg.navigation, e = readNavigationSession(cfg, input, cancel)
 			if e != nil {
 				return e
 			}
@@ -1046,6 +1073,11 @@ func agent(args []string) error {
 	host, _ := os.Hostname()
 	hb := Heartbeat{Host: host, OS: runtime.GOOS, Arch: runtime.GOARCH, ExecEnabled: cfg.AllowExec, FileEnabled: cfg.FileRoot != ""}
 	hb.DesktopActions, hb.DesktopApps = desktopCapabilities(cfg)
+	if cfg.studio != nil {
+		for _, cap := range cfg.studio.service.enabled {
+			hb.DesktopActions = append(hb.DesktopActions, "studio:"+cap)
+		}
+	}
 	if e = cfg.ssh.advertise(&hb); e != nil { return e }
 	if diagnosticsEnabled(cfg) {
 		cfg.checksSince = time.Now().UTC()
@@ -1087,7 +1119,7 @@ func agent(args []string) error {
 			}
 		}
 	}()
-	updates := agentUpdates(ctx, cfg, *panel || cfg.ssh.valid() || cfg.navigation != nil)
+	updates := agentUpdates(ctx, cfg, *panel || cfg.studio != nil || cfg.ssh.valid() || cfg.navigation != nil)
 	delay := time.Second
 	for ctx.Err() == nil {
 		// No poll is in flight, and any previous result has been delivered.
@@ -1243,6 +1275,12 @@ func main() {
 		e = runPanelAccess()
 	case "ink-mcp":
 		e = inkStdio(context.Background(), os.Stdin, os.Stdout)
+	case "studio":
+		e = studioServe(os.Args[2:])
+	case "studio-check":
+		e = studioCheck(os.Args[2:])
+	case "mcp-client":
+		e = studioClient(os.Args[2:])
 	case "mcp":
 		e = mcp(os.Args[2:])
 	case "public-web":

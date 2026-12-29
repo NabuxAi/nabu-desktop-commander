@@ -59,6 +59,14 @@ def service(label):
     return int(found.group(1)) if found else None
 
 
+def login_services_unloaded():
+    for label in LABELS:
+        result = call("/bin/launchctl", "print", "gui/{}/{}".format(os.getuid(), label))
+        if result.returncode == 0 or "Could not find service" not in result.stderr:
+            return False
+    return True
+
+
 def classify(exe, args, profile):
     name = Path(exe).name
     if name not in BASES or not args.startswith(exe + " "):
@@ -78,6 +86,8 @@ def classify(exe, args, profile):
             continue
         if options == " --panel" and prefix.startswith("agent"):
             return "Pilot"
+        if options.startswith(" --studio-stdin"):
+            options = options[len(" --studio-stdin"):]
         if options.startswith(" --folder-stdin"):
             options = options[len(" --folder-stdin"):]
         if not options or re.fullmatch(r" --ssh-host [a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}(?: --ssh-deploy)?", options):
@@ -156,7 +166,9 @@ def main():
     if args.stop:
         print(json.dumps({"stopped": disconnect(args.profile, args.stop)}))
     else:
-        print(json.dumps({"agents": inventory(args.profile)}))
+        agents = inventory(args.profile)
+        unloaded = bool(enrollment(args.profile)) and not agents and login_services_unloaded()
+        print(json.dumps({"agents": agents, "unloaded": unloaded}))
 
 
 if __name__ == "__main__":
