@@ -10,6 +10,14 @@ Open **Local control…** in the sidebar or menu bar and choose **Start local co
 - **Stop** or close the panel to end the session. No countdown runs. Locking, sleeping, changing the display setup, switching users, hiding the app or quitting ends it. It never resumes automatically.
 - This approval is local to the GUI. It grants no access to a remote assistant, shell, network client or MCP connection. The separate terminal console still requests review for each action.
 
+### Restart after a permission change
+
+If macOS cannot finish **Quit & Reopen**, finish active requests and dismiss any open Nabu dialogs. Double-click [Restart-Nabu.command](../Restart-Nabu.command) in the source folder or run `bash Restart-Nabu.command` there. It verifies the app in `/Applications`, asks that copy to quit, and checks that a new process finished launching. A force quit needs separate confirmation. The helper leaves profiles, privacy settings and other apps alone. Start any new control session yourself.
+
+In **Permissions**, click **Check again**. Check **Screen sharing** and **Mouse and keyboard control** separately. A microphone grant is optional for this panel.
+
+An older, locally signed build can leave a permission entry that no longer matches the installed app's signature. If this happens, use **Review → Open settings and Finder** for the affected permission. In System Settings, remove only the stale Nabu entry and add the installed copy from Finder. Confirm your choice on the Mac. On macOS 27.3 the control pane is **System & App Protection Override**. See [Apple's guide to choosing apps and reviewing access](https://support.apple.com/en-us/149699).
+
 ### Check a click after a build
 
 With the main display free for TextEdit, use this interactive check from the repository root on a Mac. It opens a new text fixture, checks rejection of a revoked action and sends one real click inside the fixture. It reports success only when the caret moves and the document text remains intact.
