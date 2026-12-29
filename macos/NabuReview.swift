@@ -78,6 +78,28 @@ func review(_ title: String, _ detail: String, _ button: String, preview: NSImag
     guard answer == .alertSecondButtonReturn else { deny("Declined or expired on Mac.") }
 }
 
+func scaledPreview(_ input: NSImage) -> NSImage {
+    let factor = min(1, 1440 / max(input.size.width, input.size.height))
+    let size = NSSize(width: floor(input.size.width * factor), height: floor(input.size.height * factor))
+    // AppKit needs a 32-bit drawing surface. A packed 24-bit RGB image can
+    // be allocated but cannot back a bitmap graphics context on newer Macs.
+    guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width),
+            pixelsHigh: Int(size.height), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+            isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+          let drawing = NSGraphicsContext(bitmapImageRep: bitmap) else { deny("Screen preview failed.") }
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = drawing
+    let bounds = NSRect(origin: .zero, size: size)
+    NSColor.white.setFill()
+    bounds.fill()
+    input.draw(in: bounds)
+    drawing.cgContext.flush()
+    NSGraphicsContext.restoreGraphicsState()
+    let scaled = NSImage(size: size)
+    scaled.addRepresentation(bitmap)
+    return scaled
+}
+
 func primaryImage() -> NSImage {
     let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     do {
@@ -93,19 +115,7 @@ func primaryImage() -> NSImage {
         capture.waitUntilExit()
         guard capture.terminationStatus == 0, let input = NSImage(contentsOf: file),
               input.size.width > 0, input.size.height > 0 else { deny("No screen image.") }
-        let factor = min(1, 1440 / max(input.size.width, input.size.height))
-        let size = NSSize(width: floor(input.size.width * factor), height: floor(input.size.height * factor))
-        guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width),
-                pixelsHigh: Int(size.height), bitsPerSample: 8, samplesPerPixel: 3, hasAlpha: false,
-                isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
-              let drawing = NSGraphicsContext(bitmapImageRep: bitmap) else { deny("Screen preview failed.") }
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = drawing
-        input.draw(in: NSRect(origin: .zero, size: size))
-        NSGraphicsContext.restoreGraphicsState()
-        let scaled = NSImage(size: size)
-        scaled.addRepresentation(bitmap)
-        return scaled
+        return scaledPreview(input)
     } catch { deny("Cannot capture the main display. Check Screen Recording permission.") }
 }
 
