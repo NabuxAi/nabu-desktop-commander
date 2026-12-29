@@ -4,6 +4,18 @@
 
 Mac Assist is a private stdio MCP server for one Mac with a person at the keyboard. It works separately from the cloud navigation connector, the local web dashboard and the desktop app. Starting the dashboard, enrolling a device or running `connect` does not grant these tools. The public website distributes source and instructions. It has no screen, input, terminal or file endpoints for Mac Assist.
 
+## Install Nabu Offline
+
+On macOS 13 or newer, open `Install-Nabu-Offline.command` in the extracted folder. Alternatively run `bash Install-Nabu-Offline.command` there. Go 1.25+ and Xcode Command Line Tools are needed for the local build. The installer creates a locally signed app in `~/Applications/Nabu Offline.app` and opens its menu in Terminal. No system administrator password, cloud account or login item is needed. Quit with `q`. Reopen from Applications or Spotlight. The app runs independently of the source folder after installation.
+
+The installer leaves existing apps and workspace files in place. For an upgrade, quit the app and move the old bundle aside in Finder. To uninstall, move only Nabu Offline.app to Trash. Keep your own files in `~/NabuWorkspace`.
+
+## Offline console
+
+Open `Nabu-Offline.command` in the extracted source folder or run `bash Nabu-Offline.command`. The console uses the native reviewer directly. It requires no AI service, account, remote desktop software or network connection. It starts no server and grants no access to other clients. Previously opened cloud agents and other clients run separately. The launcher uses the installed Go toolchain with module downloads disabled.
+
+Choose 1–6 for a fixed local check, 7 for a single preview, 8 to move, 9 to type or 10 to click. Use X and Y between 0 and 1000, with 500 500 at the center of the primary display. After entering the action, switch to the intended document within five seconds. Review the image and action on your Mac. The command result stays in Terminal and images are never printed. Do not enter secrets. Type q to quit. The 20-minute console has no remote controls.
+
 ## Start on the Mac
 
 Requires macOS 13+, Xcode Command Line Tools and Go 1.25+. Use a normal user account. Review the source, then run from the extracted package or repository root. The launcher builds a local, ad-hoc signed review helper. This preview has no Apple notarization. No login item or background service is installed.

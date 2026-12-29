@@ -7,8 +7,8 @@ export PATH="/opt/homebrew/bin:/usr/local/go/bin:/usr/local/bin:/usr/bin:/bin:/u
 fail() { printf '%s\n' "$1" >&2; exit 1; }
 mode=${1:---start}
 case "$mode" in
-  --start|--doctor|--permissions|--codex|--chatgpt) ;;
-  *) fail "Use --start, --doctor, --permissions, --codex or --chatgpt." ;;
+  --offline|--start|--doctor|--permissions|--codex|--chatgpt) ;;
+  *) fail "Use --offline, --start, --doctor, --permissions, --codex or --chatgpt." ;;
 esac
 [[ "$(uname -s)" = Darwin && "$(id -u)" != 0 ]] || fail "Run as the signed-in user on macOS 13 or later."
 command -v go >/dev/null || fail "Install Go 1.25+ first."
@@ -33,6 +33,7 @@ if ! cmp -s "$build/NabuReview" "$review"; then mv "$build/NabuReview" "$review"
 if ! cmp -s "$build/nabu-assist" "$server"; then mv "$build/nabu-assist" "$server"; fi
 rm -rf -- "$build"
 trap - EXIT
+if [[ "$mode" == --offline ]]; then exec "$server" --offline; fi
 if [[ "$mode" == --permissions ]]; then "$review" --permissions; fi
 "$server" --doctor
 [[ "$mode" != --doctor && "$mode" != --permissions ]] || exit 0
