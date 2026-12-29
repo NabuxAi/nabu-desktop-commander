@@ -107,7 +107,7 @@ For an existing private deployment, configure `NABULINK_ADMIN_TOKEN` with a stro
 
 ## Desktop downloads
 
-The default Go source version is `0.6.0`, the Mac app build defaults to `0.6.6`, and Pilot source is `0.7.0-beta.20`. These numbers identify different components. The archived downloads below predate the terminal launcher, server pairing and redesigned dashboard. Use this source revision for those features.
+The default Go source version is `0.6.0`, the Mac app build defaults to `0.6.7`, and Pilot source is `0.7.0-beta.20`. These numbers identify different components. The archived downloads below predate the terminal launcher, server pairing and redesigned dashboard. Use this source revision for those features.
 
 | Choose one | Windows | macOS |
 | --- | --- | --- |
@@ -128,7 +128,7 @@ For a compatible, locally built, ad-hoc signed app you own (0.6.5 or earlier), r
 bash Upgrade-Mac.command
 ```
 
-Review the destination and choose **Upgrade and reopen**. The upgrade to 0.6.6 keeps your profiles and the existing public verification key or manual update mode. **Developer ID installations must wait for a verified release from the same publisher.** See [Mac prerequisites and recovery](macos/README.md#upgrade-a-local-mac-app).
+Review the destination and choose **Upgrade and reopen**. The upgrade to 0.6.7 keeps your profiles and the existing public verification key or manual update mode. **Developer ID installations must wait for a verified release from the same publisher.** See [Mac prerequisites and recovery](macos/README.md#upgrade-a-local-mac-app).
 
 ### Check the command-line build
 

@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "macos"))
 import upgrade
 
 PIN = base64.b64encode(bytes(range(32))).decode()
-NEW = "0.6.6"
+NEW = "0.6.7"
 
 
 class MacUpgrade(unittest.TestCase):
@@ -158,13 +158,13 @@ class MacUpgrade(unittest.TestCase):
 
     def test_launcher_selects_upgrade_without_owner_mode(self):
         for launcher, mode in (("Upgrade-Mac.command", "--upgrade"),
-                               ("Start-Nabu-0.6.6.command", "--owner-sign")):
+                               ("Start-Nabu-0.6.7.command", "--owner-sign")):
             path = self.root / launcher
             path.write_text((ROOT / launcher).read_text())
             builder = self.root / "Build-Mac.command"
             builder.write_text('version=0.6.5\necho wrong')
             self.assertNotEqual(subprocess.run(["bash", str(path)], capture_output=True).returncode, 0)
-            builder.write_text('version=0.6.6\necho "$1"')
+            builder.write_text('version=0.6.7\necho "$1"')
             self.assertEqual(subprocess.check_output(["bash", str(path)], text=True).strip(), mode)
 
 

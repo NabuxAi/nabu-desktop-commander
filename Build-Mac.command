@@ -2,7 +2,7 @@
 # Only the reviewed --upgrade mode replaces an app. Profiles and login agents stay in place.
 set -euo pipefail
 cd "$(dirname "$0")"
-version=0.6.6
+version=0.6.7
 mode="${1:-}"
 [[ -n "$mode" ]] || mode=--preview
 case "$mode" in
@@ -87,6 +87,7 @@ echo "[2/5] $phase"
 "$python" tests/test_mac_update_mode.py
 "$python" tests/test_mac_upgrade.py
 "$python" tests/test_mac_permissions.py
+"$python" tests/test_mac_preview.py
 "$python" tests/test_owner_build.py
 (cd ink && "$python" -m unittest test_cloud_readiness test_pilot_updates test_session_access test_persian_commands)
 
