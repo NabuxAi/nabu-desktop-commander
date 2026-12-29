@@ -16,6 +16,10 @@ Manage enrolled computers and Linux servers from a browser. Run a private gatewa
 
 Use a regular user account. The source launcher requires Go 1.25 or later, a POSIX shell and this source tree. It builds the executable in `bin/` and stays in the foreground. It installs no login items or system services.
 
+### Local control on Mac
+
+In the Mac app, select **Local control…** and start a session on the device. Pick a display and use the floating preview to move or click in the active window. The panel stays open until stopped, with no network access to its controls. [Session controls and limits](macos/README.md#local-control)
+
 ### Mac offline console
 
 Run `bash Nabu-Offline.command` for locally confirmed diagnostics, a screen preview and input in supported documents. It requires macOS 13+, Go 1.25+ and Xcode Command Line Tools. No AI account or network connection is needed. [Controls](docs/MAC_ASSIST.md#offline-console)
@@ -107,7 +111,7 @@ For an existing private deployment, configure `NABULINK_ADMIN_TOKEN` with a stro
 
 ## Desktop downloads
 
-The default Go source version is `0.6.0`, the Mac app build defaults to `0.6.7`, and Pilot source is `0.7.0-beta.20`. These numbers identify different components. The archived downloads below predate the terminal launcher, server pairing and redesigned dashboard. Use this source revision for those features.
+The default Go source version is `0.6.0`, the Mac app build defaults to `0.6.8`, and Pilot source is `0.7.0-beta.20`. These numbers identify different components. The archived downloads below predate the terminal launcher, server pairing and redesigned dashboard. Use this source revision for those features.
 
 | Choose one | Windows | macOS |
 | --- | --- | --- |
@@ -128,7 +132,7 @@ For a compatible, locally built, ad-hoc signed app you own (0.6.5 or earlier), r
 bash Upgrade-Mac.command
 ```
 
-Review the destination and choose **Upgrade and reopen**. The upgrade to 0.6.7 keeps your profiles and the existing public verification key or manual update mode. **Developer ID installations must wait for a verified release from the same publisher.** See [Mac prerequisites and recovery](macos/README.md#upgrade-a-local-mac-app).
+Review the destination and choose **Upgrade and reopen**. The upgrade to 0.6.8 keeps your profiles and the existing public verification key or manual update mode. **Developer ID installations must wait for a verified release from the same publisher.** See [Mac prerequisites and recovery](macos/README.md#upgrade-a-local-mac-app).
 
 ### Check the command-line build
 

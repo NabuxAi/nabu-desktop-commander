@@ -5,6 +5,7 @@
 !macos/
 macos/**
 !macos/NabuReview.swift
+!macos/MacClick.swift
 !scripts/
 scripts/**
 !scripts/package-assist.go

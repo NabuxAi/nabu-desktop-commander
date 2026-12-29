@@ -12,26 +12,19 @@ func finish(_ fields: [String: Any]) -> Never {
 
 func deny(_ reason: String) -> Never { finish(["ok": false, "problem": reason]) }
 
-// OS permission prompts are offered only by the user-run local launcher.
-if CommandLine.arguments == [CommandLine.arguments[0], "--permissions"] {
-    if !CGPreflightScreenCaptureAccess() { _ = CGRequestScreenCaptureAccess() }
-    if !AXIsProcessTrusted() {
-        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-        _ = AXIsProcessTrustedWithOptions(options)
-    }
-    exit(0)
-}
 let offline = Array(CommandLine.arguments.dropFirst()) == ["--offline"]
-let bytes = FileHandle.standardInput.readDataToEndOfFile()
-guard bytes.count < 2_000_000,
-      let request = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any] else {
-    deny("Invalid review request.")
-}
+let request: [String: Any] = {
+    let bytes = FileHandle.standardInput.readDataToEndOfFile()
+    guard bytes.count < 2_000_000,
+          let body = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any] else {
+        deny("Invalid review request.")
+    }
+    return body
+}()
 
 func value(_ key: String) -> String { request[key] as? String ?? "" }
 
 let app = NSApplication.shared
-app.setActivationPolicy(.accessory)
 let trusted = AXIsProcessTrusted()
 let canSee = CGPreflightScreenCaptureAccess()
 let allowedApps: Set<String> = [
@@ -198,10 +191,9 @@ func postInput() {
               let move = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: p, mouseButton: .left)
         else { deny("The target is covered or not accessible.") }
         if action == "click" {
-            guard let down = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: p, mouseButton: .left),
-                  let up = CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: p, mouseButton: .left) else { deny("Click unavailable.") }
-            down.postToPid(pid)
-            up.postToPid(pid)
+            guard MacClick.send(at: p, pid: target.pid, window: target.window, stillValid: {
+                currentTarget()?.id == target.id && CGPreflightScreenCaptureAccess()
+            }) else { deny("The pointer or target changed. Click cancelled.") }
         } else if action == "scroll" {
             guard let scroll = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1,
                                        wheel1: Int32(-lines), wheel2: 0, wheel3: 0) else { deny("Scroll unavailable.") }
@@ -231,29 +223,44 @@ func postInput() {
     finish(["ok": true])
 }
 
-switch value("kind") {
-case "status":
-    finish(["ok": true, "screen": canSee, "input": trusted])
-case "review":
-    review(offline ? "Run this check locally on your Mac?" : value("title"), value("detail"), "Approve once")
-    finish(["ok": true])
-case "edit":
-    let detail = ["Replace this passage", value("old").debugDescription, "With", value("new").debugDescription,
-                  "Original", value("before"), "Proposed document", value("after")].joined(separator: "\n\n")
-    review("Save changes to " + value("title") + "?", detail, "Save once")
-    finish(["ok": true])
-case "screen":
-    guard canSee else { deny("Screen access is off. Check Screen Recording in System Settings.") }
-    review("Preview one screen capture?", offline ? "The preview stays on this Mac. Hide anything sensitive first." : "Hide anything sensitive first. You can review the image before it is sent.", "Preview")
-    RunLoop.main.run(until: Date().addingTimeInterval(0.4))
-    let target = currentTarget()?.id ?? ""
-    let image = primaryImage()
-    guard let bitmap = image.representations.first as? NSBitmapImageRep,
-          let jpeg = bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.74]),
-          jpeg.count <= 2 * 1024 * 1024 else { deny("Screen image is too large.") }
-    let eligible = currentTarget()?.id == target ? target : ""
-    review(offline ? "Use this preview locally on your Mac?" : "Share this image with the assistant?", "", offline ? "Use locally" : "Share once", preview: image)
-    finish(["ok": true, "target": eligible, "jpeg": jpeg.base64EncodedString()])
-case "input": postInput()
-default: deny("Unknown review type.")
+@main
+enum ReviewMain {
+    static func main() {
+        // OS permission prompts are offered only by the user-run local launcher.
+        if CommandLine.arguments == [CommandLine.arguments[0], "--permissions"] {
+            if !CGPreflightScreenCaptureAccess() { _ = CGRequestScreenCaptureAccess() }
+            if !AXIsProcessTrusted() {
+                let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+                _ = AXIsProcessTrustedWithOptions(options)
+            }
+            exit(0)
+        }
+        app.setActivationPolicy(.accessory)
+        switch value("kind") {
+        case "status":
+            finish(["ok": true, "screen": canSee, "input": trusted])
+        case "review":
+            review(offline ? "Run this check locally on your Mac?" : value("title"), value("detail"), "Approve once")
+            finish(["ok": true])
+        case "edit":
+            let detail = ["Replace this passage", value("old").debugDescription, "With", value("new").debugDescription,
+                          "Original", value("before"), "Proposed document", value("after")].joined(separator: "\n\n")
+            review("Save changes to " + value("title") + "?", detail, "Save once")
+            finish(["ok": true])
+        case "screen":
+            guard canSee else { deny("Screen access is off. Check Screen Recording in System Settings.") }
+            review("Preview one screen capture?", offline ? "The preview stays on this Mac. Hide anything sensitive first." : "Hide anything sensitive first. You can review the image before it is sent.", "Preview")
+            RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+            let target = currentTarget()?.id ?? ""
+            let image = primaryImage()
+            guard let bitmap = image.representations.first as? NSBitmapImageRep,
+                  let jpeg = bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.74]),
+                  jpeg.count <= 2 * 1024 * 1024 else { deny("Screen image is too large.") }
+            let eligible = currentTarget()?.id == target ? target : ""
+            review(offline ? "Use this preview locally on your Mac?" : "Share this image with the assistant?", "", offline ? "Use locally" : "Share once", preview: image)
+            finish(["ok": true, "target": eligible, "jpeg": jpeg.base64EncodedString()])
+        case "input": postInput()
+        default: deny("Unknown review type.")
+        }
+    }
 }
