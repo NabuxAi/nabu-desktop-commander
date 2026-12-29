@@ -221,6 +221,51 @@ class MacUpgrade(unittest.TestCase):
 
 
 class LegacyPin(unittest.TestCase):
+    @staticmethod
+    def macho(cpu, pin, *, duplicate=False):
+        # One data segment, two nlist_64 records, no external tools required.
+        data = struct.pack("<QQ", 0x1010, len(pin)) + pin.encode()
+        names = b"\0_main.updatePublicKey\0_main.updatePublicKey.str\0"
+        index = 1 if duplicate else names.index(b"_main.updatePublicKey.str")
+        symbols = (struct.pack("<IBBHQ", 1, 14, 1, 0, 0x1000)
+                   + struct.pack("<IBBHQ", index, 14, 1, 0, 0x1010))
+        symoff = 128 + len(data)
+        return (struct.pack("<8I", 0xfeedfacf, cpu, 3, 2, 2, 96, 0, 0)
+                + struct.pack("<II16s4Q4I", 25, 72, b"__DATA", 0x1000, len(data), 128, len(data), 0, 0, 0, 0)
+                + struct.pack("<6I", 2, 24, symoff, 2, symoff + len(symbols), len(names))
+                + data + symbols + names)
+
+    def test_universal_inspection_without_go_or_temporary_slices(self):
+        intel, arm = 0x01000007, 0x0100000c
+        def universal(a, b):
+            return (struct.pack(">II", 0xcafebabe, 2)
+                    + struct.pack(">5I", intel, 0, 48, len(a), 0)
+                    + struct.pack(">5I", arm, 0, 48 + len(a), len(b), 0) + a + b)
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(subprocess, "run", side_effect=AssertionError("no nm or CLI")), \
+                patch.object(tempfile, "TemporaryDirectory", side_effect=AssertionError("no temp files")):
+            file = Path(tmp) / "Commander"
+            for pin in ("", PIN):
+                file.write_bytes(universal(self.macho(intel, pin), self.macho(arm, pin)))
+                self.assertEqual(upgrade.public_pin(file), pin)
+            a, b = self.macho(intel, PIN), self.macho(arm, PIN)
+            for broken in (universal(a, self.macho(arm, "")), universal(b, a),
+                           universal(a[:-1], b), universal(self.macho(intel, PIN, duplicate=True), b)):
+                file.write_bytes(broken)
+                with self.assertRaises(upgrade.UpgradeError):
+                    upgrade.public_pin(file)
+
+    def test_invalid_symbol_table_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            file = Path(tmp) / "Commander"
+            for offset, value in ((16, 257), (20, 95), (36, 8), (104, 0), (112, 0),
+                                  (116, 1 << 31), (120, 0), (124, 1 << 31), (188, 9999), (172, 9999)):
+                data = bytearray(self.macho(0x01000007, PIN))
+                struct.pack_into("<I", data, offset, value)
+                file.write_bytes(data)
+                with self.subTest(offset=offset), self.assertRaises(upgrade.UpgradeError):
+                    upgrade.public_pin(file)
+
     def test_universal_key_agreement(self):
         with tempfile.TemporaryDirectory() as tmp:
             file = Path(tmp) / "universal"
@@ -252,7 +297,8 @@ class LegacyPin(unittest.TestCase):
                 subprocess.run(["go", "build", "-trimpath", "-ldflags", "-X main.updatePublicKey="+pin,
                                 "-o", str(exe), str(source)], check=True, timeout=150,
                                env=dict(os.environ, GOOS="darwin", GOARCH=arch, CGO_ENABLED="0"))
-                self.assertEqual(upgrade.public_pin(exe), pin)
+                with patch.object(subprocess, "run", side_effect=AssertionError("no nm or CLI")):
+                    self.assertEqual(upgrade.public_pin(exe), pin)
 
 
 if __name__ == "__main__":
