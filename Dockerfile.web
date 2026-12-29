@@ -3,7 +3,7 @@ FROM golang:1.25-alpine AS build
 WORKDIR /source
 COPY src/ src/
 COPY scripts/package-assist.go scripts/
-COPY macos/NabuReview.swift macos/MacClick.swift macos/
+COPY macos/NabuReview.swift macos/MacClick.swift macos/DocumentInput.swift macos/
 COPY docs/MAC_ASSIST.md docs/
 COPY LICENSE Assist-Mac.command Nabu-Offline.command Install-Nabu-Offline.command ./
 COPY assets/commander-icon.svg assets/

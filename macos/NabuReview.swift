@@ -126,7 +126,9 @@ struct Target {
 func currentTarget() -> Target? {
     guard trusted, canSee,
           let front = NSWorkspace.shared.frontmostApplication,
-          let bundle = front.bundleIdentifier, allowedApps.contains(bundle),
+          let bundle = front.bundleIdentifier,
+          allowedApps.contains(bundle) || (offline && (DocumentSelection.documentWindow(front.processIdentifier)
+              || DocumentSelection.focused(front.processIdentifier) != nil)),
           let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
             as? [[String: Any]],
           let window = windows.first(where: { ($0[kCGWindowLayer as String] as? Int) == 0 }),
@@ -154,6 +156,9 @@ func postInput() {
         deny("Focus or window changed. Take a new frame in a supported document app.")
     }
     let action = value("action")
+    let localEditor = offline && (action == "type" || action == "paste")
+        ? DocumentSelection.focused(target.pid) : nil
+    var clipboardRevision: Int?
     var pointer: CGPoint?
     let lines = request["lines"] as? Int ?? 0
     let keys: [String: CGKeyCode] = ["left": 123, "right": 124, "up": 126, "down": 125, "space": 49, "backspace": 51]
@@ -170,20 +175,54 @@ func postInput() {
         pointer = p
         details += "\nDisplay point  (\(Int(p.x)), \(Int(p.y)))"
         if action == "scroll" { details += "\nScroll lines  \(lines)" }
+    case "paste":
+        guard offline, localEditor != nil, text.isEmpty else {
+            deny("Focus an editable document. If the app does not expose its selection, use ⌘V there.")
+        }
+        clipboardRevision = NSPasteboard.general.changeCount
+        details += "\nPaste plain text from this Mac at the current selection. Clipboard text stays on this Mac."
     case "type":
-        guard !text.isEmpty, text.utf8.count <= 256, text.replacingOccurrences(of: "\u{200c}", with: "").rangeOfCharacter(from: .controlCharacters) == nil else { deny("Invalid text.") }
+        guard !text.isEmpty, (localEditor != nil || text.utf8.count <= 256), text.replacingOccurrences(of: "\u{200c}", with: "").rangeOfCharacter(from: .controlCharacters) == nil else { deny("Invalid text.") }
         details += "\nExact text  \(text.debugDescription)"
     case "key":
         guard keys[value("key")] != nil else { deny("Unsupported key.") }
         details += "\nKey  \(value("key"))"
     default: deny("Unsupported action.")
     }
+    // New local editors use their text-selection API. Never deliver raw
+    // keyboard events to a newly supported app.
+    if !allowedApps.contains(target.bundle) {
+        guard offline, action != "key",
+              (action != "type" && action != "paste") || localEditor != nil else {
+            deny("Choose an editable document selection.")
+        }
+        if pointer != nil && !DocumentSelection.documentWindow(target.pid) {
+            deny("For pointer control in this window, use the local display panel.")
+        }
+    }
     review("Allow one input event?", details, "Allow once")
     RunLoop.main.run(until: Date().addingTimeInterval(0.35))
     guard currentTarget()?.id == target.id, AXIsProcessTrusted(), CGPreflightScreenCaptureAccess(),
           CGEventSource.flagsState(.combinedSessionState).intersection([.maskShift, .maskControl, .maskAlternate, .maskCommand]).isEmpty
     else { deny("Window or permission changed. No input sent.") }
-    if let p = pointer {
+    if let selection = localEditor {
+        let replacement: String
+        if let revision = clipboardRevision {
+            let board = NSPasteboard.general
+            guard board.changeCount == revision, let plain = board.string(forType: .string) else {
+                deny("Clipboard changed or contains no plain text.")
+            }
+            replacement = plain
+        } else {
+            replacement = text
+        }
+        guard selection.insert(replacement, whileValid: {
+            currentTarget()?.id == target.id && AXIsProcessTrusted() && CGPreflightScreenCaptureAccess()
+                && (clipboardRevision.map { NSPasteboard.general.changeCount == $0 } ?? true)
+        }) else { deny("The editor, selection or clipboard changed, or the editor refused the text.") }
+    } else if let p = pointer {
+        guard allowedApps.contains(target.bundle) || (offline && DocumentSelection.documentWindow(target.pid))
+        else { deny("The document window changed.") }
         var element: AXUIElement?
         var pid: pid_t = 0
         guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(p.x), Float(p.y), &element) == .success,

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 const offlineMenu = `
@@ -18,9 +19,11 @@ const offlineMenu = `
   1  macOS       2  CPU        3  Uptime
   4  Disk        5  Folder     6  Date
   7  Preview     8  Move       9  Type      10  Click
+  11 Paste text from this Mac (including multiple lines)
   s  Status      q  Quit
 
   ۷ پیش‌نمایش صفحه   ۸ حرکت موس   ۹ تایپ   ۱۰ کلیک
+  ۱۱ درج متن چندخطی از کلیپ‌بورد مک
   برای خروج q و سپس Enter را بزنید.
 `
 
@@ -30,11 +33,18 @@ func offlineConsole(parent context.Context, s *session, in io.Reader, out io.Wri
 	lines := make(chan string)
 	go func() {
 		defer close(lines)
-		scanner := bufio.NewScanner(in)
-		for scanner.Scan() {
-			select {
-			case lines <- scanner.Text():
-			case <-ctx.Done():
+		reader := bufio.NewReader(in)
+		for {
+			line, err := reader.ReadString('\n')
+			if line != "" {
+				line = strings.TrimSuffix(strings.TrimSuffix(line, "\n"), "\r")
+				select {
+				case lines <- line:
+				case <-ctx.Done():
+					return
+				}
+			}
+			if err != nil {
 				return
 			}
 		}
@@ -82,11 +92,11 @@ func offlineConsole(parent context.Context, s *session, in io.Reader, out io.Wri
 			}
 			fmt.Fprintln(out, result.(object)["stdout"])
 			continue
-		case "7", "8", "9", "10":
+		case "7", "8", "9", "10", "11":
 			var arg string
 			if choice == "9" {
-				arg, ok = prompt("Short text (not a password) > ")
-			} else if choice != "7" {
+				arg, ok = prompt("One line of text (use 11 for multiple lines) > ")
+			} else if choice == "8" || choice == "10" {
 				arg, ok = prompt("X Y  (0–1000, top left = 0 0, center = 500 500) > ")
 			}
 			if !ok {
@@ -123,9 +133,14 @@ func offlineAction(choice, arg string) (object, error) {
 	switch choice {
 	case "7":
 		return nil, nil
+	case "11":
+		if arg != "" {
+			return nil, errors.New("Paste uses the local clipboard only")
+		}
+		return object{"action": "paste"}, nil
 	case "9":
-		if arg == "" || len(arg) > 256 || strings.IndexFunc(arg, func(r rune) bool { return !unicode.IsPrint(r) && r != '\u200c' }) >= 0 {
-			return nil, errors.New("Enter one line of text, up to 256 bytes.")
+		if arg == "" || !utf8.ValidString(arg) || strings.IndexFunc(arg, func(r rune) bool { return !unicode.IsPrint(r) && r != '\u200c' }) >= 0 {
+			return nil, errors.New("Enter one line of text or use 11 for multiline clipboard text.")
 		}
 		return object{"action": "type", "text": arg}, nil
 	case "8", "10":
@@ -171,6 +186,29 @@ func offlinePreview(ctx context.Context, s *session, out io.Writer, request obje
 	}
 	if s.frame == "" {
 		return errors.New("Focus a supported document such as TextEdit before the preview.")
+	}
+	// The offline editor stays outside the MCP protocol. Let the native
+	// helper confirm the action and read clipboard data only after approval.
+	if request["action"] == "paste" || request["action"] == "type" {
+		if !time.Now().Before(s.freshUntil) || ctx.Err() != nil {
+			return errors.New("The document preview expired")
+		}
+		review, cancel := context.WithDeadline(ctx, s.freshUntil)
+		defer cancel()
+		target := s.target
+		s.frame, s.target = "", ""
+		command := object{"kind": "input", "target": target, "action": request["action"]}
+		if request["action"] == "type" {
+			command["text"] = request["text"]
+			if raw, err := json.Marshal(command); err != nil || len(raw) >= 2_000_000 {
+				return errors.New("For very long text, copy it on this Mac and select 11")
+			}
+		}
+		if _, err := s.native(review, command); err != nil {
+			return err
+		}
+		fmt.Fprintln(out, "Text sent. Check the document for the result.")
+		return nil
 	}
 	request["frame"] = s.frame
 	raw, err := json.Marshal(request)
