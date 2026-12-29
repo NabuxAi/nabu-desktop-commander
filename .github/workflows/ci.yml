@@ -52,6 +52,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           python3 ../tests/test_mac_build_flow.py
+          python3 ../tests/test_mac_documents.py
           python3 ../tests/test_mac_restart.py
           python3 ../tests/test_stable_publisher.py
           xcrun swiftc -swift-version 5 -typecheck ../macos/OwnerSigner.swift

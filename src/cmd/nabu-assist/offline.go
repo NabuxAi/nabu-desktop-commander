@@ -28,7 +28,7 @@ const offlineMenu = `
 `
 
 func offlineConsole(parent context.Context, s *session, in io.Reader, out io.Writer, delay time.Duration) error {
-	ctx, cancel := context.WithDeadline(parent, s.until)
+	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	lines := make(chan string)
 	go func() {
@@ -58,14 +58,16 @@ func offlineConsole(parent context.Context, s *session, in io.Reader, out io.Wri
 			return line, ok
 		}
 	}
-	fmt.Fprintln(out, "Nabu Offline • 20 min • No cloud session. Each action needs local approval.")
+	fmt.Fprintln(out, "Nabu Offline • Local only. Each action needs approval. Press q to quit.")
 	status := func() {
-		r, err := s.native(ctx, object{"kind": "status"})
+		check, done := context.WithTimeout(ctx, 8*time.Second)
+		defer done()
+		r, err := s.native(check, object{"kind": "status"})
 		if err != nil {
 			fmt.Fprintln(out, err)
 			return
 		}
-		fmt.Fprintf(out, "Screen: %t   Accessibility: %t   Time left: %ds\n", r.Screen, r.Input, int(time.Until(s.until).Seconds()))
+		fmt.Fprintf(out, "Screen: %t   Accessibility: %t\n", r.Screen, r.Input)
 	}
 	status()
 	cmds := []string{"sw_vers", "uname", "uptime", "df", "pwd", "date"}
@@ -75,6 +77,9 @@ func offlineConsole(parent context.Context, s *session, in io.Reader, out io.Wri
 		if !ok {
 			break
 		}
+		// The foreground menu can stay open. Each user selection gets an
+		// independent, bounded action with no shared preview or MCP lease.
+		action := &session{native: s.native, root: s.root, until: time.Now().Add(2 * time.Minute)}
 		choice := asciiDigits(strings.TrimSpace(selection))
 		switch choice {
 		case "q", "Q":
@@ -85,7 +90,7 @@ func offlineConsole(parent context.Context, s *session, in io.Reader, out io.Wri
 		case "1", "2", "3", "4", "5", "6":
 			i, _ := strconv.Atoi(choice)
 			raw, _ := json.Marshal(object{"command": cmds[i-1]})
-			result, err := s.command(ctx, raw)
+			result, err := action.command(ctx, raw)
 			if err != nil {
 				fmt.Fprintln(out, err)
 				continue
@@ -104,13 +109,13 @@ func offlineConsole(parent context.Context, s *session, in io.Reader, out io.Wri
 			}
 			request, err := offlineAction(choice, arg)
 			if err == nil {
-				err = offlinePreview(ctx, s, out, request, delay)
+				err = offlinePreview(ctx, action, out, request, delay)
 			}
 			if err != nil {
 				fmt.Fprintln(out, err)
 			}
 		default:
-			fmt.Fprintln(out, "Enter 1–10, s or q.")
+			fmt.Fprintln(out, "Enter 1–11, s or q.")
 		}
 	}
 	fmt.Fprintln(out, "Nabu Offline closed.")
@@ -185,7 +190,7 @@ func offlinePreview(ctx context.Context, s *session, out io.Writer, request obje
 		return nil
 	}
 	if s.frame == "" {
-		return errors.New("Focus a supported document such as TextEdit before the preview.")
+		return errors.New("Focus an editable document before the preview.")
 	}
 	// The offline editor stays outside the MCP protocol. Let the native
 	// helper confirm the action and read clipboard data only after approval.

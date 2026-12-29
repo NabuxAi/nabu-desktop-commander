@@ -149,7 +149,7 @@ private final class DesktopFrames: NSObject, SCStreamOutput, SCStreamDelegate {
         stopButton.bezelStyle = .rounded
         stopButton.bezelColor = .systemRed
         stopButton.keyEquivalent = "\u{1b}"
-        let panel = ControlPanel(contentRect: NSRect(x: 0, y: 0, width: 480, height: 366),
+        let panel = ControlPanel(contentRect: NSRect(x: 0, y: 0, width: 520, height: 390),
             styleMask: [.titled, .closable, .nonactivatingPanel, .utilityWindow, .resizable],
             backing: .buffered, defer: false)
         panel.title = "Nabu  •  Starting local control…"
@@ -157,7 +157,7 @@ private final class DesktopFrames: NSObject, SCStreamOutput, SCStreamDelegate {
         panel.hidesOnDeactivate = false
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.contentMinSize = NSSize(width: 420, height: 242)
+        panel.contentMinSize = NSSize(width: 478, height: 242)
         panel.delegate = self
         preview.imageScaling = .scaleProportionallyUpOrDown
         preview.imageAlignment = .alignCenter
@@ -302,6 +302,7 @@ private final class DesktopFrames: NSObject, SCStreamOutput, SCStreamDelegate {
               AXIsProcessTrusted(), CGPreflightScreenCaptureAccess() else { stop(); return }
         guard let pid = previewPID, pid != getpid(),
               let window = previewWindow, let bounds = previewBounds,
+              let visible = frontWindow(pid), visible.0 == window, visible.1 == bounds,
               let selection = DocumentSelection.focused(pid) else {
             status.stringValue = "Focus an editable document first. You can also use ⌘V in the editor."
             return

@@ -69,6 +69,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 tests/test_mac_build_flow.py
+          python3 tests/test_mac_documents.py
           python3 tests/test_mac_restart.py
           python3 tests/test_mac_connection.py Session ChromeSetup
           python3 tests/test_mac_update_mode.py

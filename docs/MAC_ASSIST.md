@@ -14,7 +14,9 @@ The installer leaves existing apps and workspace files in place. For an upgrade,
 
 Open `Nabu-Offline.command` in the extracted source folder or run `bash Nabu-Offline.command`. The console uses the native reviewer directly. It requires no AI service, account, remote desktop software or network connection. It starts no server and grants no access to other clients. Previously opened cloud agents and other clients run separately. The launcher uses the installed Go toolchain with module downloads disabled.
 
-Choose 1–6 for a fixed local check, 7 for a single preview, 8 to move, 9 to type or 10 to click. Use X and Y between 0 and 1000, with 500 500 at the center of the primary display. After entering the action, switch to the intended document within five seconds. Review the image and action on your Mac. The command result stays in Terminal and images are never printed. Do not enter secrets. Type q to quit. The 20-minute console has no remote controls.
+Choose 1–6 for a fixed local check, 7 for a single preview, 8 to move, 9 to type a line, 10 to click, or 11 to paste multiline plain text from this Mac. Use X and Y between 0 and 1000, with 500 500 at the center of the primary display. After entering the action, switch to the intended document within five seconds. Review the image and action on your Mac. The command result stays in Terminal and images are never printed. Do not enter secrets. Type q to quit. The foreground menu remains open until you quit. Each action still needs a fresh review and expires independently. There is no remote control in this mode.
+
+Local document input checks for a standard document window or writable editor selection. Switch to a file or web document and place the caret before approving. Option 11 reads the clipboard on this Mac only after approval. Use it for long text or multiple lines. The target editor and macOS decide whether the selection is writable. If the editor has no accessible selection, use ⌘V in the editor. Protected fields are excluded. The separate MCP tools below retain their own app, file, text and time limits.
 
 ## Start on the Mac
 
