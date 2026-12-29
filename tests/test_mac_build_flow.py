@@ -53,6 +53,9 @@ if [[ "$*" == *macos/upgrade.py* ]]; then
     if [[ "$*" == *--install* ]]; then
         [[ "$*" == *--expected* && "${OTA_PUBLIC_KEY:-}" == "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" ]]
         echo "local-upgrade" > "$HOME/upgrade"
+        if [[ "$*" == *--enable-auto* ]]; then echo yes > "$HOME/enabled"; fi
+    elif [[ "$PROBLEM" == manual ]]; then
+        printf '%064d:\n' 0
     else
         printf '%064d:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n' 0
     fi
@@ -73,6 +76,8 @@ chmod 700 "$exe"
 prepare_owner_build() {
     tools=$(mktemp -d)
     [[ "$PROBLEM" != keychain ]] || fail "Keychain error"
+    echo created > "$HOME/publisher"
+    export OTA_PUBLIC_KEY="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 }
 sign_owner_archive() { mkdir "$out/Signed-Mac"; }
 ''')
@@ -116,6 +121,14 @@ sign_owner_archive() { mkdir "$out/Signed-Mac"; }
         self.assertFalse((out / "Signed-Mac").exists())
         self.assertFalse((home / "opened").exists())
         self.assertFalse(list(out.glob("*.dmg")))
+
+    def test_auto_upgrade_preserves_key_or_enrolls_after_review(self):
+        for case in ("installed", "manual"):
+            proc, out, home = self.run_build("--upgrade-auto", case)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            self.assertTrue((home/"enabled").exists())
+            self.assertEqual((home/"publisher").exists(), case == "manual")
+            self.assertEqual((home/"dialogs").exists(), case == "manual")
 
     def test_preview_never_offers_overwrite_of_existing_app(self):
         proc, out, home = self.run_build("--preview", "installed")

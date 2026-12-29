@@ -16,6 +16,14 @@ This offline command reports the executable path, version, platform, stable mani
 - `manual` means the build has no pinned release key. A normal source build uses this mode. Replace it manually with a trusted release to enable signed updates.
 - `pinned` includes `public_key_sha256`, the SHA-256 digest of the raw 32-byte Ed25519 public key. Compare it with the publisher's trusted fingerprint. A local Mac publisher and the public release workflow may use different keys. An existing installation needs a manual upgrade if the trusted publisher changes.
 
+## Automatic installation on Mac
+
+From 0.6.12, the [auto-upgrade launcher](../macos/README.md#enable-automatic-updates-during-upgrade) can enroll a local app with no previous pin using a publisher key in the login Keychain. The private key stays on the Mac. This key is independent of any public release workflow. Only a publisher with the matching key can deliver subsequent automatic upgrades.
+
+With **Install verified updates automatically when idle** enabled, Commander checks about 15 seconds after launch, then hourly while running. Transient errors retry after about 15 minutes. Checking can continue during active sessions. Installation waits for the app to be in the background with no active connector, desktop control session, Studio test, modal dialog, profile change or background job.
+
+The bundled CLI checks `~/Library/Application Support/NabuCommander/Signed-Mac` before the stable GitHub feed. For a local publisher build, use **Open signed update folder**. Copy the new `nabu-commander-darwin-arm64.zip` or `nabu-commander-darwin-amd64.zip` from the publisher's Signed-Mac output, then copy `ota-manifest.json` last. Use **Check for updates** to check immediately. A source ZIP cannot substitute for this pair. The CLI validates the signed manifest, version, expiry, archive size and digest, app signature, platform and embedded publisher pin before replacing the app. It keeps the previous app for recovery.
+
 ## Check for a signed update
 
 Run `nabu-commander update --json` or use **Settings → Software updates** on the Mac. A plain check does not download an application archive. Keep stdout separate from stderr when consuming JSON.

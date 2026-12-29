@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT / "macos"))
 import upgrade
 
 PIN = base64.b64encode(bytes(range(32))).decode()
-NEW = "0.6.11"
+NEW = "0.6.12"
 
 
 class MacUpgrade(unittest.TestCase):
@@ -103,6 +103,56 @@ class MacUpgrade(unittest.TestCase):
         self.assertEqual(upgrade.inspect_bundle(backup)[:2], ("0.6.5", PIN))
         self.assertEqual(self.profile.read_bytes(), b"preserve")
 
+    def test_auto_enroll_only_an_unpinned_app(self):
+        (self.old / upgrade.CLI).write_text("")
+        _, _, expected = upgrade.snapshot(self.old, NEW)
+        calls = []
+        def session(action, app, *values):
+            calls.append((action, values))
+            return self.session(action, app, *values)
+        with patch.object(upgrade, "local_publisher_pin", return_value=PIN), redirect_stdout(io.StringIO()):
+            upgrade.replace(self.old, self.new, NEW, expected, session, True)
+        self.assertEqual(calls[0], ("review", ("0.6.5", NEW, "auto")))
+        self.assertEqual(calls[-1], ("launch", ("auto",)))
+        self.assertEqual(upgrade.inspect_bundle(self.old)[:2], (NEW, PIN))
+        self.assertEqual(self.profile.read_bytes(), b"preserve")
+
+    def test_auto_preserves_trust_and_rolls_back_manual_install(self):
+        _, _, expected = upgrade.snapshot(self.old, NEW)
+        (self.new / upgrade.CLI).write_text(base64.b64encode(bytes(32)).decode())
+        with patch.object(upgrade, "local_publisher_pin", side_effect=AssertionError("must preserve pin")):
+            with self.assertRaises(upgrade.UpgradeError):
+                upgrade.replace(self.old, self.new, NEW, expected, self.session, True)
+        self.assertFalse(self.actions)
+        (self.old / upgrade.CLI).write_text("")
+        (self.new / upgrade.CLI).write_text(PIN)
+        _, _, expected = upgrade.snapshot(self.old, NEW)
+        with patch.object(upgrade, "local_publisher_pin", side_effect=[PIN, "changed"]):
+            with self.assertRaises(upgrade.UpgradeError):
+                upgrade.replace(self.old, self.new, NEW, expected, self.session, True)
+        self.assertNotIn("swap", self.actions)
+        self.refuse = "launch"
+        with patch.object(upgrade, "local_publisher_pin", return_value=PIN), redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            with self.assertRaises(upgrade.UpgradeError):
+                upgrade.replace(self.old, self.new, NEW, expected, self.session, True)
+        self.assertEqual(self.actions.count("swap"), 2)
+        self.assertEqual(upgrade.inspect_bundle(self.old)[:2], ("0.6.5", ""))
+
+    def test_local_pin_checks(self):
+        with patch.object(Path, "home", return_value=self.root):
+            pin = self.root / "Library/Application Support/NabuCommander/Publisher/mac-ota-public.txt"
+            pin.parent.mkdir()
+            pin.write_text(PIN)
+            pin.chmod(0o600)
+            self.assertEqual(upgrade.local_publisher_pin(), PIN)
+            pin.chmod(0o666)
+            with self.assertRaises(upgrade.UpgradeError):
+                upgrade.local_publisher_pin()
+            pin.unlink()
+            pin.symlink_to(self.new / upgrade.CLI)
+            with self.assertRaises(upgrade.UpgradeError):
+                upgrade.local_publisher_pin()
+
     def test_preview_stays_manual(self):
         for app in (self.old, self.new):
             (app / upgrade.CLI).write_text("")
@@ -159,13 +209,14 @@ class MacUpgrade(unittest.TestCase):
 
     def test_launcher_selects_upgrade_without_owner_mode(self):
         for launcher, mode in (("Upgrade-Mac.command", "--upgrade"),
-                               ("Start-Nabu-0.6.11.command", "--owner-sign")):
+                               ("Upgrade-Auto-Mac.command", "--upgrade-auto"),
+                               ("Start-Nabu-0.6.12.command", "--owner-sign")):
             path = self.root / launcher
             path.write_text((ROOT / launcher).read_text())
             builder = self.root / "Build-Mac.command"
             builder.write_text('version=0.6.5\necho wrong')
             self.assertNotEqual(subprocess.run(["bash", str(path)], capture_output=True).returncode, 0)
-            builder.write_text('version=0.6.11\necho "$1"')
+            builder.write_text('version=0.6.12\necho "$1"')
             self.assertEqual(subprocess.check_output(["bash", str(path)], text=True).strip(), mode)
 
 

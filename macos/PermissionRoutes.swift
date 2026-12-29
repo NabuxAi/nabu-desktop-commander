@@ -146,3 +146,22 @@ enum ConnectionOptions {
         return try? JSONEncoder().encode(["allow": grants.joined(separator: ","), "peer": program?.path ?? peer])
     }
 }
+
+// A metadata check never mutates the app. Installation always rechecks the
+// publisher and can start only when the user and all sessions are idle.
+struct MacUpdateSchedule {
+    enum Action { case wait, check, install }
+    private(set) var due = Date.distantPast
+    private(set) var pending = false
+
+    func action(at now: Date, enabled: Bool, busy: Bool, idle: Bool) -> Action {
+        guard enabled && !busy else { return .wait }
+        if pending && idle { return .install }
+        return now >= due ? .check : .wait
+    }
+
+    mutating func finish(at now: Date, available: Bool, retry: Bool) {
+        pending = available && !retry
+        due = now.addingTimeInterval(retry ? 900 : 3600)
+    }
+}

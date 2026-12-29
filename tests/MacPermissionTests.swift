@@ -20,6 +20,21 @@ enum MacPermissionTests {
             precondition(ConnectionOptions.studioSelection(blender: true, peer: bad) == nil)
         }
         precondition(ConnectionOptions.studioSelection(blender: true, peer: "http://127.0.0.1:8888/mcp") != nil)
+        var updates = MacUpdateSchedule()
+        let now = Date()
+        func pick(_ seconds: Double = 0, enabled: Bool = true, busy: Bool = false, idle: Bool = false) -> MacUpdateSchedule.Action {
+            updates.action(at: now.addingTimeInterval(seconds), enabled: enabled, busy: busy, idle: idle)
+        }
+        precondition(pick() == .check)
+        precondition(pick(enabled: false) == .wait && pick(busy: true) == .wait)
+        updates.finish(at: now, available: true, retry: false)
+        precondition(pick() == .wait && pick(idle: true) == .install)
+        precondition(pick(enabled: false, idle: true) == .wait && pick(busy: true, idle: true) == .wait)
+        precondition(pick(3600) == .check)
+        updates.finish(at: now, available: false, retry: false)
+        precondition(pick(3599, idle: true) == .wait && pick(3600) == .check)
+        updates.finish(at: now, available: false, retry: true)
+        precondition(pick(899) == .wait && pick(900) == .check)
         let control = Access.accessibility
         for os in [version(13), version(26), version(27), version(27, 2)] {
             precondition(control.paneName(on: os) == "Accessibility")
