@@ -46,6 +46,8 @@ private final class DesktopPreview: NSImageView {
 }
 
 private final class DesktopFrames: NSObject, SCStreamOutput, SCStreamDelegate {
+    // Avoid queueing display images when the main thread is busy.
+    private let slot = DispatchSemaphore(value: 1)
     let context = CIContext(options: [.cacheIntermediates: false])
     var picture: ((SCStream, CGImage) -> Void)?
     var ended: ((SCStream) -> Void)?
@@ -54,10 +56,13 @@ private final class DesktopFrames: NSObject, SCStreamOutput, SCStreamDelegate {
     }
     func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer,
                 of type: SCStreamOutputType) {
-        guard type == .screen, sampleBuffer.isValid, let buffer = sampleBuffer.imageBuffer else { return }
+        guard type == .screen, sampleBuffer.isValid, let buffer = sampleBuffer.imageBuffer,
+              slot.wait(timeout: .now()) == .success else { return }
         let input = CIImage(cvPixelBuffer: buffer)
-        if let frame = context.createCGImage(input, from: input.extent) {
-            DispatchQueue.main.async { [weak self] in self?.picture?(stream, frame) }
+        guard let frame = context.createCGImage(input, from: input.extent) else { slot.signal(); return }
+        DispatchQueue.main.async { [weak self, slot] in
+            defer { slot.signal() }
+            self?.picture?(stream, frame)
         }
     }
 }
@@ -75,6 +80,20 @@ private final class DesktopFrames: NSObject, SCStreamOutput, SCStreamDelegate {
     private var generation = 0
     private var displayRect = CGRect.zero
     private var previewPID: pid_t?
+    private var previewWindow: Int?
+    private var previewBounds: CGRect?
+    private func frontWindow(_ pid: pid_t?) -> (Int, CGRect)? {
+        guard let pid, let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
+                                                        kCGNullWindowID) as? [[String: Any]],
+              let top = windows.first(where: { ($0[kCGWindowLayer as String] as? Int) == 0 }),
+              top[kCGWindowOwnerPID as String] as? pid_t == pid,
+              let number = top[kCGWindowNumber as String] as? Int,
+              let coordinates = top[kCGWindowBounds as String] as? [String: Any],
+              let frame = CGRect(dictionaryRepresentation: coordinates as CFDictionary)
+        else { return nil }
+        return (number, frame)
+    }
+
     private var queuedStart: Task<Void, Never>?
 
     override init() {
@@ -125,7 +144,7 @@ private final class DesktopFrames: NSObject, SCStreamOutput, SCStreamDelegate {
         screens.selectItem(at: displays.firstIndex(of: CGMainDisplayID()) ?? 0)
         screens.target = self
         screens.action = #selector(changeDisplay)
-        mode.selectedSegment = 0
+        mode.selectedSegment = 1
         let stopButton = NSButton(title: "Stop", target: self, action: #selector(endSession))
         stopButton.bezelStyle = .rounded
         stopButton.bezelColor = .systemRed
@@ -133,7 +152,7 @@ private final class DesktopFrames: NSObject, SCStreamOutput, SCStreamDelegate {
         let panel = ControlPanel(contentRect: NSRect(x: 0, y: 0, width: 480, height: 366),
             styleMask: [.titled, .closable, .nonactivatingPanel, .utilityWindow, .resizable],
             backing: .buffered, defer: false)
-        panel.title = "Nabu  •  Local control"
+        panel.title = "Nabu  •  Starting local control…"
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
         panel.level = .floating
@@ -182,6 +201,8 @@ private final class DesktopFrames: NSObject, SCStreamOutput, SCStreamDelegate {
         queuedStart = nil
         preview.image = nil
         previewPID = nil
+        previewWindow = nil
+        previewBounds = nil
         receiver = nil
         if let old = stream { old.stopCapture { _ in } }
         stream = nil
@@ -218,6 +239,9 @@ private final class DesktopFrames: NSObject, SCStreamOutput, SCStreamDelegate {
                 sink.ended = { [weak self] s in if self?.stream === s { self?.stop() } }
                 sink.picture = { [weak self] s, image in
                     guard let self, self.active, self.generation == ticket, self.stream === s else { return }
+                    if self.preview.image == nil {
+                        self.panel?.title = "Nabu  •  Local control active"
+                    }
                     let front = NSWorkspace.shared.frontmostApplication
                     if self.preview.image == nil || self.previewPID != front?.processIdentifier {
                         self.status.stringValue = front?.processIdentifier == getpid()
@@ -225,12 +249,15 @@ private final class DesktopFrames: NSObject, SCStreamOutput, SCStreamDelegate {
                             : "Local only  •  \(front?.localizedName ?? "Select an app")  •  Keyboard stays in the app"
                     }
                     self.previewPID = front?.processIdentifier
+                    let window = self.frontWindow(self.previewPID)
+                    self.previewWindow = window?.0
+                    self.previewBounds = window?.1
                     self.preview.image = NSImage(cgImage: image, size: NSSize(width: CGFloat(image.width), height: CGFloat(image.height)))
                 }
                 try capture.addStreamOutput(sink, type: .screen,
                     sampleHandlerQueue: DispatchQueue(label: "com.nabuxai.commander.local-preview"))
                 try await capture.startCapture()
-                if self.generation != ticket { capture.stopCapture { _ in } }
+                if self.generation != ticket { try? await capture.stopCapture() }
             } catch {
                 guard let self, self.generation == ticket else { return }
                 self.stop()
@@ -250,13 +277,8 @@ private final class DesktopFrames: NSObject, SCStreamOutput, SCStreamDelegate {
               let bundle = front.bundleIdentifier,
               !["com.apple.systempreferences", "com.apple.Passwords", "com.apple.keychainaccess",
                 "com.apple.SecurityAgent", "com.apple.loginwindow"].contains(bundle),
-              let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
-                                                        kCGNullWindowID) as? [[String: Any]],
-              let top = windows.first(where: { ($0[kCGWindowLayer as String] as? Int) == 0 }),
-              top[kCGWindowOwnerPID as String] as? pid_t == front.processIdentifier,
-              let number = top[kCGWindowNumber as String] as? Int,
-              let coordinates = top[kCGWindowBounds as String] as? [String: Any],
-              let frame = CGRect(dictionaryRepresentation: coordinates as CFDictionary),
+              let (number, frame) = frontWindow(front.processIdentifier),
+              number == previewWindow, frame == previewBounds,
               frame.insetBy(dx: 2, dy: 2).contains(point) else {
             status.stringValue = "Choose an uncovered point in the front window."
             return
@@ -265,7 +287,8 @@ private final class DesktopFrames: NSObject, SCStreamOutput, SCStreamDelegate {
             status.stringValue = CGWarpMouseCursorPosition(point) == .success ? "Pointer moved" : "Pointer unavailable"
         } else {
             let sent = MacClick.send(at: point, pid: front.processIdentifier, window: number) {
-                self.active && self.panel?.isVisible == true && CGPreflightScreenCaptureAccess()
+                self.active && self.panel?.isVisible == true && CGPreflightScreenCaptureAccess() &&
+                    self.frontWindow(front.processIdentifier)?.1 == frame
             }
             status.stringValue = sent ? "Click sent to \(front.localizedName ?? "the front app")" : "Window or pointer changed. Click cancelled."
         }
@@ -278,6 +301,7 @@ private final class DesktopFrames: NSObject, SCStreamOutput, SCStreamDelegate {
         active = false
         detachStream()
         preview.gesture = nil
+        for view in [screens, mode, preview, status] as [NSView] { view.removeFromSuperview() }
         panel?.delegate = nil
         panel?.orderOut(nil)
         panel = nil
