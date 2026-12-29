@@ -55,11 +55,11 @@ jobs:
           python3 ../tests/test_stable_publisher.py
           xcrun swiftc -swift-version 5 -typecheck ../macos/OwnerSigner.swift
           xcrun swiftc -swift-version 5 -typecheck ../macos/UpgradeSession.swift
-          xcrun swiftc -swift-version 5 -typecheck ../macos/NabuReview.swift
+          xcrun swiftc -swift-version 5 -typecheck -parse-as-library ../macos/NabuReview.swift ../macos/MacClick.swift
           /bin/bash -n ../Assist-Mac.command
       - name: Typecheck native app
         if: runner.os == 'macOS'
-        run: xcrun swiftc -swift-version 5 -typecheck -parse-as-library ../macos/PermissionRoutes.swift ../macos/NabuCommander.swift
+        run: xcrun swiftc -swift-version 5 -typecheck -parse-as-library ../macos/PermissionRoutes.swift ../macos/NabuCommander.swift ../macos/MacClick.swift ../macos/DesktopControls.swift
       - name: Build and verify native preview
         if: runner.os == 'macOS'
         shell: bash

@@ -25,7 +25,7 @@ server="$out/nabu-assist"
 # Build the exact reviewed sources. An old or prepopulated binary is never trusted.
 build=$(mktemp -d "$out/.build.XXXXXXXX")
 trap 'rm -rf -- "$build"' EXIT
-xcrun swiftc -module-name NabuReview -swift-version 5 -O -target "$(uname -m)-apple-macos13.0" macos/NabuReview.swift -o "$build/NabuReview"
+xcrun swiftc -module-name NabuReview -swift-version 5 -O -target "$(uname -m)-apple-macos13.0" -parse-as-library macos/NabuReview.swift macos/MacClick.swift -o "$build/NabuReview"
 /usr/bin/codesign --force --sign - --identifier com.nabuxai.commander.review "$build/NabuReview"
 /usr/bin/codesign --verify --strict "$build/NabuReview"
 go build -C src -trimpath -o "$build/nabu-assist" ./cmd/nabu-assist

@@ -63,6 +63,14 @@ private struct UpdateReport: Decodable, Sendable {
 }
 
 @MainActor final class SetupModel: ObservableObject {
+    let localControls = DesktopControls()
+    private var offeredSession = false
+    func showControlRequestIfNeeded() {
+        guard !offeredSession, installed, CommandLine.arguments.contains("--show-local-control") else { return }
+        offeredSession = true
+        localControls.requestStart()
+    }
+
     @Published var profiles: [CommanderProfile] = [CommanderProfile(id:"default",name:"Default account")]
     @Published var activeProfile = "default"
     @Published var newProfileName = ""
@@ -898,19 +906,21 @@ struct MainView: View {
                         Text("Desktop Commander · " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"))
                             .font(.system(size:11)).foregroundStyle(.white.opacity(0.68)).lineLimit(1).minimumScaleFactor(0.8)
                     }
-                }.padding(.bottom,24)
+                }.padding(.bottom,10)
                 ForEach(links,id:\.0) { item in
                     Button { withAnimation(reduced ? nil : .easeInOut(duration:0.18)) { model.page=item.0 } } label: {
                         HStack(spacing:12) {
                             Image(systemName:item.1).font(.system(size:17)).frame(width:23)
                             Text(item.0 == "Setup" ? "Permissions" : item.0).font(.system(size:14,weight:model.page == item.0 ? .semibold : .regular))
                             Spacer(minLength:0)
-                        }.padding(12)
+                        }.padding(10)
                             .background(model.page==item.0 ? auroraViolet.opacity(0.35) : .clear,in:RoundedRectangle(cornerRadius:12))
                             .overlay(RoundedRectangle(cornerRadius:12).strokeBorder(model.page==item.0 ? Color.white.opacity(0.25) : .clear,lineWidth:1))
                     }.buttonStyle(.plain)
                 }
                 Spacer()
+                DesktopControlButton(controls: model.localControls)
+                    .buttonStyle(.plain).frame(maxWidth: .infinity, alignment: .leading)
                 Button { model.openOfflineConsole() } label: {
                     Label("Offline console", systemImage: "terminal.fill")
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -947,7 +957,7 @@ struct MainView: View {
         }
         .preferredColorScheme(.dark)
         .tint(auroraViolet)
-        .task { model.foregroundCheck(); while !Task.isCancelled { if !model.profileBusy { await model.checkGateway() }; try? await Task.sleep(nanoseconds:10_000_000_000) } }
+        .task { model.showControlRequestIfNeeded(); model.foregroundCheck(); while !Task.isCancelled { if !model.profileBusy { await model.checkGateway() }; try? await Task.sleep(nanoseconds:10_000_000_000) } }
         .sheet(item: $model.guide, onDismiss: { model.foregroundCheck() }) { access in permissionGuide(access) }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in model.stopConnector() }
         .onChange(of:phase) { p in if p == .active { model.foregroundCheck() } }
@@ -1281,6 +1291,7 @@ struct MainView: View {
                 Divider()
                 Label(model.gatewayStatus,systemImage:"cloud").font(.caption)
                 Button("Open command center") { model.openDashboard() }.buttonStyle(AuroraButton()).disabled(model.profileBusy)
+                DesktopControlButton(controls: model.localControls)
                 Button("Offline console") { model.openOfflineConsole() }.disabled(model.updateBusy)
                 Button("Check connection") { Task { await model.checkGateway() } }.disabled(model.profileBusy)
                 Button("Open Nabu Ink…") { model.openInk() }

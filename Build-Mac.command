@@ -2,7 +2,7 @@
 # Only the reviewed --upgrade mode replaces an app. Profiles and login agents stay in place.
 set -euo pipefail
 cd "$(dirname "$0")"
-version=0.6.7
+version=0.6.8
 mode="${1:-}"
 [[ -n "$mode" ]] || mode=--preview
 case "$mode" in
