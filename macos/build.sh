@@ -37,6 +37,10 @@ xcrun swiftc -D "$update_mode" -swift-version 5 -parse-as-library -O -target "$c
 # Pilot overlay helper, inside the bundle.
 xcrun swiftc -swift-version 5 -parse-as-library -O -target "$cpu-apple-macos13.0" NabuPilotHUD.swift -o "$app/Contents/MacOS/nabu-pilot-hud"
 mkdir -p "$app/Contents/Resources"
+# Keep the local console independent of cloud and update credentials.
+(cd ../src && GOOS=darwin GOARCH="$arch" CGO_ENABLED=0 go build -buildvcs=false -trimpath -o "$app/Contents/MacOS/nabu-assist" ./cmd/nabu-assist)
+xcrun swiftc -module-name NabuReview -swift-version 5 -O -target "$cpu-apple-macos13.0" NabuReview.swift -o "$app/Contents/MacOS/NabuReview"
+install -m 755 Nabu-Offline.command "$app/Contents/Resources/Nabu-Offline.command"
 for resource in agent_session.py Disconnect-Nabu.ps1 setup_chrome.py; do
   install -m 644 "$resource" "$app/Contents/Resources/$resource"
 done
@@ -56,6 +60,8 @@ identity="${SIGN_IDENTITY:--}"
 if [ "$identity" = "-" ]; then
   codesign --force --sign - "$app/Contents/MacOS/nabu-commander"
   codesign --force --sign - "$app/Contents/MacOS/nabu-pilot-hud"
+  codesign --force --sign - --identifier com.nabuxai.commander.mac.offline "$app/Contents/MacOS/nabu-assist"
+  codesign --force --sign - --identifier com.nabuxai.commander.mac.review "$app/Contents/MacOS/NabuReview"
   codesign --force --sign - "$app"
 else
   case "$identity" in
@@ -65,9 +71,11 @@ else
   # Harden both nested executables before sealing the app.
   codesign --force --options runtime --timestamp --sign "$identity" "$app/Contents/MacOS/nabu-commander"
   codesign --force --options runtime --timestamp --sign "$identity" "$app/Contents/MacOS/nabu-pilot-hud"
+  codesign --force --options runtime --timestamp --sign "$identity" --identifier com.nabuxai.commander.mac.offline "$app/Contents/MacOS/nabu-assist"
+  codesign --force --options runtime --timestamp --sign "$identity" --identifier com.nabuxai.commander.mac.review "$app/Contents/MacOS/NabuReview"
   codesign --force --options runtime --timestamp --entitlements Entitlements.plist --sign "$identity" "$app"
 fi
 # A signed copy beside the bundle, for an agent binary that runs outside it.
 cp "$app/Contents/MacOS/nabu-pilot-hud" "$out/nabu-pilot-hud"
-codesign --verify --strict "$app"
+codesign --verify --deep --strict "$app"
 echo "Built: $app"

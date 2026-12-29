@@ -24,6 +24,10 @@ The installer verifies the existing bundle, keeps its public update key or manua
 
 The existing app must belong to your user and its Applications directory must be writable. The updater stops on duplicate copies, symbolic links, unknown signing identities, unavailable public key metadata or a version that is already current. Do not use sudo. A local upgrade leaves the public release channel unchanged. Until the publisher supplies a matching signed release, Settings can still show **Waiting for a signed release**.
 
+## Built-in offline console
+
+Choose **Offline console** in the sidebar or menu bar to open a 20-minute local session in Terminal. The app includes the console and its review helper. No separate Nabu Offline install, account, or tunnel is required. Use **s** for status, **1–6** for fixed diagnostics, **7** for a preview, **8–10** for supported input, and **q** to quit. The session does not grant access to other clients. The main window can still check cloud connection status independently.
+
 ## First launch and permissions
 
 On the first foreground launch from Applications, Permissions shows three independent rows. **Include in setup** starts checked for all three. macOS confirms each grant separately. A green check reflects the current system status. A grant from System Settings also reselects that row. Unchecking a pending row defers that step and leaves it visible. To revoke a grant, use System Settings.

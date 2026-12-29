@@ -434,6 +434,27 @@ private struct UpdateReport: Decodable, Sendable {
             deviceStatus = "Not connected"
         }
     }
+    func openOfflineConsole() {
+        guard let script = Bundle.main.url(forResource: "Nabu-Offline", withExtension: "command"),
+              FileManager.default.isExecutableFile(atPath: script.path),
+              Bundle.main.url(forAuxiliaryExecutable: "nabu-assist") != nil,
+              Bundle.main.url(forAuxiliaryExecutable: "NabuReview") != nil else {
+            message = "The offline console is missing. Reinstall the complete Mac app."
+            return
+        }
+        let launcher = Process()
+        launcher.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        launcher.arguments = ["-b", "com.apple.Terminal", script.path]
+        do {
+            try launcher.run()
+            launcher.waitUntilExit()
+            message = launcher.terminationStatus == 0
+                ? "Check Terminal for the offline menu. Press q to end the session."
+                : "Terminal could not open the offline console."
+        } catch {
+            message = error.localizedDescription
+        }
+    }
     func openInk() {
         let panel = NSOpenPanel()
         panel.title = "Select Start-Mac.command in your Nabu Ink folder"
@@ -890,6 +911,16 @@ struct MainView: View {
                     }.buttonStyle(.plain)
                 }
                 Spacer()
+                Button { model.openOfflineConsole() } label: {
+                    Label("Offline console", systemImage: "terminal.fill")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(10)
+                        .foregroundStyle(mint)
+                        .background(mint.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                }
+                .buttonStyle(.plain)
+                .help("Open a 20-minute local session in Terminal. No account required.")
+                .disabled(model.updateBusy)
                 Label(model.deviceOnline ? "Device connected" : "Device not connected",systemImage:"circle.fill").font(.caption).foregroundStyle(model.deviceOnline ? mint : .white.opacity(0.6))
             }.padding(19).frame(width:220).background(Color.white.opacity(0.055))
             ScrollView {
@@ -1161,6 +1192,7 @@ struct MainView: View {
                 }
             }.disabled(model.connectorActive || model.profileBusy)
             HStack {
+                Button("Offline console") { model.openOfflineConsole() }.disabled(model.updateBusy)
                 Button("Check connection") { Task { await model.checkGateway() } }.disabled(model.profileBusy)
                 Button(model.canTakeOver ? "Start connection here" : "Connect / open command center") { model.openDashboard() }.buttonStyle(.borderedProminent).disabled(model.profileBusy)
             }
@@ -1249,6 +1281,7 @@ struct MainView: View {
                 Divider()
                 Label(model.gatewayStatus,systemImage:"cloud").font(.caption)
                 Button("Open command center") { model.openDashboard() }.buttonStyle(AuroraButton()).disabled(model.profileBusy)
+                Button("Offline console") { model.openOfflineConsole() }.disabled(model.updateBusy)
                 Button("Check connection") { Task { await model.checkGateway() } }.disabled(model.profileBusy)
                 Button("Open Nabu Ink…") { model.openInk() }
                 Button("Refresh permissions") { model.refresh() }

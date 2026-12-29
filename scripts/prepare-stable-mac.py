@@ -46,7 +46,7 @@ def package_mac(work, output, arch, version, fingerprint):
     contents = app / "Contents"
     require(plistlib.loads((contents / "Info.plist").read_bytes())["CFBundleShortVersionString"] == version,
             "Mac bundle version mismatch")
-    for name in ("NabuCommander", "nabu-commander", "nabu-pilot-hud"):
+    for name in ("NabuCommander", "nabu-commander", "nabu-pilot-hud", "nabu-assist", "NabuReview"):
         run("xcrun", "lipo", contents / "MacOS" / name, "-verify_arch", "arm64" if arch == "arm64" else "x86_64")
     check_build(contents / "MacOS/nabu-commander", version, arch, fingerprint)
     submission = build / "submission.zip"
