@@ -4,6 +4,10 @@ Manage enrolled computers and Linux servers from a browser. Run a private gatewa
 
 [Studio and Blender MCP](docs/STUDIO.md) · [Mac Assist](docs/MAC_ASSIST.md) · [Quick start](#quick-start) · [Linux servers](docs/linux.md) · [Desktop downloads](#desktop-downloads) · [Operator guide](docs/operator-guide.md) · [Signed updates](docs/SIGNED_UPDATES.md) · [MIT license](LICENSE)
 
+**Mobile 0.7.0 beta 3** · [Android 8+ test APK](https://raw.githubusercontent.com/NabuxAi/nabu-desktop-commander/117783c3db83f052a54a1b45d302317ab5a45aa2ce185e19bd39a4a1cd0ee345/downloads/mobile-v0.7.0-beta.3/Nabu-Android-0.7.0-beta.3.apk) · [iPhone & iPad 16+ Xcode project](https://raw.githubusercontent.com/NabuxAi/nabu-desktop-commander/117783c3db83f052a54a1b45d302317ab5a45aa2ce185e19bd39a4a1cd0ee345/downloads/mobile-v0.7.0-beta.3/Nabu-iOS-0.7.0-beta.3-Xcode.zip) · [Setup and checksums](https://github.com/NabuxAi/nabu-desktop-commander/releases/tag/mobile-v0.7.0-beta.3)
+
+The Android APK uses a test signing key. The iOS download includes a ready Xcode project and requires signing on a Mac for use on a phone. Neither package has been tested on physical devices.
+
 <div dir="rtl">
 
 **شروع سریع فارسی** — برای اجرای محلی روی لینوکس یا مک در پوشهٔ پروژه دستور `sh ./run.sh` را اجرا کنید. برای اتصال مستقیم سرور به حساب نابو از `sh ./run.sh connect --no-browser` استفاده کنید. هر دو روش بدون نصب اپ گرافیکی کار می‌کنند. [راهنمای فارسی](readme.me)
