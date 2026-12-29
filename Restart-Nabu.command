@@ -20,8 +20,10 @@ ObjC.import('AppKit')
 function run(argv) {
     const [path, identifier, action, expected] = argv
     const apps = $.NSRunningApplication.runningApplicationsWithBundleIdentifier(identifier)
-    if (apps.count === 0) return 'closed'
-    if (apps.count !== 1) throw Error('Close other copies of Commander first.')
+    // The JXA bridge may return the collection count as a string.
+    const count = Number(apps.count)
+    if (count === 0) return 'closed'
+    if (count !== 1) throw Error('Close other copies of Commander first.')
     const app = apps.objectAtIndex(0)
     if (ObjC.unwrap(app.bundleURL.path) !== path ||
         ObjC.unwrap(app.executableURL.path) !== path + '/Contents/MacOS/NabuCommander') {

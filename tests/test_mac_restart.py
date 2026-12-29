@@ -1,6 +1,7 @@
 """Exercise the Finder launcher without closing any real apps."""
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -10,6 +11,30 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class MacRestart(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("node"), "JavaScript runtime unavailable")
+    def test_application_list(self):
+        source = (ROOT / "Restart-Nabu.command").read_text()
+        jxa = source.split("<<'JXA'\n", 1)[1].split("\nJXA\n", 1)[0]
+        setup = """
+const assert = require('node:assert/strict')
+const ObjC = {import: () => {}, unwrap: value => value}
+const path = '/Applications/Nabu Desktop Commander.app'
+const app = {bundleURL: {path}, executableURL: {path: path + '/Contents/MacOS/NabuCommander'},
+             processIdentifier: 123, isFinishedLaunching: true}
+const apps = {objectAtIndex: () => app}
+const $ = {NSRunningApplication: {runningApplicationsWithBundleIdentifier: () => apps}}
+"""
+        tests = """
+const status = () => run([path, 'com.nabuxai.commander.mac', 'status'])
+for (const count of [0, '0']) { apps.count = count; assert.equal(status(), 'closed') }
+for (const count of [1, '1']) { apps.count = count; assert.equal(status(), 'ready-123') }
+for (const count of [2, '2', undefined]) { apps.count = count; assert.throws(status) }
+apps.count = '1'
+app.executableURL.path = '/tmp/NabuCommander'
+assert.throws(status)
+"""
+        subprocess.run(["node", "-e", setup + jxa + tests], check=True, timeout=10)
+
     def run_launcher(self, case):
         with tempfile.TemporaryDirectory() as temp:
             base = Path(temp).resolve()
