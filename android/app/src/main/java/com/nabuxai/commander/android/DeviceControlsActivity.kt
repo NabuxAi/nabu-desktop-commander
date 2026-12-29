@@ -54,6 +54,7 @@ class DeviceControlsActivity : Activity() {
         connection.requestMethod = "POST"
         connection.connectTimeout = 8000
         connection.readTimeout = 28000
+        connection.setRequestProperty("X-Nabu-Agent-Version", BuildConfig.VERSION_NAME)
         connection.setRequestProperty("X-Device-ID", id())
         connection.setRequestProperty("Authorization", "Bearer " + token())
         connection.setRequestProperty("Content-Type", "application/json")
@@ -75,18 +76,18 @@ class DeviceControlsActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         voice = TextToSpeech(this) { code -> voiceReady = code == TextToSpeech.SUCCESS }
-        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32,32,32,32) }
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20),dp(20),dp(20),dp(32)) }
         status = TextView(this).apply { text = "Not connected" }
         allowedApps = EditText(this).apply { hint = "Allowed app package names, one per line"; setText(prefs.getString("apps","")) }
         allowedTasks = EditText(this).apply { hint = "Allowed Tasker task names, one per line"; setText(prefs.getString("tasks","")) }
-        fun button(label: String, f: () -> Unit) { layout.addView(Button(this).apply { text = label; setOnClickListener { f() } }) }
+        fun button(label: String, f: () -> Unit) { layout.addView(Button(this).apply { text = label; styleAction(); setOnClickListener { f() } }) }
         layout.addView(TextView(this).apply { text = "Nabu Android Commander — foreground approval mode"; textSize = 22f })
         layout.addView(status); layout.addView(allowedApps); layout.addView(allowedTasks)
         button("Save local permissions") { prefs.edit().putString("apps",allowedApps.text.toString()).putString("tasks",allowedTasks.text.toString()).apply(); status.text = "Local allowlists saved" }
         button("Link device in NabuAuth") {
             if(id().isEmpty()) prefs.edit().putString("id",randomHex(12)).putString("token",randomHex(32)).apply()
             work {
-                val reply=call("/v1/agent/register",JSONObject().put("name",Build.MODEL))!!
+                val reply=call("/v1/agent/register",JSONObject().put("name",Build.MODEL.take(70)+" / Device controls"))!!
                 val verify=reply.optString("verify")
                 runOnUiThread {
                     if(!visible)return@runOnUiThread
@@ -101,7 +102,7 @@ class DeviceControlsActivity : Activity() {
         button("Enable notifications") { if(Build.VERSION.SDK_INT>=33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),7) }
         button("Disconnect locally") { accepting=false; prefs.edit().putBoolean("disabled",true).apply(); voice?.stop(); stopService(Intent(this,DeviceSnapshotService::class.java)); screenJob?.let{report(it,false,"Capture cancelled locally")};screenJob=null;pendingSnapshot=null; status.text="Disconnected"; notifyOffline() }
         button("Reconnect") { accepting=true; prefs.edit().putBoolean("disabled",false).apply(); checkRequest() }
-        setContentView(ScrollView(this).apply { addView(layout) })
+        setContentView(ScrollView(this).apply { addView(layout); respectBars() })
     }
     override fun onResume() { super.onResume(); visible=true; timer.removeCallbacks(tick);timer.post(tick);showSnapshotPreview() }
     override fun onPause() { visible=false;timer.removeCallbacks(tick);notifyOffline();super.onPause() }
@@ -146,6 +147,7 @@ class DeviceControlsActivity : Activity() {
     private fun review(job: JSONObject) {
         if(job.optString("operation")!="mobile_action"||job.optString("device_id")!=id()){report(job,false,"Unsupported job");return}
         val cmd=try{JSONObject(job.getString("path"))}catch(_:Exception){report(job,false,"Invalid action");return}
+        if(cmd.optString("device_id")!=id()){report(job,false,"Wrong device");return}
         val action=cmd.optString("action");val target=cmd.optString("target")
         if(action !in capabilities()){report(job,false,"Action not locally enabled");return}
         reviewing=true

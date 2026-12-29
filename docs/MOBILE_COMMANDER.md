@@ -11,7 +11,7 @@ only their currently available actions in heartbeat data.
 Build with JDK 17, Android SDK 35 and Gradle 8.9:
 ```sh
 cd android
-gradle assembleDebug
+./gradlew :app:assembleDebug
 ```
 The debug APK is for local testing, not production distribution. The app supports
 status, allowlisted app names, HTTP(S) URLs, media volume, and notifications
@@ -33,8 +33,7 @@ No unattended remote access, bypass of OS permission prompts, continuous screen 
 
 ## iOS
 
-Generate the Xcode project with `cd ios && xcodegen generate`; build the scheme
-NabuMobileCommander. Configure your Apple development team before installation
+Open `ios/NabuMobileCommander.xcodeproj` and build the shared NabuMobileCommander scheme. See the [iOS signing and upload guide](../ios/README.md#signing-and-testflight). Configure your Apple development team before installation
 on a physical device. Enrollment credentials use a this-device-only Keychain
 item. The app supports iOS status, opening HTTP(S) URLs, and running an exact
 locally allowlisted Shortcut by Apple’s URL scheme. Each request needs local

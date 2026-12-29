@@ -455,7 +455,7 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 	}
 	// Never hold the gateway state lock during an external billing request.
 	owner := workspaceSubject(r)
-	if in.Operation=="android_file" && owner=="" {fail(w,403,"file transfer requires an owner workspace");return}
+	if isAndroidOperation(in.Operation) && owner=="" {fail(w,403,"Android requests require an owner workspace");return}
 	pro := false
 	if owner != "" {
 		g.mu.Lock()

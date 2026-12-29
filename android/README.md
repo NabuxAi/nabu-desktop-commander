@@ -1,13 +1,24 @@
-# Nabu Android Commander · 0.7.0 beta 3
+# Nabu Android Commander · 0.7.0 beta 4 · build 704
 
 Android 8 or later. Open **Nabu Pilot** to mark up a selected image or blank board. Tap the microphone to ask the system recognizer for one Persian phrase. Review and apply the returned text. The recognizer may use a network service. Use the system picker to save a PNG. The board uses bundled HTML, has no network access and does not receive device tokens. To regenerate the board run `python3 scripts/sync-pilot.py` at the repository root.
 
 Use **Open device controls** separately to enroll the device and approve requests. The app includes optional accessibility and MediaProjection services. Enable them only for actions you intend to perform. The drawing board does not require either permission. There is no system-wide drawing overlay in this build. A development APK cannot upgrade a package signed with a different key.
 
-## Build
-Install JDK 17, Android SDK platform 35 and Gradle 8.9. Run `gradle -p android :app:assembleDebug` from repository root. Debug APK is for development only. The project is not yet Play Store approved and has no production APK signing configuration.
+## Build and sign
 
-## First connection
+Open this directory in Android Studio with JDK 17 and Android SDK platform 35. The Gradle 8.9 wrapper verifies the distribution checksum. From this directory run `./gradlew :app:assembleDebug :app:lintDebug`. Use `gradlew.bat` on Windows.
+
+For a publisher build set these four environment variables locally in the signing environment. Keep the keystore outside the source tree and inject the passwords through your secret manager. An incomplete set stops configuration. With none configured the release build is unsigned.
+
+- `NABU_ANDROID_STORE` is the absolute keystore path.
+- `NABU_ANDROID_ALIAS` selects the registered signing or upload key.
+- `NABU_ANDROID_STORE_PASSWORD` and `NABU_ANDROID_KEY_PASSWORD` unlock the keystore and key.
+
+For a directly distributed APK run `./gradlew :app:assembleRelease`. For an Android App Bundle run `./gradlew -PplayBuild=true :app:bundleRelease`. The bundle variant removes the direct installation permission and update provider, and disables direct OTA. Check the final signing certificate before uploading. Review accessibility, screen sharing and foreground service declarations for your distribution channel. Never register the community preview certificate as a production key.
+
+The GitHub preview is test-signed with the same signer as mobile beta 3. It is separate from the publisher's store channel. Leave Tasker aliases empty for a presence-only connection or select battery and media actions before connecting. Link in the browser, return to Commander, allow notifications, then tap **Connect this phone**. The optional **Open device controls** screen uses its own foreground registration and permissions.
+
+## Optional Tasker connection
 1. Install Tasker and Commander. In Tasker create a Command event profile with an exact command such as `nabu_open_browser` and attach a harmless task (e.g. show a Flash message). Do not use wildcard handlers for remote commands.
 2. Grant Commander the Tasker command permission on the phone; allow the integration in Tasker as required. Enter `open_browser` in approved aliases.
 3. Tap Link account in browser and verify the intended NabuAuth account. Return to Commander and tap Connect. Allow connection notifications. The explicitly started service stays connected with a persistent notification; open Commander to approve each request.
@@ -15,7 +26,7 @@ Install JDK 17, Android SDK platform 35 and Gradle 8.9. Run `gradle -p android :
 
 MCP control needs the existing explicit subject-to-device grant, the `commander:control` OAuth scope and `allow_android:true` in the grant. The device must belong to the authenticated subject. The tool is `android_tasker_run` with `device_id` and `task`. Existing read-only grants do not gain control. Free quota is enforced; subscription-aware MCP submission is not yet implemented.
 
-The connection service can receive a pending request while the Activity is not visible. It cannot execute it: the user must open Commander, unlock the phone and approve within 45 seconds. Disconnect from the app or notification. The authenticated graceful-disconnect endpoint clears presence; if unreachable, the gateway's 45-second heartbeat expiry is the fallback. It does not execute commands on a locked phone or expose arbitrary remote Tasker arguments. Requests expire after two minutes and approval after 45 seconds. Tasker may move another app to the foreground; in that case a result can remain unknown, and must not be automatically retried. Account profiles have separate enrollment credentials and can only switch while idle. AutoInput, MediaProjection, result callbacks, signed APK releases and OTA remain future work. Android 15 dataSync foreground service time limits apply; there is no automatic boot or silent restart. Android's restrictions on background activity starts and distribution policy require separate validation.
+The connection service can receive a pending request while the Activity is not visible. It cannot execute it: the user must open Commander, unlock the phone and approve within 45 seconds. Disconnect from the app or notification. The authenticated graceful-disconnect endpoint clears presence; if unreachable, the gateway's 45-second heartbeat expiry is the fallback. It does not execute commands on a locked phone or expose arbitrary remote Tasker arguments. Requests expire after two minutes and approval after 45 seconds. Tasker may move another app to the foreground; in that case a result can remain unknown, and must not be automatically retried. Account profiles have separate enrollment credentials and can only switch while idle. Android 15 dataSync foreground service time limits apply; there is no automatic boot or silent restart. Android's restrictions on background activity starts and distribution policy require separate validation.
 
 References: https://tasker.joaoapps.com/commandsystem.html and https://developer.android.com/guide/components/activities/secure-bal
 
@@ -27,7 +38,7 @@ Choose a single document using Android's system picker. The app displays the doc
 
 ## Tasker and AutoInput callbacks
 The original aliases still send exactly nabu_<alias> and report handoff only. For optional results, add a locally approved alias starting with ack_ (for example ack_open_demo). In Tasker configure a Command event filter nabu_ack_open_demo=:=*=:=* and variables %request_id,%nonce. Attach a user-authored task, optionally using AutoInput for a harmless action in a designated demo app (for example click a known test button or scroll a test page). Review the task locally; do not capture passwords/OTP, payment details or notifications, and do not use broad command patterns or remote coordinates/text. AutoInput needs its own user-granted accessibility permission; Commander never enables it.
-After the task finishes, add Tasker Send Intent (target Broadcast Receiver, package com.nabuxai.commander.android, action com.nabuxai.commander.android.TASKER_RESULT) with extras request_id:%request_id, nonce:%nonce, status:success (or failed on the explicit error path). The dynamic receiver accepts only the current request, a one-use 256-bit local nonce, fixed status values and a 30-second deadline. It reports what the user-authored task declares, not independent verification of its UI effects. Avoid logging or sharing the nonce. No callback means unknown completion; never automatically retry. These recipes require physical Tasker/AutoInput testing; no direct accessibility service or imported task project is included.
+After the task finishes, add Tasker Send Intent (target Broadcast Receiver, package com.nabuxai.commander.android, action com.nabuxai.commander.android.TASKER_RESULT) with extras request_id:%request_id, nonce:%nonce, status:success (or failed on the explicit error path). The dynamic receiver accepts only the current request, a one-use 256-bit local nonce, fixed status values and a 30-second deadline. It reports what the user-authored task declares, not independent verification of its UI effects. Avoid logging or sharing the nonce. No callback means unknown completion; never automatically retry. These recipes require physical Tasker/AutoInput testing; the separate Device controls screen offers opt-in accessibility features.
 
 ## Workspace file delivery
 Enable selected-file requests in the desired local profile before connecting, then choose a file using the Android system picker. In the paired workspace enter android selected_document, review the precise file in Commander and approve on an unlocked phone. Maximum 128 KiB, SHA-256 verified at the server. Only the authenticated owner workspace can download it (generic .bin name); file bytes live in bounded server memory for ten minutes and are not saved in state/history, not exposed to MCP, and lost on restart. Job metadata and checksum remain in history. There is no remote directory browsing or arbitrary path access. An independent inbound file inbox is described below.

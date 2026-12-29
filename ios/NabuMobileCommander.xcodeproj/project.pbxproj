@@ -1,0 +1,222 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+		0A5A0E5EEDD6B9798A3B0DB0 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "NabuMobileCommander.swift";
+			sourceTree = "<group>";
+		};
+		6CDF8B2441FE84C7CB11A0C8 = {
+			isa = PBXBuildFile;
+			fileRef = 0A5A0E5EEDD6B9798A3B0DB0;
+		};
+		8D572BE17290D0046EA8B31D = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "PilotView.swift";
+			sourceTree = "<group>";
+		};
+		7C04A4D2C95679AD0AF97F62 = {
+			isa = PBXBuildFile;
+			fileRef = 8D572BE17290D0046EA8B31D;
+		};
+		2F7E49B0F1221C480F421965 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "sourcecode.swift";
+			path = "PhoneSession.swift";
+			sourceTree = "<group>";
+		};
+		0D1CBEBD1765122E761FA340 = {
+			isa = PBXBuildFile;
+			fileRef = 2F7E49B0F1221C480F421965;
+		};
+		FD97DD8BA8CEE85E463F8272 = {
+			isa = PBXFileReference;
+			lastKnownFileType = "text.html";
+			path = "pilot.html";
+			sourceTree = "<group>";
+		};
+		BC5AF4AC04A27A929078FD6B = {
+			isa = PBXBuildFile;
+			fileRef = FD97DD8BA8CEE85E463F8272;
+		};
+		795A02A63DC9C1E86758E98F = {
+			isa = PBXFileReference;
+			lastKnownFileType = "folder.assetcatalog";
+			path = "Assets.xcassets";
+			sourceTree = "<group>";
+		};
+		411C3DED7C3971027AC9B6DB = {
+			isa = PBXBuildFile;
+			fileRef = 795A02A63DC9C1E86758E98F;
+		};
+		A172CEDCAE47474B615C54D5 = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.application";
+			includeInIndex = 0;
+			path = "NabuMobileCommander.app";
+			sourceTree = "BUILT_PRODUCTS_DIR";
+		};
+		0A3E27B8CA818264D75C8D81 = {
+			isa = PBXGroup;
+			children = (A172CEDCAE47474B615C54D5, );
+			name = Products;
+			sourceTree = "<group>";
+		};
+		AD936FCBED631FA67E05C3EA = {
+			isa = PBXGroup;
+			children = (0A5A0E5EEDD6B9798A3B0DB0, 8D572BE17290D0046EA8B31D, 2F7E49B0F1221C480F421965, FD97DD8BA8CEE85E463F8272, 795A02A63DC9C1E86758E98F, 0A3E27B8CA818264D75C8D81, );
+			sourceTree = "<group>";
+		};
+		CAF85B0888D78F1F83771A07 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (6CDF8B2441FE84C7CB11A0C8, 7C04A4D2C95679AD0AF97F62, 0D1CBEBD1765122E761FA340, );
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CAFD6B725820BD8EFB592E21 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E89B30AA1DC30A6AD8C34610 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (BC5AF4AC04A27A929078FD6B, 411C3DED7C3971027AC9B6DB, );
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B00CCDD09424E369308D67FA = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = "com.nabuxai.commander.ios";
+				GENERATE_INFOPLIST_FILE = YES;
+				SWIFT_VERSION = "5.0";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Select a picture to annotate on this device.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save a drawing when you choose Save Image.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Take a picture to mark up on your board.";
+				MARKETING_VERSION = "0.7.0";
+				CURRENT_PROJECT_VERSION = 704;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				CODE_SIGN_STYLE = Automatic;
+				INFOPLIST_KEY_CFBundleDisplayName = "Nabu Commander";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", );
+			};
+			name = Debug;
+		};
+		1B104479E55E37CF8A63CBDF = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = "com.nabuxai.commander.ios";
+				GENERATE_INFOPLIST_FILE = YES;
+				SWIFT_VERSION = "5.0";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Select a picture to annotate on this device.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save a drawing when you choose Save Image.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Take a picture to mark up on your board.";
+				MARKETING_VERSION = "0.7.0";
+				CURRENT_PROJECT_VERSION = 704;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				CODE_SIGN_STYLE = Automatic;
+				INFOPLIST_KEY_CFBundleDisplayName = "Nabu Commander";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", );
+			};
+			name = Release;
+		};
+		20548860EEA3E0E8DE95BCA4 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (B00CCDD09424E369308D67FA, 1B104479E55E37CF8A63CBDF, );
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		34A04005BCAF206EEC990BD9 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 20548860EEA3E0E8DE95BCA4;
+			buildPhases = (CAF85B0888D78F1F83771A07, CAFD6B725820BD8EFB592E21, E89B30AA1DC30A6AD8C34610, );
+			buildRules = ();
+			dependencies = ();
+			name = NabuMobileCommander;
+			productName = NabuMobileCommander;
+			productReference = A172CEDCAE47474B615C54D5;
+			productType = "com.apple.product-type.application";
+		};
+		73EBF6644258C120893E685D = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SDKROOT = iphoneos;
+				IPHONEOS_DEPLOYMENT_TARGET = "16.0";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+			};
+			name = Debug;
+		};
+		0B0C687DF8B6B8DC790B519C = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SDKROOT = iphoneos;
+				IPHONEOS_DEPLOYMENT_TARGET = "16.0";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ONLY_ACTIVE_ARCH = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited)";
+			};
+			name = Release;
+		};
+		CD7C985718C27B30B80E0BF9 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (73EBF6644258C120893E685D, 0B0C687DF8B6B8DC790B519C, );
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		244210E48437B6556980A702 = {
+			isa = PBXProject;
+			attributes = {
+				LastSwiftUpdateCheck = 1500;
+				LastUpgradeCheck = 1500;
+				TargetAttributes = {
+					34A04005BCAF206EEC990BD9 = {
+						CreatedOnToolsVersion = "15.0";
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = CD7C985718C27B30B80E0BF9;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base, );
+			mainGroup = AD936FCBED631FA67E05C3EA;
+			productRefGroup = 0A3E27B8CA818264D75C8D81;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (34A04005BCAF206EEC990BD9, );
+		};
+	};
+	rootObject = 244210E48437B6556980A702;
+}

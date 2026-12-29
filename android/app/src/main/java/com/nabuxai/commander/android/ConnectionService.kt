@@ -150,6 +150,7 @@ class ConnectionService : Service() {
         try{
             check(!stopping||disconnect)
             c.instanceFollowRedirects=false;c.requestMethod="POST";c.connectTimeout=if(disconnect)2000 else 8000;c.readTimeout=if(disconnect)2000 else 26000
+            c.setRequestProperty("X-Nabu-Agent-Version",BuildConfig.VERSION_NAME)
             c.setRequestProperty("X-Device-ID",deviceId);c.setRequestProperty("Authorization","Bearer "+secret)
             c.setRequestProperty("Content-Type","application/json")
             if(data!=null){c.doOutput=true;c.outputStream.use{it.write(data.toString().toByteArray(Charsets.UTF_8))}}
@@ -160,7 +161,10 @@ class ConnectionService : Service() {
     }
     private fun runSession(){
         try {
-            check(JSONObject(post("/v1/agent/link-status")).optBoolean("linked"))
+            if (!JSONObject(post("/v1/agent/link-status")).optBoolean("linked")) {
+                lastStatus="Link account in browser and confirm this phone before connecting."
+                return
+            }
             while(!stopping){
                 check(getSystemService(NotificationManager::class.java).areNotificationsEnabled())
                 val tasker=checkSelfPermission("net.dinglisch.android.tasker.PERMISSION_SEND_COMMAND")==android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -168,6 +172,12 @@ class ConnectionService : Service() {
                     .put("arch",Build.SUPPORTED_ABIS.firstOrNull()?:"unknown").put("exec_enabled",false).put("file_enabled",false)
                     .put("desktop_actions",JSONArray(buildList<String>{if(tasks.isNotEmpty()&&tasker)add("android_tasker");if(native.isNotEmpty())add("android_action");if(fileEnabled)add("android_file")}))
                     .put("desktop_apps",JSONArray(((if(tasker)tasks else emptySet())+native+(if(fileEnabled)setOf("selected_document") else emptySet())).toList())))
+                if (native.isEmpty() && !fileEnabled && (!tasker || tasks.isEmpty())) {
+                    status("Connected · presence only")
+                    // Empty capability sets return immediately from poll. Avoid a busy loop.
+                    if (stopped.await(15,TimeUnit.SECONDS)) break
+                    continue
+                }
                 status("Connected · local approval required")
                 val raw=post("/v1/agent/poll")
                 if(stopping)break
@@ -226,8 +236,9 @@ class ConnectionService : Service() {
             out.toByteArray()
         }?:error("Selected document unavailable")
     }
+    private val stopped=CountDownLatch(1)
     fun requestStop(){
-        stopping=true;lastStatus="Disconnecting"
+        stopping=true;stopped.countDown();lastStatus="Disconnecting"
         pending?.deny();pending?.cancelAck();conn?.disconnect()
         if(worker==null){starting=false;lastStatus="Disconnected";stopSelf()}
     }
