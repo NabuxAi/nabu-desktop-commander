@@ -107,6 +107,7 @@ private struct UpdateReport: Decodable, Sendable {
         }
         let chosen = UserDefaults.standard.string(forKey:"commander.activeProfile") ?? "default"
         if profiles.contains(where:{$0.id == chosen}) { activeProfile = chosen }
+        if CommandLine.arguments.contains("--background-lock-test") { page = "Background" }
         guard hasUpdateKey else { return }
         Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 15_000_000_000)
@@ -1291,7 +1292,7 @@ struct MainView: View {
 @main struct NabuCommanderApp: App {
     @StateObject private var model = SetupModel()
     var body: some Scene {
-        Window("Nabu Desktop Commander", id: "commander") { MainView(model:model) }
+        WindowGroup("Nabu Desktop Commander", id: "commander") { MainView(model:model) }
         MenuBarExtra("Nabu Commander",systemImage:"sparkle") {
             VStack(alignment:.leading,spacing:13) {
                 HStack {

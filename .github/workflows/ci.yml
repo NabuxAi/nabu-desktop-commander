@@ -53,6 +53,8 @@ jobs:
         run: |
           python3 ../tests/test_mac_build_flow.py
           python3 ../tests/test_mac_documents.py
+          xcrun swiftc -swift-version 5 -parse-as-library ../macos/BackgroundFiles.swift ../macos/BackgroundTasks.swift ../tests/MacBackgroundTests.swift -o "$RUNNER_TEMP/nabu-background-check"
+          "$RUNNER_TEMP/nabu-background-check"
           python3 ../tests/test_mac_restart.py
           python3 ../tests/test_stable_publisher.py
           xcrun swiftc -swift-version 5 -typecheck ../macos/OwnerSigner.swift

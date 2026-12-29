@@ -18,6 +18,7 @@ final class WorkActivity {
     private var worker: Task<Void, Never>?
     private var watch: DispatchSourceProcess?
     private var hold: WorkActivity?
+    private var watchID = UUID()
     private var generation = 0
 
     @Published private(set) var progress = Progress()
@@ -155,8 +156,14 @@ final class WorkActivity {
             return
         }
         let source = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .main)
+        let ticket = UUID()
+        watchID = ticket
+        source.setRegistrationHandler { [weak self] in
+            guard self?.watchID == ticket, self?.watchedPID == pid else { return }
+            if kill(pid, 0) != 0 { self?.stopWatching(ended: true) }
+        }
         source.setEventHandler { [weak self] in
-            guard self?.watchedPID == pid else { return }
+            guard self?.watchID == ticket, self?.watchedPID == pid else { return }
             self?.stopWatching(ended: true)
         }
         watch = source
@@ -276,7 +283,12 @@ struct BackgroundMenu: View {
     var body: some View {
         Button {
             show()
-            openWindow(id: "commander")
+            if let window = NSApp.windows.first(where: { $0.title == "Nabu Desktop Commander" && ($0.isVisible || $0.isMiniaturized) }) {
+                window.deminiaturize(nil)
+                window.makeKeyAndOrderFront(nil)
+            } else {
+                openWindow(id: "commander")
+            }
             NSApplication.shared.activate(ignoringOtherApps: true)
         } label: {
             Label(tasks.status, systemImage: tasks.busy ? "progress.indicator" : "clock.arrow.circlepath")
