@@ -1,0 +1,61 @@
+{
+  "platform": "linux",
+  "blender": {
+    "route": "MCP HTTP → Nabu peer → MCP HTTP → Blender",
+    "object": "Nabu Torus",
+    "color": "#814BFC",
+    "size": 483828,
+    "verified_by_reopening": true,
+    "sha256": "a1afd870769f66ad4071f039b349c262bc6c1cef7563397dce46638a064a5b5d"
+  },
+  "stdio": [
+    "date",
+    "architecture",
+    "uptime",
+    "create_note",
+    "edit_note"
+  ],
+  "utc": "Tue Dec 29 08:40:53 UTC 2026",
+  "http": [
+    "date",
+    "architecture",
+    "uptime",
+    "create_note",
+    "edit_note",
+    "blender_scene"
+  ],
+  "note": {
+    "created_sha256": "883155d6bc531569df87f7931c9f454fd0d588b6141c9563ed0dd04edfc4879b",
+    "edited_sha256": "774e74794db4a640d841a05e3ed08c6260588130ccf4bb820543512c45869355",
+    "readback": true
+  },
+  "stale_rejected": true,
+  "via_peer": [
+    "date",
+    "architecture",
+    "uptime",
+    "create_note",
+    "edit_note",
+    "blender_scene"
+  ],
+  "source": "7b3534157874c41c0264c4c2115a1505a8923d3987da7683450ca621e329ffde",
+  "go": "go version go1.25.14 linux/amd64",
+  "blender_version": "Blender 4.3.2",
+  "public_https": {
+    "server": "https://learn.microsoft.com/api/mcp",
+    "tools": "MCP returned 3 tools · microsoft_docs_search, microsoft_docs_fetch, microsoft_code_sample_search",
+    "call": "microsoft_docs_fetch",
+    "text_utf8_bytes": 1891
+  },
+  "gateway_test": "Local test server with simulated OAuth introspection. Authenticated heartbeat, MCP, agent poll, date, create, edit, Blender, results and session revocation passed.",
+  "tested_targets": {
+    "linux_amd64": "executed",
+    "darwin_arm64": "CLI cross-compiled",
+    "darwin_amd64": "CLI cross-compiled",
+    "linux_arm64": "CLI cross-compiled"
+  },
+  "macos_native_ui": "unverified",
+  "locked_mac": "untested",
+  "production_studio": "not deployed",
+  "chat_studio": "not available"
+}
