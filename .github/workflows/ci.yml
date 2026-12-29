@@ -61,7 +61,7 @@ jobs:
           /bin/bash -n ../Assist-Mac.command
       - name: Typecheck native app
         if: runner.os == 'macOS'
-        run: xcrun swiftc -swift-version 5 -typecheck -parse-as-library ../macos/PermissionRoutes.swift ../macos/NabuCommander.swift ../macos/MacClick.swift ../macos/DocumentInput.swift ../macos/DesktopControls.swift
+        run: xcrun swiftc -swift-version 5 -typecheck -parse-as-library ../macos/PermissionRoutes.swift ../macos/NabuCommander.swift ../macos/MacClick.swift ../macos/DocumentInput.swift ../macos/DesktopControls.swift ../macos/BackgroundFiles.swift ../macos/BackgroundTasks.swift
       - name: Build and verify native preview
         if: runner.os == 'macOS'
         shell: bash
