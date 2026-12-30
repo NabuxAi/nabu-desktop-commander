@@ -99,16 +99,20 @@ class Projects(unittest.TestCase):
                 path.write_text('#!/bin/bash\nset -eu\n'+code+'\n')
                 path.chmod(0o700)
             tool("uname","echo Darwin")
-            tool("xcrun",":")
-            tool("xcodebuild",'echo "$*" >>"$HOME/calls"')
+            tool("xcrun",'echo "${SDK:-26.0}"')
+            tool("xcodebuild",'echo "$*" >>"$HOME/calls"' + '\necho "Xcode ${XCODE:-26.1}"')
             tool("codesign",'echo "TeamIdentifier=$SIGNER"')
-            tool("plutil",'echo com.nabuxai.commander.ios')
+            tool("plutil",'''case "$*" in
+                *CFBundleVersion*) echo "${ARCHIVE_BUILD:-707}";;
+                *CFBundleShortVersionString*) echo 0.7.0;;
+                *) echo com.nabuxai.commander.ios;;
+            esac''')
             tool("open",":")
             calls = root/"calls"
-            def run(mode, team="A123456789", signer="A123456789"):
+            def run(mode, team="A123456789", signer="A123456789", **env):
                 calls.write_text("")
                 proc = subprocess.run(["/bin/bash",script,mode],capture_output=True,timeout=10,
-                    env=dict(HOME=tmp,PATH=tmp+":/usr/bin:/bin",NABU_APPLE_TEAM_ID=team,SIGNER=signer))
+                    env=dict(HOME=tmp,PATH=tmp+":/usr/bin:/bin",NABU_APPLE_TEAM_ID=team,SIGNER=signer, **env))
                 return proc.returncode, calls.read_text()
             rc, args = run("--simulator")
             self.assertEqual(rc,0)
@@ -118,17 +122,28 @@ class Projects(unittest.TestCase):
                 rc,args = run("--upload",team,signer)
                 self.assertNotEqual(rc,0)
                 self.assertNotIn("-exportArchive",args)
+            for options in ({"SDK":"18.5"}, {"XCODE":"16.4"}, {"NABU_IOS_BUILD_NUMBER":"0707"},
+                            {"NABU_IOS_BUILD_NUMBER":"707","ARCHIVE_BUILD":"706"}):
+                rc,args=run("--upload",**options)
+                self.assertNotEqual(rc,0)
+                self.assertNotIn("-exportArchive",args)
+            rc,args=run("--upload",NABU_IOS_BUILD_NUMBER="707")
+            self.assertEqual(rc,0)
+            self.assertIn("CURRENT_PROJECT_VERSION=707",args)
+            self.assertIn("-exportArchive",args)
             rc,args=run("--archive")
             self.assertEqual(rc,0)
             self.assertNotIn("-exportArchive",args)
             rc,args=run("--upload")
             self.assertEqual(rc,0)
             self.assertEqual(args.count("-exportArchive"),1)
-            options,=root.glob("Downloads/*/ExportOptions.plist")
-            data=plistlib.loads(options.read_bytes())
-            self.assertEqual(data["method"],"app-store-connect")
-            self.assertEqual(data["teamID"],"A123456789")
-            self.assertEqual(data["destination"],"upload")
+            files = list(root.glob("Downloads/*/ExportOptions.plist"))
+            self.assertEqual(len(files), 2)
+            for options in files:
+                data=plistlib.loads(options.read_bytes())
+                self.assertEqual(data["method"],"app-store-connect")
+                self.assertEqual(data["teamID"],"A123456789")
+                self.assertEqual(data["destination"],"upload")
 
 
 if __name__ == "__main__":

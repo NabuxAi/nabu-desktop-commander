@@ -1014,6 +1014,7 @@ func agent(args []string) error {
 	var ssh sshSession
 	ssh.flags(f)
 	panel := f.Bool("panel", false, "restricted local desktop session over stdin")
+	checks := f.Bool("checks-stdin", false, "temporary system check setting from the Mac app")
 	studio := f.Bool("studio-stdin", false, "temporary Studio permission from the app")
 	folder := f.Bool("folder-stdin", false, "temporary Finder navigation grant from the Mac app")
 	path := f.String("config", "agent.json", "configuration file")
@@ -1038,6 +1039,9 @@ func agent(args []string) error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
 	if *panel {
+		if *checks {
+			return errors.New("panel sessions require a local panel checks grant")
+		}
 		if *studio { return errors.New("Studio requires a separate session") }
 		if *folder {
 			return errors.New("folder grants cannot override a panel session")
@@ -1053,6 +1057,12 @@ func agent(args []string) error {
 		if e = ssh.activate(); e != nil { return e }
 		cfg.ssh = ssh
 		var input io.Reader = os.Stdin
+		if *checks {
+			cfg, input, e = readCheckSession(cfg, input, *studio || *folder, cancel)
+			if e != nil {
+				return e
+			}
+		}
 		if *studio {
 			cfg.studio, input, e = readStudioSession(cfg, input, *folder, cancel)
 			if e != nil { return e }

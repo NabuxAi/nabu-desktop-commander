@@ -6,6 +6,8 @@ Manage enrolled computers and Linux servers from a browser. Run a private gatewa
 
 **Mobile 0.7.0 beta 6** · [Android 8+ test APK](https://raw.githubusercontent.com/NabuxAi/nabu-desktop-commander/63b3278d007e198233dcb30922ab3712afc9065ed8f0004cff414fced9015343/downloads/mobile-v0.7.0-beta.6/Nabu-Android-0.7.0-beta.6.apk) · [Android Studio](https://raw.githubusercontent.com/NabuxAi/nabu-desktop-commander/63b3278d007e198233dcb30922ab3712afc9065ed8f0004cff414fced9015343/downloads/mobile-v0.7.0-beta.6/Nabu-Android-Studio-0.7.0-beta.6.zip) · [AAB](https://raw.githubusercontent.com/NabuxAi/nabu-desktop-commander/63b3278d007e198233dcb30922ab3712afc9065ed8f0004cff414fced9015343/downloads/mobile-v0.7.0-beta.6/Nabu-Android-0.7.0-beta.6.aab) · [iPhone & iPad 16+ Xcode project](https://raw.githubusercontent.com/NabuxAi/nabu-desktop-commander/63b3278d007e198233dcb30922ab3712afc9065ed8f0004cff414fced9015343/downloads/mobile-v0.7.0-beta.6/Nabu-iOS-Xcode-0.7.0-beta.6.zip) · [Setup and checksums](https://github.com/NabuxAi/nabu-desktop-commander/releases/tag/mobile-v0.7.0-beta.6)
 
+**Store publishing** · Run `bash Publish-Mobile.command check` on the publisher's computer. [Build and validate a Google Play bundle, upload to App Store Connect or restore missing GitHub assets](docs/MOBILE_PUBLISHING.md) independently of GitHub Actions. Mac 0.6.13 adds [local session settings](macos/README.md#local-commands-for-one-connection) for system checks.
+
 The Android APK uses the same test signing key as betas 3 through 5. Open **Tools → Quick sketch** to draw and save a PNG without WebView. [Get the mobile downloads](https://link.nabuxai.com/#platforms) or [open Pilot in the browser](https://link.nabuxai.com/?view=pilot). On a Mac with Xcode and an iPhone simulator, run [Test-iPhone.command](ios/Test-iPhone.command) after extracting the iOS project. Installation on a phone requires Apple signing. Neither package has been tested on physical devices.
 
 <div dir="rtl">
@@ -134,7 +136,7 @@ For an existing private deployment, configure `NABULINK_ADMIN_TOKEN` with a stro
 
 ## Desktop downloads
 
-The default Go source version is `0.6.0`, the Mac app build defaults to `0.6.12`, and Pilot source is `0.7.0-beta.20`. These numbers identify different components. The archived downloads below predate the terminal launcher, server pairing and redesigned dashboard. Use this source revision for those features.
+The default Go source version is `0.6.0`, the Mac app build defaults to `0.6.13`, and Pilot source is `0.7.0-beta.20`. These numbers identify different components. The archived downloads below predate the terminal launcher, server pairing and redesigned dashboard. Use this source revision for those features.
 
 | Choose one | Windows | macOS |
 | --- | --- | --- |
@@ -155,7 +157,7 @@ For a compatible, locally built, ad-hoc signed app you own (0.6.11 or earlier), 
 bash Upgrade-Auto-Mac.command
 ```
 
-The 0.6.12 source upgrade keeps your profiles and existing verification key. If the app has no key, **Use local publisher** creates or reuses a signing key in your Mac login Keychain. Review the destination and choose **Upgrade and enable updates**. Check **Settings → Software updates** after relaunch.
+The 0.6.13 source upgrade keeps your profiles and existing verification key. If the app has no key, **Use local publisher** creates or reuses a signing key in your Mac login Keychain. Review the destination and choose **Upgrade and enable updates**. Check **Settings → Software updates** after relaunch.
 
 While Commander is running, it checks for signed updates every hour and installs while idle. A local key accepts only updates signed with that same key. Unsigned GitHub previews require manual installation. Use `bash Upgrade-Mac.command` to upgrade without enrolling. **Developer ID installations must wait for a verified release from the same publisher.** See [Mac prerequisites and recovery](macos/README.md#upgrade-a-local-mac-app).
 

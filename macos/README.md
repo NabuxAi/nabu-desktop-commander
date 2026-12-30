@@ -92,9 +92,9 @@ If **Software updates** shows HTTP 404, the stable channel has no signed manifes
 
 **For Developer ID installations**, keep the installed app and use a verified update from the same publisher. The source upgrader refuses to replace a Developer ID app with an ad-hoc build. See [signed updates](../docs/SIGNED_UPDATES.md) for channel checks.
 
-**For a locally built app**, use these steps to move from 0.6.11 or an older compatible build to 0.6.12. You need macOS 13+, Xcode command line tools, Go 1.25+ and Python 3.10–3.15. Use your regular Mac account. The source upgrade checks both slices of an existing universal CLI and builds for this Mac. It runs a two-transport Studio test in a temporary folder before asking to replace the app.
+**For a locally built app**, use these steps to move from 0.6.12 or an older compatible build to 0.6.13. You need macOS 13+, Xcode command line tools, Go 1.25+ and Python 3.10–3.15. Use your regular Mac account. The source upgrade checks both slices of an existing universal CLI and builds for this Mac. It runs a two-transport Studio test in a temporary folder before asking to replace the app.
 
-1. Review and extract the [Commander source](https://github.com/NabuxAi/nabu-desktop-commander) in a new directory. Check that the launcher and builder both specify 0.6.12. Only run code you trust.
+1. Review and extract the [Commander source](https://github.com/NabuxAi/nabu-desktop-commander) in a new directory. Check that the launcher and builder both specify 0.6.13. Only run code you trust.
 2. Finish active requests. Keep exactly one copy in `/Applications` or `~/Applications`. Quit any other copies, including a copy running from a disk image.
 3. Double-click `Upgrade-Mac.command` or run the following command from the extracted folder.
 
@@ -103,11 +103,17 @@ bash Upgrade-Mac.command
 ```
 
 4. Review the displayed version and destination. Choose **Upgrade and reopen** to quit the exact running app normally, retain a backup and launch the new app. Cancel leaves the current installation in place. If macOS refuses to quit, close Commander and retry.
-5. Check **0.6.12** in the sidebar. Open **Connection** and verify the installed path, active profile and agent version. Reconnect the app if needed. macOS may ask you to review permissions again after a new local signature.
+5. Check **0.6.13** in the sidebar. Open **Connection** and verify the installed path, active profile and agent version. Reconnect the app if needed. macOS may ask you to review permissions again after a new local signature.
+
+### Local commands for one connection
+
+In **Connection**, disconnect the existing agent before changing **Local commands for this connection**. Keep **Use saved profile** for the existing policy. **System checks only** limits the local agent to uptime, disk use and process names with CPU and memory use. **Disable execution** turns off these checks and ordinary local command execution. SSH and Studio have separate switches. Reconnect, select **Check connection** and look for **system checks on** or **system checks off**. The override ends on disconnect or if the app exits. It never changes the saved profile.
+
+A client needs the matching diagnostic operation to request these checks. A connector with only web, search, app and folder actions cannot run a terminal or sign a release. Run [mobile publishing](../docs/MOBILE_PUBLISHING.md) locally with the publisher account.
 
 ### Enable automatic updates during upgrade
 
-In step 3, run `bash Upgrade-Auto-Mac.command` instead. This also works from the extracted 0.6.12 upgrade ZIP with its source tarball beside the launcher. The ZIP requires the existing app in `/Applications`.
+In step 3, run `bash Upgrade-Auto-Mac.command` instead. Run it from the complete source checkout with your existing app in `/Applications`.
 
 - If there is no existing verification key, select **Use local publisher** only if you plan to sign future releases with this Mac's Keychain. The key stays on this Mac. An existing pinned key is preserved.
 - Choose **Upgrade and enable updates**. Check **Settings → Software updates → Install verified updates automatically when idle** after relaunch. Turn this off at any time to pause.
@@ -117,7 +123,7 @@ In step 3, run `bash Upgrade-Auto-Mac.command` instead. This also works from the
 
 If the original 0.6.12 installer stopped after 30 seconds running `go tool nm`, the installed app has not been replaced. Use the [corrected source installer](https://github.com/NabuxAi/nabu-desktop-commander/releases/tag/mac-v0.6.12-upgrade.1) or pull the latest `main` in the checkout and rerun the same launcher. The corrected reader checks both architectures directly from the Mach-O file. There is no need to delete your app, profile or Keychain entry.
 
-The standard `Upgrade-Mac.command` installer verifies the existing bundle, keeps its public update key or manual mode, and builds from the source you reviewed. It does not access private signing keys or change profiles, login agents, Pilot or permission settings. It checks signatures and the offline CLI status before and after an atomic exchange. A failed launch or probe restores the previous app if the target has stopped and both copies are still identifiable. If recovery cannot proceed safely, quit Commander and review the backup before doing anything else. The terminal and `~/Downloads/Nabu-Mac-0.6.12.*/build.log` record its exact path. In Finder, use **Go → Go to Folder** to reach the hidden backup directory.
+The standard `Upgrade-Mac.command` installer verifies the existing bundle, keeps its public update key or manual mode, and builds from the source you reviewed. It does not access private signing keys or change profiles, login agents, Pilot or permission settings. It checks signatures and the offline CLI status before and after an atomic exchange. A failed launch or probe restores the previous app if the target has stopped and both copies are still identifiable. If recovery cannot proceed safely, quit Commander and review the backup before doing anything else. The terminal and `~/Downloads/Nabu-Mac-0.6.13.*/build.log` record its exact path. In Finder, use **Go → Go to Folder** to reach the hidden backup directory.
 
 The existing app must belong to your user and its Applications directory must be writable. The updater stops on duplicate copies, symbolic links, unknown signing identities, unavailable public key metadata or a version that is already current. Do not use sudo. A local upgrade leaves the public release channel unchanged. Until the publisher supplies a matching signed release, Settings can still show **Waiting for a signed release**.
 
@@ -146,9 +152,9 @@ With macOS 13 or later, Xcode command line tools, Go 1.25+ and Python 3.10–3.1
 
 For a first install, drag the app into Applications and click **Open installed copy**. The builder checks the copy against the local build. If it finds an existing installation, it saves the disk image without opening it. Use the [local upgrade procedure](#upgrade-a-local-mac-app) for subsequent builds. An older gateway can leave diagnostic status unknown.
 
-## 0.6.12 Mac publisher build
+## 0.6.13 Mac publisher build
 
-Only the release owner should double-click `Start-Nabu-0.6.12.command`. Its first line must say `Nabu Desktop Commander 0.6.12 | OTA publisher`. The earlier `Build-Signed-Mac.command` entry point still works in this directory. The launcher asks before creating or reusing a dedicated Ed25519 key in the login Keychain. It records only the public key in `~/Library/Application Support/NabuCommander/Publisher/mac-ota-public.txt`. Keep this Keychain item for future builds. If a previous public pin exists, a missing or mismatched key stops signing. An existing CI signing key is independent. If the project already uses another signing key, use that established release workflow instead. A locally generated key cannot sign updates for clients pinned to another key.
+Only the release owner should double-click `Start-Nabu-0.6.13.command`. Its first line must say `Nabu Desktop Commander 0.6.13 | OTA publisher`. The earlier `Build-Signed-Mac.command` entry point still works in this directory. The launcher asks before creating or reusing a dedicated Ed25519 key in the login Keychain. It records only the public key in `~/Library/Application Support/NabuCommander/Publisher/mac-ota-public.txt`. Keep this Keychain item for future builds. If a previous public pin exists, a missing or mismatched key stops signing. An existing CI signing key is independent. If the project already uses another signing key, use that established release workflow instead. A locally generated key cannot sign updates for clients pinned to another key.
 
 The local publisher tests the code, binds the public key to the native app and verifies the signed manifest with the packaged Go executable. It checks the extracted app signature and version before moving the ZIP and `ota-manifest.json` into `Signed-Mac` beside the DMG. The owner build targets this Mac's architecture. For a build with both `SIGN_IDENTITY` (Developer ID Application) and `NOTARY_PROFILE` (an existing notarytool Keychain profile) configured, the launcher submits the app to Apple and requires acceptance and staple verification before signing the archive. Without these settings, the app is signed ad hoc for local testing. No private key goes into the ZIP, DMG or repository.
 
@@ -166,7 +172,7 @@ Local builds without a release verification key show **Manual updates only** and
 
 Maintainers can export the project's trusted base64 Ed25519 public key as `OTA_PUBLIC_KEY` in the build environment. The builder passes it to the Go verifier and enables the corresponding Swift controls. Leave it unset for a manual preview. Never supply a private key or a signing seed to the Mac builder.
 
-Run `Build-Mac.command` from the extracted source. It runs the connection and packaging checks and creates a disk image under `Downloads/Nabu-Mac-0.6.12.*`. The verified Pilot ZIP and checksum are in the adjacent `Pilot` subfolder. The image uses the illustrated installer when dmgbuild and Pillow are available. An offline build uses the macOS disk image utility. Use the disk image for a first installation. It leaves login items unchanged.
+Run `Build-Mac.command` from the extracted source. It runs the connection and packaging checks and creates a disk image under `Downloads/Nabu-Mac-0.6.13.*`. The verified Pilot ZIP and checksum are in the adjacent `Pilot` subfolder. The image uses the illustrated installer when dmgbuild and Pillow are available. An offline build uses the macOS disk image utility. Use the disk image for a first installation. It leaves login items unchanged.
 
 - **Connection** shows the matching agent, PID and executable path. Finish any active requests, then choose **Disconnect previous session**. The controller rechecks the selected device profile, user, executable and process start time. For a matching user login agent it unloads only the running job. For a matching foreground agent it sends an interrupt. It prefers PowerShell 7 when present and otherwise uses native macOS commands. It does not remove the login configuration. A login agent can return at the next sign-in. If the source is ambiguous the disconnect button remains unavailable.
 - After the previous heartbeat expires, choose **Start connection here** to reuse the same local enrollment. The previous agent's permissions are unchanged. Optional SSH remains a separately reviewed feature.

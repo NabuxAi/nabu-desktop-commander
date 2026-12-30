@@ -6,6 +6,10 @@ on:
       - 'ios/**'
       - 'src/**'
       - 'tests/PhoneSessionTests.swift'
+      - 'tests/test_mobile*.py'
+      - 'scripts/mobile_*.py'
+      - 'scripts/VerifyPlayBundle.java'
+      - 'Publish-Mobile.command'
       - 'scripts/sync-pilot.py'
       - '.github/workflows/mobile-ci.yml'
   push:
@@ -15,6 +19,10 @@ on:
       - 'ios/**'
       - 'src/**'
       - 'tests/PhoneSessionTests.swift'
+      - 'tests/test_mobile*.py'
+      - 'scripts/mobile_*.py'
+      - 'scripts/VerifyPlayBundle.java'
+      - 'Publish-Mobile.command'
       - 'scripts/sync-pilot.py'
       - '.github/workflows/mobile-ci.yml'
   workflow_dispatch:
@@ -31,10 +39,15 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.11.1'
       - run: python3 scripts/sync-pilot.py --check
-      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - run: python3 -m unittest discover -s tests -p 'test_mobile*.py'
+      - run: javac -d "$RUNNER_TEMP" scripts/VerifyPlayBundle.java
+      - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
       - run: gradle --no-daemon assembleDebug lintDebug
+        working-directory: android
+      - name: Check the store build without credentials
+        run: ./gradlew --no-daemon -PplayBuild=true -PstoreVersionCode=707 :app:bundleRelease :app:lintRelease
         working-directory: android
       - uses: actions/upload-artifact@v4
         with:

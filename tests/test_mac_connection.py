@@ -60,6 +60,10 @@ class Session(unittest.TestCase):
         self.assertIsNone(agent.classify(self.exe, other, self.profile))
 
     def test_studio_selection_never_appears_in_command_line(self):
+        for suffix in ("", " --studio-stdin", " --folder-stdin", " --studio-stdin --folder-stdin --ssh-host example"):
+            self.assertEqual(agent.classify(self.exe, self.cmd+" --checks-stdin"+suffix, self.profile), "Commander")
+        for suffix in (" --checks-stdin", " --panel", " --studio-stdin --checks-stdin", " --exec"):
+            self.assertIsNone(agent.classify(self.exe, self.cmd+" --checks-stdin"+suffix, self.profile))
         for suffix in ("", " --folder-stdin", " --folder-stdin --ssh-host example"):
             self.assertEqual(agent.classify(self.exe, self.cmd+" --studio-stdin"+suffix, self.profile), "Commander")
         for suffix in (" --studio-stdin", " --panel", " https://example.com/"):

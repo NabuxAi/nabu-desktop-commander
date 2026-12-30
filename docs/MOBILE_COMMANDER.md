@@ -8,7 +8,7 @@ only their currently available actions in heartbeat data.
 
 ## Android
 
-Build with JDK 17, Android SDK 35 and Gradle 8.9:
+Build with JDK 17, Android SDK 36 and Gradle 8.11.1:
 ```sh
 cd android
 ./gradlew :app:assembleDebug

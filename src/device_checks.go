@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
+	"io"
 	"os/exec"
 	"runtime"
 	"slices"
@@ -24,6 +26,26 @@ func newDesktopConfig() Config {
 func diagnosticsEnabled(c Config) bool {
 	return c.AllowExec && c.ExecutionPolicy == "diagnostics" && slices.Equal(c.AllowedExecutables, []string{checkAlias})
 }
+
+// The Mac app holds the write end open. This session overrides only execution
+// policy, never writes the saved profile and never passes request data to a shell.
+// If more grants follow, the final reader owns the pipe lifetime.
+func readCheckSession(cfg Config, input io.Reader, more bool, stop func()) (Config, io.Reader, error) {
+	reader := bufio.NewReaderSize(input, 128)
+	line, err := reader.ReadSlice('\n')
+	if err != nil || cfg.Server != nabuOrigin || cfg.DeviceID == "" ||
+		(string(line) != "checks\n" && string(line) != "disabled\n") {
+		return Config{}, nil, errors.New("invalid local system check session")
+	}
+	cfg.AllowExec = string(line) == "checks\n"
+	cfg.ExecutionPolicy = "diagnostics"
+	cfg.AllowedExecutables = []string{checkAlias}
+	if !more {
+		go func() { _, _ = reader.ReadByte(); stop() }()
+	}
+	return cfg, reader, nil
+}
+
 func validCheck(s string) bool { return s == "system" || s == "disks" || s == "processes" }
 func checkDispatchAllowed(d *Device, j *Job) bool {
 	if j.Operation != checksOp {

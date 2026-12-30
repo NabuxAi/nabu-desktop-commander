@@ -140,6 +140,7 @@ func connectDesktopProfile(launchOnly bool, args []string) error {
 	flags := flag.NewFlagSet("connect", flag.ContinueOnError)
 	var ssh sshSession
 	ssh.flags(flags)
+	checks := flags.Bool("checks-stdin", false, "temporary system check setting from the Mac app")
 	studio := flags.Bool("studio-stdin", false, "temporary Studio permission from the app")
 	folder := flags.Bool("folder-stdin", false, "temporary Finder navigation grant from the Mac app")
 	noBrowser := flags.Bool("no-browser", false, "pair from another browser using a separate server profile with fixed diagnostics")
@@ -147,6 +148,9 @@ func connectDesktopProfile(launchOnly bool, args []string) error {
 	profile := flags.String("profile", "default", "local account profile")
 	if err := flags.Parse(args); err != nil {
 		return err
+	}
+	if *checks && (launchOnly || *noBrowser) {
+		return errors.New("system check settings require an interactive app connection")
 	}
 	if *studio && (launchOnly || *noBrowser) { return errors.New("Studio requires an interactive app connection") }
 	if *noBrowser && (*folder || *chrome || ssh.host != "" || ssh.deploy) {
@@ -282,6 +286,9 @@ func connectDesktopProfile(launchOnly bool, args []string) error {
 		return nil
 	}
 	agentArgs := []string{"--config", path}
+	if *checks {
+		agentArgs = append(agentArgs, "--checks-stdin")
+	}
 	if *studio { agentArgs = append(agentArgs, "--studio-stdin") }
 	if *folder {
 		agentArgs = append(agentArgs, "--folder-stdin")
