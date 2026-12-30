@@ -1,0 +1,9 @@
+<resources>
+    <string name="quick_sketch">تختهٔ ساده</string>
+    <string name="sketch_intro">با انگشت بکشید و برای نگه‌داشتن نقاشی آن را به صورت PNG ذخیره کنید.</string>
+    <string name="sketch_recovery">پایلوت متوقف شد. نقاشی ذخیره‌نشده قابل بازیابی نیست. اینجا می‌توانید نقاشی تازه‌ای شروع کنید.</string>
+    <string name="sketch_paper">محل نقاشی</string>
+    <string name="sketch_undo">برگشت</string>
+    <string name="sketch_save">ذخیرهٔ PNG</string>
+    <string name="export_failed">تصویر ذخیره نشد</string>
+</resources>

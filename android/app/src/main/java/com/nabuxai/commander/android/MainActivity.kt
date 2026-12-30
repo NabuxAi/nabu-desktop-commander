@@ -133,6 +133,9 @@ class MainActivity : Activity() {
         addAccount=button("Add account profile"){showNewAccount()}
         view.section("Tools")
         button("Nabu Pilot · نقاشی و فرمان صوتی") { startActivity(Intent(this, PilotActivity::class.java)) }
+        button(getString(R.string.quick_sketch)) {
+            startActivity(Intent(this, PilotActivity::class.java).putExtra(PilotActivity.SIMPLE, true))
+        }
         button("Open device controls") { startActivity(Intent(this, DeviceControlsActivity::class.java)) }
         label("Device controls use a separate foreground link. Review the device name before confirming it.")
         view.section("Connection permissions")

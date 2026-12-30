@@ -6,13 +6,16 @@ import android.net.Uri
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.util.Base64
+import android.view.ViewGroup
 import android.webkit.*
 import android.widget.Toast
 import org.json.JSONObject
 
 /** Local-only board. No account credentials, cookie sharing or arbitrary navigation. */
 class PilotActivity : Activity() {
-    private lateinit var web: WebView
+    companion object { const val SIMPLE = "quick_sketch" }
+    private var browser: WebView? = null
+    private var exporting = false
     private var picker: ValueCallback<Array<Uri>>? = null
     private var png: ByteArray? = null
     private val home = "https://pilot.local.invalid/"
@@ -20,7 +23,15 @@ class PilotActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        web = WebView(this)
+        if (intent.getBooleanExtra(SIMPLE, false)) {
+            showSketch(false)
+            return
+        }
+        val web = try { WebView(this) } catch (_: RuntimeException) {
+            showSketch(true)
+            return
+        }
+        browser = web
         // Early Android WebViews can lose the canvas texture while compositing the rest of the page.
         val engine = WebView.getCurrentWebViewPackage()?.versionName?.substringBefore('.')?.toIntOrNull()
         if (engine != null && engine < 80) {
@@ -37,6 +48,14 @@ class PilotActivity : Activity() {
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         }
         web.webViewClient = object: WebViewClient() {
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                if (view === browser) {
+                    releaseBrowser()
+                    if (!isFinishing && !isDestroyed) showSketch(true)
+                }
+                return true
+            }
+
             override fun shouldOverrideUrlLoading(view:WebView, req:WebResourceRequest):Boolean {
                 if (!req.isForMainFrame || !req.hasGesture()) return true
                 val url = req.url.toString()
@@ -73,11 +92,9 @@ class PilotActivity : Activity() {
                     result.cancel();hint("امکان ذخیرهٔ این تصویر نیست");return true
                 }
                 try {
-                    png=Base64.decode(value.substringAfter(","),Base64.NO_WRAP)
-                    startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT)
-                        .addCategory(Intent.CATEGORY_OPENABLE).setType("image/png")
-                        .putExtra(Intent.EXTRA_TITLE,"Nabu-Pilot.png"),43)
-                    result.confirm("ok")
+                    if (savePng(Base64.decode(value.substringAfter(","),Base64.NO_WRAP))) {
+                        result.confirm("ok")
+                    } else result.cancel()
                 } catch (_:Exception) { png=null; result.cancel();hint("ذخیره ممکن نشد") }
                 return true
             }
@@ -86,6 +103,48 @@ class PilotActivity : Activity() {
             .replace("<html lang=", "<html data-app=\"android\" lang=")
             .replace("target=\"_blank\"", "target=\"_self\"")
         web.loadDataWithBaseURL(home,page,"text/html","utf-8",null)
+    }
+
+    private fun releaseBrowser() {
+        val old = browser ?: return
+        browser = null
+        picker?.onReceiveValue(null)
+        picker = null
+        (old.parent as? ViewGroup)?.removeView(old)
+        old.destroy()
+    }
+
+    private fun showSketch(recovered: Boolean) {
+        setContentView(QuickSketch(this, recovered) { board ->
+            if (png == null && !exporting) {
+                val snapshot = board.snapshot()
+                exporting = true
+                Thread {
+                    val bytes = runCatching { snapshot() }.getOrNull()
+                    runOnUiThread {
+                        exporting = false
+                        if (!isFinishing && !isDestroyed) {
+                            if (bytes != null) savePng(bytes) else hint(getString(R.string.export_failed))
+                        }
+                    }
+                }.start()
+            }
+        })
+    }
+
+    private fun savePng(bytes: ByteArray): Boolean {
+        if (png != null) return false
+        png = bytes
+        return try {
+            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("image/png")
+                .putExtra(Intent.EXTRA_TITLE,"Nabu-Pilot.png"),43)
+            true
+        } catch (_: Exception) {
+            png = null
+            hint(getString(R.string.export_failed))
+            false
+        }
     }
 
     @Deprecated("System activity result")
@@ -99,7 +158,7 @@ class PilotActivity : Activity() {
             }
             42 -> if(rc==RESULT_OK) {
                 val s=data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-                if(!s.isNullOrBlank()) web.evaluateJavascript("receiveSpeech("+JSONObject.quote(s.take(220))+")",null)
+                if(!s.isNullOrBlank()) browser?.evaluateJavascript("receiveSpeech("+JSONObject.quote(s.take(220))+")",null)
             }
             43 -> {
                 val bytes=png
@@ -113,10 +172,8 @@ class PilotActivity : Activity() {
     }
 
     override fun onDestroy() {
-        picker?.onReceiveValue(null)
-        picker=null
+        releaseBrowser()
         png=null
-        web.destroy()
         super.onDestroy()
     }
 }

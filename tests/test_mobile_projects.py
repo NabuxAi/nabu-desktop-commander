@@ -60,6 +60,25 @@ class Projects(unittest.TestCase):
             self.assertIn("https://link.nabuxai.com/#platforms",source.read_text())
         self.assertIn("https://link.nabuxai.com/#platforms",board)
 
+    def test_quick_sketch_available_without_webview(self):
+        main = ANDROID / "app/src/main"
+        code = main / "java/com/nabuxai/commander/android"
+        sketch = (code / "QuickSketch.kt").read_text()
+        activity = (code / "PilotActivity.kt").read_text()
+        self.assertIn("putExtra(PilotActivity.SIMPLE, true)", (code / "MainActivity.kt").read_text())
+        self.assertLess(activity.index("getBooleanExtra(SIMPLE"), activity.index("WebView(this)"))
+        self.assertIn("onRenderProcessGone", activity)
+        self.assertIn("removeView(old)", activity)
+        self.assertLess(activity.index("removeView(old)"), activity.index("old.destroy()"))
+        self.assertNotRegex(sketch, r"import (android\.webkit|java\.net|android\.net)\.")
+        self.assertIn("Intent.ACTION_CREATE_DOCUMENT", activity)
+        self.assertIn("Bitmap.CompressFormat.PNG", sketch)
+        def messages(locale):
+            path = main / "res" / locale / "sketch.xml"
+            return {x.attrib["name"] for x in ET.parse(path).getroot() if x.text}
+        self.assertEqual(messages("values"), messages("values-fa"))
+        self.assertTrue({"quick_sketch", "sketch_recovery", "sketch_save", "sketch_undo"} <= messages("values"))
+
     def test_play_variant_excludes_direct_installer(self):
         manifest = ET.parse(ANDROID/"app/src/play/AndroidManifest.xml")
         removed = {node.get("{http://schemas.android.com/apk/res/android}name") for node in manifest.iter()
