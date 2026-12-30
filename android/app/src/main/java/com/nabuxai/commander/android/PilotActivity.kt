@@ -21,6 +21,11 @@ class PilotActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         web = WebView(this)
+        // Early Android WebViews can lose the canvas texture while compositing the rest of the page.
+        val engine = WebView.getCurrentWebViewPackage()?.versionName?.substringBefore('.')?.toIntOrNull()
+        if (engine != null && engine < 80) {
+            web.setLayerType(android.view.View.LAYER_TYPE_SOFTWARE, null)
+        }
         setContentView(web)
         web.respectBars()
         web.settings.apply {
