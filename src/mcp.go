@@ -57,6 +57,9 @@ func mcp(args []string) error {
 	if *writeAllowed {
 		tools = append(tools, tool("queue_operation", "Queue a command or read-only file operation on an explicitly enrolled device. Requires local device permission. Use only authorized workspaces.", schema(map[string]any{"device_id": prop("string"), "operation": map[string]any{"type": "string", "enum": []string{"exec", "list", "read"}}, "argv": map[string]any{"type": "array", "items": prop("string")}, "cwd": prop("string"), "path": prop("string"), "timeout_seconds": prop("integer")}, "device_id", "operation", "timeout_seconds")), tool("cancel_queued_job", "Cancel a queued operation, not a running process", schema(map[string]any{"job_id": prop("string")}, "job_id")))
 	}
+	if *writeAllowed {
+		tools = append(tools, quizReelTool(schema))
+	}
 	scan := bufio.NewScanner(os.Stdin)
 	scan.Buffer(make([]byte, 4096), maxBody)
 	out := json.NewEncoder(os.Stdout)
@@ -142,6 +145,17 @@ func mcp(args []string) error {
 					method = "POST"
 					path = "/v1/jobs"
 					body = p.Arguments
+				case "render_quiz_reel":
+					if !*writeAllowed {
+						err = errors.New("job operations disabled")
+						break
+					}
+					if *yolo && p.Arguments["device_id"] != *device {
+						err = errors.New("device outside YOLO scope")
+						break
+					}
+					method, path = "POST", "/v1/jobs"
+					body, err = quizReelJob(p.Arguments)
 				default:
 					err = errors.New("unknown tool")
 				}
