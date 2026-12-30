@@ -72,7 +72,7 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
         var r=URLRequest(url:url);r.httpMethod="POST";r.timeoutInterval=28
         r.setValue(c.id,forHTTPHeaderField:"X-Device-ID");r.setValue("Bearer "+c.token,forHTTPHeaderField:"Authorization");r.setValue("application/json",forHTTPHeaderField:"Content-Type")
         let version = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "0.7.0"
-        let build = Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "705"
+        let build = Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "706"
         r.setValue(version+"-build."+build,forHTTPHeaderField:"X-Nabu-Agent-Version")
         if let body {r.httpBody=try JSONSerialization.data(withJSONObject:body)}
         let (data,response)=try await session.data(for:r)

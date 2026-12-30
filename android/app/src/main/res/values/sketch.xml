@@ -1,0 +1,9 @@
+<resources>
+    <string name="quick_sketch">Quick sketch</string>
+    <string name="sketch_intro">Draw with your finger. Save a PNG to keep your sketch.</string>
+    <string name="sketch_recovery">Pilot stopped. You can start a new sketch here. Unsaved marks could not be recovered.</string>
+    <string name="sketch_paper">Drawing area</string>
+    <string name="sketch_undo">Undo</string>
+    <string name="sketch_save">Save PNG</string>
+    <string name="export_failed">Could not save the image</string>
+</resources>

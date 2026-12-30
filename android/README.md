@@ -1,6 +1,8 @@
-# Nabu Android Commander · 0.7.0 beta 5 · build 705
+# Nabu Android Commander · 0.7.0 beta 6 · build 706
 
 Android 8 or later. Open **Nabu Pilot** to mark up a selected image or blank board. Tap the microphone to ask the system recognizer for one Persian phrase. Review and apply the returned text. The recognizer may use a network service. Use the system picker to save a PNG. The board uses bundled HTML, has no network access and does not receive device tokens. To regenerate the board run `python3 scripts/sync-pilot.py` at the repository root.
+
+For freehand drawing without WebView, open **Tools → Quick sketch**. Draw on the dark canvas and tap **Undo** to remove the most recent stroke. Tap **Save PNG** and choose a destination in the system file picker. The drawing stays on the device. If WebView is missing or its rendering process exits, Pilot opens a fresh Quick sketch. Unsaved marks in the lost renderer cannot be restored. Go back and open Pilot again to retry the full editor.
 
 Use **Open device controls** separately to enroll the device and approve requests. The app includes optional accessibility and MediaProjection services. Enable them only for actions you intend to perform. The drawing board does not require either permission. There is no system-wide drawing overlay in this build. A development APK cannot upgrade a package signed with a different key.
 
