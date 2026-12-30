@@ -1,8 +1,10 @@
 # Nabu Commander for iPhone and iPad
 
-Build 704 · 0.7.0 beta 4 · iOS and iPadOS 16+
+Build 705 · 0.7.0 beta 5 · iOS and iPadOS 16+
 
 Open **NabuMobileCommander.xcodeproj** on a Mac with Xcode. The shared scheme, app icon, Swift sources and Pilot board are included. Select an installed simulator and press Command–R. For a real phone, choose your team in Signing & Capabilities, use a bundle identifier registered to your team and select the phone as the run destination. See [Apple device setup](https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices).
+
+To run a launch check, double-click **Test-iPhone.command** on a Mac with Xcode, Python 3 and an iPhone simulator already configured. It builds the included project for a temporary iPhone, checks the bundled Pilot board, starts the app and captures a screenshot under Downloads. It removes only the simulator it creates. It does not upload a build or need a publisher account.
 
 ## Account and requests
 
@@ -20,6 +22,6 @@ Use an Xcode version accepted by App Store Connect. Sign in to the publisher acc
 | `bash Publish-TestFlight.command --archive` | Sign, validate and open a local archive without uploading |
 | `bash Publish-TestFlight.command --upload` | Sign and upload the build to App Store Connect |
 
-Double-clicking **Publish-TestFlight.command** runs the upload path. The launcher validates the archived app's signature, bundle ID and team first. It does not change the build number. If 704 already exists for version 0.7.0, increment the build number in Xcode and project.yml before another upload. Uploading a build does not assign testers or publish to the App Store. Check processing and any required information in [App Store Connect](https://appstoreconnect.apple.com/apps). See [Apple upload requirements](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/).
+Double-clicking **Publish-TestFlight.command** runs the upload path. The launcher validates the archived app's signature, bundle ID and team first. It does not change the build number. If 705 already exists for version 0.7.0, increment the build number in Xcode and project.yml before another upload. Uploading a build does not assign testers or publish to the App Store. Check processing and any required information in [App Store Connect](https://appstoreconnect.apple.com/apps). See [Apple upload requirements](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/).
 
 For development, `project.yml` remains available to regenerate the project with XcodeGen. Run `python3 scripts/sync-pilot.py` at the repository root to refresh the board.

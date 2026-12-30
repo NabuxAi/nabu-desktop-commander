@@ -8,7 +8,7 @@
 *{box-sizing:border-box} [hidden]{display:none!important}
 :root{color-scheme:dark;--line:#ffffff1c;--sub:#c2bfdc;--lilac:#c0acff;--glow:#70ecde}
 body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 23% -10%,#32235c 0,transparent 51%),radial-gradient(ellipse at 95% 5%,#112942,transparent 44%),#090a16;color:#f9f9ff;font:15px/1.8 Tahoma,system-ui,sans-serif}
-main{width:min(1160px,94%);margin:auto;padding:18px 0 calc(30px + env(safe-area-inset-bottom))}
+main{width:94%;max-width:1160px;margin:auto;padding:18px 0 calc(30px + env(safe-area-inset-bottom))}
 header,.row,.tools,.colors,nav,.brand,.tag,.ctas{display:flex;align-items:center;gap:9px} header,.spread{justify-content:space-between}header{padding-bottom:21px;border-bottom:1px solid var(--line)}
 .brand{font:bold 21px/1 system-ui;letter-spacing:-.8px;direction:ltr}.brand svg{width:48px;height:48px}.brand small{display:block;letter-spacing:2.4px;font:600 10px/2 system-ui;color:var(--sub)}
 button,select,input,.btn{font:inherit;border:1px solid var(--line);border-radius:13px;background:#24243c;color:inherit;padding:8px 14px;min-height:44px;min-width:0;outline-offset:4px}
@@ -18,7 +18,7 @@ button[aria-pressed=true],.primary,.btn.primary{color:white;background:linear-gr
 button svg,.btn svg,.tag svg{width:21px;height:21px;vertical-align:middle;flex-shrink:0}
 nav{gap:4px}nav button{border-color:transparent;background:none;color:var(--sub);white-space:nowrap}
 nav button[aria-pressed=true]{background:#ffffff12;border-color:#ffffff20;box-shadow:none}
-.hero{padding:28px 0 22px}.hero h1{font-size:clamp(24px,3vw,36px);line-height:1.55;margin:0 0 4px;letter-spacing:-1px}
+.hero{padding:28px 0 22px}.hero h1{font-size:24px;font-size:clamp(24px,3vw,36px);line-height:1.55;margin:0 0 4px;letter-spacing:-1px}
 p{margin:0;color:var(--sub);font-size:14px}h2,h3{margin:0;font-size:17px} h3{font-size:15px}
 .deck{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;align-items:start}
 .panel{background:linear-gradient(150deg,#20213aef,#141426f5);border-radius:24px;border:1px solid var(--line);box-shadow:0 18px 48px #04041440;padding:20px;min-width:0}
@@ -39,6 +39,14 @@ details{border-top:1px solid var(--line);padding:12px 0}summary{cursor:pointer}d
 #devices,#install{max-width:760px;margin:0 auto}#status{white-space:pre-wrap}#paste{min-height:100px;width:100%;border-radius:10px;padding:10px;color:white;background:#15152c}
 @media(max-width:900px){.deck{grid-template-columns:1fr}main{max-width:730px}.stack.side{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:660px){body{font-size:14px}main{width:94%;padding-top:max(env(safe-area-inset-top),10px)}header{flex-wrap:wrap;padding:0;border:0;gap:14px}nav{order:3;width:100%;background:#11112488;border-radius:14px}nav button{flex:1;padding:7px 5px;font-size:14px}.brand{font-size:18px}.brand svg{width:42px;height:42px}.panel{padding:13px;border-radius:19px}.hero{padding:18px 4px 12px}.hero p{font-size:13px}.deck,.stack{gap:12px}.stack.side{grid-template-columns:1fr}.tools{gap:5px}.tools button{padding:8px;flex:1;font-size:13px}.tools button svg{display:block;margin:0 auto 4px}.board{margin:10px 0}.colors{gap:13px}.row{gap:7px}input,select{font-size:16px}.tag{font-size:11px}.btn{padding:8px 11px}footer{font-size:11px}}
+/* Android 8/9 may ship a WebView without flex gap or logical margin properties. */
+@supports not (width:min(100%,10px)){
+ .tools button,.colors button,.row>button,.ctas button{margin:3px}
+ .brand svg{margin-right:8px}
+ .row{flex-wrap:wrap}
+ .hero h1{letter-spacing:0}
+ .deck>.side,.stack>*,.deck>article{margin-bottom:10px}
+}
 </style>
 </head>
 <body><main>
@@ -79,16 +87,16 @@ details{border-top:1px solid var(--line);padding:12px 0}summary{cursor:pointer}d
 <h3>فرمان آماده برای چت</h3><p>فقط مشخصات آخرین شکل استاندارد کپی می‌شه. خطوط آزاد و خود عکس ارسال نمی‌شن. اسم دستگاه مقصد رو توی چت مشخص کن.</p>
 <textarea readonly id="paste" dir="auto" aria-label="متن فرمان"></textarea><button id="copy">کپی برای ChatGPT</button><div class="notice" id="copied" role="status"></div>
 </div></section>
-<section id="install" hidden><div class="hero"><h1>نابو روی دستگاه‌های تو</h1><p>نسخهٔ آزمایشی ۰٫۷٫۰ · بتای ۳</p></div>
+<section id="install" hidden><div class="hero"><h1>نابو روی دستگاه‌های تو</h1><p>نسخهٔ آزمایشی ۰٫۷٫۰ · بتای ۵</p></div>
 <div class="panel"><!--downloads-->
 <details open><summary>آیفون و آیپد</summary><p>نسخهٔ وب رو در Safari باز کن. از منوی اشتراک‌گذاری، Add to Home Screen رو بزن. برای دیکته از میکروفون صفحه‌کلید هم می‌تونی استفاده کنی. اتصال مستقیم گوشی و اجرای میان‌برهای مجاز به ساخت نسخهٔ بومی در Xcode نیاز داره.</p></details>
 <details><summary>اندروید</summary><p>نسخهٔ آزمایشی برای اندروید ۸ به بالاست. از صفحهٔ اول اپ روی Nabu Pilot بزن. برای کنترل از راه دور دستگاه رو به حسابت وصل کن و هر درخواست رو بررسی کن. امضای آزمایشی ممکنه با نسخهٔ قبلی هم‌خوان نباشه.</p></details>
 <details><summary>لینوکس</summary><p>برای لینوکس x86-64 با دسکتاپ X11 بسته رو از حالت فشرده خارج کن و در همون پوشه <bdi>sh Install-Linux.sh</bdi> رو اجرا کن. پایتون ۳٫۱۲، PortAudio و کتابخانه‌های Qt و xcb لازم می‌شن. بعد از نصب، در منوی برنامه‌ها Nabu Pilot رو باز کن.</p></details>
 <details><summary>مک و ویندوز</summary><p>در بستهٔ دسکتاپ، برای مک <bdi>Install-Mac.command</bdi> و برای ویندوز <bdi>Install-Windows.cmd</bdi> رو اجرا کن. از منوی نابو می‌تونی دسترسی رسم و فهرست برنامه‌ها رو تنظیم کنی.</p></details>
 <details><summary>فرق تخته و رسم روی کامپیوتر چیه؟</summary><p>روی گوشی، تصویر انتخابی یا تخته رو ویرایش می‌کنی. برای نمایش روی مانیتور باید کامپیوتر آنلاین باشه و دسترسی رسم داشته باشه. مختصات نسبی هستن و شکل ارسالی بعد از یک دقیقه پاک می‌شه.</p></details>
-<a class="btn" style="display:inline-block;margin-top:10px" href="https://github.com/NabuxAi/nabu-desktop-commander/tree/release/ink-0.7.0-beta.3" target="_blank" rel="noopener noreferrer">کد و راهنمای نسخه <i data-icon="out"></i></a>
+<a class="btn" style="display:inline-block;margin-top:10px" href="https://link.nabuxai.com/#platforms" target="_blank" rel="noopener noreferrer">دانلود و راهنمای نسخه‌ها <i data-icon="out"></i></a>
 </div></section>
-<footer class="row spread"><span dir="ltr">Nabu Commander · 0.7.0 β3</span><span>نقاشی روی همین دستگاه</span></footer>
+<footer class="row spread"><span dir="ltr">Nabu Commander · 0.7.0 β5</span><span>نقاشی روی همین دستگاه</span></footer>
 </main>
 <script>
 'use strict';
@@ -158,7 +166,7 @@ function place(k,x,y,tone,scale=1){const r=Math.min(canvas.width,canvas.height)*
  if(k==='arrow')points=[[x+(x>canvas.width/2?-1:1)*r*1.45,y+(y>canvas.height/2?-1:1)*r*1.4],[x,y]];
  storeMark({kind:k,points,tone})
 }
-function fit(){canvas.style.width='min(100%, '+(66*canvas.width/canvas.height)+'vh)'}
+function fit(){canvas.style.maxWidth=(66*canvas.width/canvas.height)+'vh'}
 function setPhoto(img){photo=img;const scale=img?Math.min(1,2048/Math.max(img.width,img.height)):1;
  canvas.width=img?Math.max(1,Math.round(img.width*scale)):1400;canvas.height=img?Math.max(1,Math.round(img.height*scale)):855;
  $('remove').hidden=!img;demo=false;active=pointer=null;marks=[];fit();paint();$('local').textContent='تصویر و نقاشی فقط روی همین دستگاه پردازش می‌شن.'}
@@ -212,7 +220,7 @@ $('listen').onclick=()=>{
  r.onresult=e=>{if(recognizer===r)receiveSpeech(e.results[0][0].transcript)};
  r.onerror=()=>{if(recognizer===r)msg('صدا در دسترس نیست. از دیکتهٔ صفحه‌کلید استفاده کن.')};
  r.onend=()=>{if(recognizer===r)stopVoice()};r.start();$('listen').setAttribute('aria-pressed','true');$('micText').textContent='توقف شنیدن';msg('گوش می‌دم…');timer=setTimeout(stopVoice,15000)
- }catch{stopVoice();dictate()}
+ }catch(error){stopVoice();dictate()}
 };
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopVoice()});
 function lastShape(){
@@ -225,7 +233,7 @@ function updatePrompt(){
  const shape=lastShape();$('paste').value='@Nabu Commander Cloud '+(shape?'روی مانیتور اصلی دستگاه انتخابی من با فرمان draw این شکل را بکش '+shape:'کدام دستگاه‌ها آنلاین هستند و چه دسترسی‌هایی دارند؟');
  $('copied').textContent='';if($('action').value==='draw')$('value').value=shape
 }
-$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('paste').value);$('copied').textContent='کپی شد.'}catch{$('paste').focus();$('paste').select();$('copied').textContent=document.execCommand('copy')?'کپی شد.':'متن رو نگه دار و کپی کن.'}};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('paste').value);$('copied').textContent='کپی شد.'}catch(error){$('paste').focus();$('paste').select();$('copied').textContent=document.execCommand('copy')?'کپی شد.':'متن رو نگه دار و کپی کن.'}};
 const cloud=location.origin==='https://link.nabuxai.com'&&!native;
 let account='',online=[],busy=false;
 const ops={draw:'رسم روی مانیتور',open_url:'باز کردن سایت',search_web:'جست‌وجو',open_app:'اجرای برنامهٔ مجاز',open_folder:'باز کردن پوشه',find_model:'پیدا کردن مدل','mobile:status':'وضعیت گوشی','mobile:speak':'خواندن متن','mobile:open_url':'باز کردن سایت روی گوشی','mobile:shortcut_run':'اجرای میان‌بر مجاز'};
@@ -244,13 +252,13 @@ function fields(){
  $('value').value=k==='draw'?lastShape():'';$('send').disabled=busy||!k
 }
 function actions(){
- const d=selected(),allowed=d?.desktop_actions||[];$('action').replaceChildren();
+ const d=selected(),allowed=(d && d.desktop_actions)||[];$('action').options.length=0;
  for(const k of Object.keys(ops))if(allowed.includes(k))$('action').add(new Option(ops[k],k));
  if(!$('action').length)$('action').add(new Option('فرمان فعالی وجود نداره',''));fields()
 }
 async function refreshDevices(){
  if(busy)return;
- $('workspace').hidden=false;$('target').replaceChildren();online=[];account='';actions();state('دریافت وضعیت…');$('refresh').disabled=true;
+ $('workspace').hidden=false;$('target').options.length=0;online=[];account='';actions();state('دریافت وضعیت…');$('refresh').disabled=true;
  try{
  const user=await api('/auth/nabu/status');if(!user.authenticated||!user.active_account)throw Error('اول در نابو وارد حساب شو.');
  account=user.active_account;const devices=await api('/v1/workspace/devices');online=devices.filter(x=>x.online).map(x=>x.device);
@@ -272,7 +280,7 @@ $('send').onclick=async()=>{
  for(let i=0;i<22;i++){
  state('در انتظار پاسخ '+device.name+' …');await new Promise(r=>setTimeout(r,1200));
  const job=await api('/v1/workspace/jobs/'+encodeURIComponent(id));
- if(job.status==='completed'){state('پاسخ دستگاه دریافت شد. '+String(job.result?.stdout||'').slice(0,1400));return}
+ if(job.status==='completed'){state('پاسخ دستگاه دریافت شد. '+String((job.result && job.result.stdout)||'').slice(0,1400));return}
  if(!['queued','running'].includes(job.status)){state('درخواست اجرا نشد. وضعیت '+job.status);return}
  }
  state('هنوز پاسخی نرسیده. وضعیت رو در تاریخچه ببین.')

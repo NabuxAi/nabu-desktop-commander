@@ -1,4 +1,4 @@
-# Nabu Android Commander · 0.7.0 beta 4 · build 704
+# Nabu Android Commander · 0.7.0 beta 5 · build 705
 
 Android 8 or later. Open **Nabu Pilot** to mark up a selected image or blank board. Tap the microphone to ask the system recognizer for one Persian phrase. Review and apply the returned text. The recognizer may use a network service. Use the system picker to save a PNG. The board uses bundled HTML, has no network access and does not receive device tokens. To regenerate the board run `python3 scripts/sync-pilot.py` at the repository root.
 

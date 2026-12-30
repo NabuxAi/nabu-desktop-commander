@@ -42,7 +42,7 @@ struct PilotView: UIViewRepresentable {
             if action.navigationType == .linkActivated, action.sourceFrame.isMainFrame,
                let url = action.request.url, [
                 "https://link.nabuxai.com/connect",
-                "https://github.com/NabuxAi/nabu-desktop-commander/tree/release/ink-0.7.0-beta.3"
+                "https://link.nabuxai.com/#platforms"
                ].contains(url.absoluteString) {
                 UIApplication.shared.open(url)
             }

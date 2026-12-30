@@ -44,7 +44,7 @@ class PilotActivity : Activity() {
                             .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,1), 42)
                     } catch (_:Exception) { web.evaluateJavascript("dictate()",null) }
                 } else if (url=="https://link.nabuxai.com/connect" ||
-                    url=="https://github.com/NabuxAi/nabu-desktop-commander/tree/release/ink-0.7.0-beta.3") {
+                    url=="https://link.nabuxai.com/#platforms") {
                     try { startActivity(Intent(Intent.ACTION_VIEW,req.url)) }
                     catch (_:Exception) { hint("مرورگر پیدا نشد") }
                 }
