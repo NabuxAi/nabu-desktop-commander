@@ -31,7 +31,7 @@ docker run --rm -p 127.0.0.1:8080:8080 commander-web
 python3 scripts/check-public-web.py http://127.0.0.1:8080
 ```
 
-On the Commander hostname, route only GET and HEAD requests for `/`, `/connect`, `/landing`, `/pilot` and `/web/*` to this frontend. Leave every other path with the existing gateway, including authentication, APIs, MCP and public health. Run `python3 scripts/check-public-web.py` to verify the production pages, board, health and seven asset digests. Check that the authentication status endpoint still reaches the gateway. If a rollout fails, stop the frontend and remove its routing rule to return to the gateway's built-in pages. A frontend-only deployment leaves all gateway code and device state unchanged.
+On the Commander hostname, route only GET and HEAD requests for `/`, `/connect`, `/landing`, `/pilot` and `/web/*` to this frontend. Leave every other path with the existing gateway, including authentication, APIs, MCP and public health. Run `python3 scripts/check-public-web.py` to verify the production pages, board, health and seven asset digests. Include `--downloads` to also fetch the pinned GitHub mobile files and compare their SHA-256 checksums. Check that the authentication status endpoint still reaches the gateway. If a rollout fails, stop the frontend and remove its routing rule to return to the gateway's built-in pages. A frontend-only deployment leaves all gateway code and device state unchanged.
 
 ## Desktop commands
 

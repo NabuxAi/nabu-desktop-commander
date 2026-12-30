@@ -1,4 +1,5 @@
 """Read-only public gateway smoke test. No session or administrator token needed."""
+import argparse
 import hashlib
 import json
 import re
@@ -19,7 +20,33 @@ class Direct(HTTPRedirectHandler):
         return None
 
 
-def check(origin):
+def verify_downloads(client, landing):
+    links = re.findall(rb'href="(https://raw\.githubusercontent\.com/NabuxAi/nabu-desktop-commander/'
+                       rb'(?:[0-9a-f]{40}|[0-9a-f]{64})/downloads/mobile-v[0-9a-z.-]+/[0-9A-Za-z.-]+)"', landing)
+    if len(links) != 3 or len({url.rsplit(b"/", 1)[0] for url in links}) != 1:
+        raise ValueError("Missing or inconsistent mobile download links")
+    root = links[0].decode().rsplit("/", 1)[0]
+    version = root.rsplit("/mobile-v", 1)[1]
+    android = f"Nabu-Android-{version}"
+    files = {f"{android}.apk", f"Nabu-Android-Studio-{version}.zip", f"Nabu-iOS-Xcode-{version}.zip"}
+    if {url.decode().rsplit("/", 1)[1] for url in links} != files:
+        raise ValueError("Unexpected mobile downloads")
+    files.add(f"{android}.aab")
+    with client.open(root + "/SHA256SUMS", timeout=25) as response:
+        sums = response.read(4096).decode("ascii").splitlines()
+    expected = {name: digest for digest, name in (line.split() for line in sums)}
+    if len(sums) != len(files) or expected.keys() != files:
+        raise ValueError("Incorrect mobile checksum manifest")
+    for name in sorted(files):
+        with client.open(root + "/" + name, timeout=30) as response:
+            data = response.read(32 << 20)
+        if (not data.startswith(b"PK\x03\x04") or len(data) == 32 << 20
+                or hashlib.sha256(data).hexdigest() != expected[name]):
+            raise ValueError(f"Bad mobile file or checksum for {name}")
+    print(f"Mobile {version} OK • APK, AAB, Android Studio and Xcode downloads verified")
+
+
+def check(origin, downloads=False):
     parts = urlsplit(origin)
     if (parts.scheme != "https" and not (parts.scheme == "http" and parts.hostname in ("127.0.0.1", "localhost", "::1"))) or (
             not parts.hostname or parts.username is not None or parts.path or parts.query or parts.fragment):
@@ -43,6 +70,8 @@ def check(origin):
         raise ValueError("The updated public landing page and cloud sign-in are not both live")
     if b'id="paper"' not in read("/?view=pilot", "text/html"):
         raise ValueError("Pilot board unavailable")
+    if downloads:
+        verify_downloads(client, landing)
     pending = [landing, dashboard]
     seen = set()
     while pending:
@@ -65,8 +94,10 @@ def check(origin):
 
 if __name__ == "__main__":
     try:
-        if len(sys.argv) > 2:
-            raise ValueError("Usage: python3 scripts/check-public-web.py [ORIGIN]")
-        check(sys.argv[1].rstrip("/") if len(sys.argv) == 2 else "https://link.nabuxai.com")
+        parser = argparse.ArgumentParser(description=__doc__)
+        parser.add_argument("origin", nargs="?", default="https://link.nabuxai.com")
+        parser.add_argument("--downloads", action="store_true", help="Check the mobile downloads against SHA256SUMS")
+        args = parser.parse_args()
+        check(args.origin.rstrip("/"), args.downloads)
     except (ValueError, OSError) as exc:
         sys.exit(f"Public web check failed. {exc}")
