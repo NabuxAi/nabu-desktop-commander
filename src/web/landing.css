@@ -39,7 +39,12 @@ p,.plans span,footer span{color:var(--muted)}
 h3{font-size:24px;margin-bottom:13px}
 .platforms{gap:16px}
 .platforms a,.plans article{border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:24px;position:relative;display:flex;flex-direction:column;color:var(--text);text-decoration:none}
-.platforms strong{font-size:20px;letter-spacing:-.02em}
+.platforms strong{font-size:20px;letter-spacing:-.02em;padding-inline-end:28px}
+.platforms .download{background:var(--wash);border-color:#b4cbbc}
+.platforms .download .icon{color:var(--accent)}
+.mobile-links{display:flex;gap:8px 24px;align-items:center;flex-wrap:wrap;font-size:15px;margin-top:20px}
+.mobile-links bdi{font:600 13px var(--mono);color:var(--muted)}
+.mobile-links a{padding-block:8px}
 .platforms span{font-size:15px;color:var(--muted)}
 .platforms .icon{position:absolute;top:30px;inset-inline-end:22px}
 .platforms a:hover{background:var(--wash);border-color:var(--accent)}
@@ -72,7 +77,7 @@ details p{margin-top:12px}footer{gap:24px;padding:34px 0;font-size:14px;flex-wra
   footer{gap:14px}footer span{width:100%}
 }
 @media(max-width:540px){
-  .platforms{grid-template-columns:1fr}.plans article{padding:22px}.tools{gap:4px}
+  .platforms{grid-template-columns:1fr}.mobile-links{display:grid;gap:6px}.plans article{padding:22px}.tools{gap:4px}
   .lang{padding-inline:4px}.lang .icon{display:none}#menu{padding-inline:5px}
   .switch{justify-content:space-between;gap:8px}.command button span{display:none}
   .command{gap:8px}.command button{padding-inline:8px}.eyebrow{font-size:11px}

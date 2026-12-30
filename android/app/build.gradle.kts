@@ -19,8 +19,8 @@ android {
         applicationId = "com.nabuxai.commander.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 704
-        versionName = "0.7.0-beta.4"
+        versionCode = 705
+        versionName = "0.7.0-beta.5"
         buildConfigField("String", "ANDROID_OTA_PUBLIC_KEY", "\"$otaKey\"")
     }
     if (play) sourceSets.getByName("release").manifest.srcFile("src/play/AndroidManifest.xml")

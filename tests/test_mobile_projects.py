@@ -35,6 +35,31 @@ class Projects(unittest.TestCase):
         self.assertIn('distributionSha256Sum=', (ANDROID / "gradle/wrapper/gradle-wrapper.properties").read_text())
         self.assertTrue((ANDROID / "gradlew").stat().st_mode & 0o100)
 
+    def test_downloads_and_bundled_board(self):
+        gradle = (ANDROID / "app/build.gradle.kts").read_text()
+        version = re.search(r'versionName\s*=\s*"([^"]+)"',gradle)[1]
+        landing = (ROOT / "src/landing.html").read_text()
+        release = f"https://github.com/NabuxAi/nabu-desktop-commander/releases/tag/mobile-v{version}"
+        self.assertIn(release, landing)
+        entries = re.findall(r'href="(https://raw\.githubusercontent\.com/NabuxAi/nabu-desktop-commander/[0-9a-f]{40,64}/downloads/mobile-v[^"]+)"',landing)
+        self.assertEqual(len(entries),3)
+        self.assertEqual(len({item.rsplit("/",1)[0] for item in entries}),1)
+        self.assertEqual({item.rsplit("/",1)[1] for item in entries}, {
+            f"Nabu-Android-{version}.apk",f"Nabu-iOS-Xcode-{version}.zip",f"Nabu-Android-Studio-{version}.zip"})
+        for file in ("README.md","readme.me"):
+            doc=(ROOT/file).read_text()
+            for link in [release,*entries]:
+                self.assertIn(link,doc)
+        board=(ROOT/"src/pilot_mobile.html").read_text()
+        for bundled in (IOS/"pilot.html",ANDROID/"app/src/main/assets/pilot.html"):
+            self.assertEqual(bundled.read_text(),board)
+        self.assertIn(version.replace("-beta."," β"),board)
+        # Even the cloud-only functions are parsed by Android's offline WebView.
+        self.assertNotRegex(board,r"\?\.[a-zA-Z_$]|\?\?|catch\s*\{|\.replaceChildren\(")
+        for source in (IOS/"PilotView.swift",ANDROID/"app/src/main/java/com/nabuxai/commander/android/PilotActivity.kt"):
+            self.assertIn("https://link.nabuxai.com/#platforms",source.read_text())
+        self.assertIn("https://link.nabuxai.com/#platforms",board)
+
     def test_play_variant_excludes_direct_installer(self):
         manifest = ET.parse(ANDROID/"app/src/play/AndroidManifest.xml")
         removed = {node.get("{http://schemas.android.com/apk/res/android}name") for node in manifest.iter()

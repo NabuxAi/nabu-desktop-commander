@@ -14,6 +14,7 @@ if(/^#verify=[a-f0-9]{64}$/.test(location.hash)) location.replace('/connect'+loc
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
   <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
   <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
   <symbol id="terminal" viewBox="0 0 24 24"><path d="m4 5 7 7-7 7m9-1h7"/></symbol>
@@ -23,7 +24,7 @@ if(/^#verify=[a-f0-9]{64}$/.test(location.hash)) location.replace('/connect'+loc
   <a class="brand" href="/landing" dir="ltr"><img src="/web/nabu.svg" alt="">Nabu Commander</a>
   <nav id="main-nav">
     <a href="#features" data-fa="امکانات">Features</a>
-    <a href="#platforms" data-fa="سیستم‌عامل‌ها">Platforms</a>
+    <a href="#platforms" data-fa="دانلود">Downloads</a>
     <a href="#pricing" data-fa="تعرفه‌ها">Pricing</a>
     <a href="https://github.com/NabuxAi/nabu-desktop-commander#readme"><span data-fa="مستندات">Docs</span> <svg class="icon"><use href="#external"/></svg></a>
   </nav>
@@ -91,12 +92,17 @@ if(/^#verify=[a-f0-9]{64}$/.test(location.hash)) location.replace('/connect'+loc
     <div class="eyebrow" data-fa="سیستم‌عامل‌ها">Platforms</div>
     <h2 data-fa="انتخاب دستگاه">Choose your device</h2>
     <div class="platforms">
+      <a class="download" id="android-apk" href="https://raw.githubusercontent.com/NabuxAi/nabu-desktop-commander/6a4a9fdd73100cf528b8b7bbcec1a4e17d502a64617253f7e2096557e833b95f/downloads/mobile-v0.7.0-beta.5/Nabu-Android-0.7.0-beta.5.apk"><strong>Android</strong><span data-fa="دانلود APK با امضای آزمایشی برای اندروید ۸ به بالا">Test-signed APK for Android 8+</span><svg aria-hidden="true" class="icon"><use href="#download"/></svg></a>
+      <a class="download" id="ios-project" href="https://raw.githubusercontent.com/NabuxAi/nabu-desktop-commander/6a4a9fdd73100cf528b8b7bbcec1a4e17d502a64617253f7e2096557e833b95f/downloads/mobile-v0.7.0-beta.5/Nabu-iOS-Xcode-0.7.0-beta.5.zip"><strong><bdi>iPhone &amp; iPad</bdi></strong><span data-fa="پروژهٔ Xcode برای iOS 16 به بالا. برای نصب روی گوشی به امضا روی مک نیاز دارید.">Xcode project for iOS 16+. Sign on a Mac to install on a device.</span><svg aria-hidden="true" class="icon"><use href="#download"/></svg></a>
+      <a href="/pilot"><strong>Pilot</strong><span data-fa="باز کردن تختهٔ طراحی در مرورگر">Open the web drawing board</span><svg class="icon arrow"><use href="#arrow"/></svg></a>
       <a href="#terminal-start"><strong>Linux</strong><span data-fa="سرور بدون محیط گرافیکی یا دسکتاپ">Headless servers and desktops</span><svg class="icon arrow"><use href="#arrow"/></svg></a>
       <a href="https://link.nabuxai.com/?view=mac"><strong>macOS</strong><span data-fa="راه‌اندازی دستیار مک با تأیید شما">Set up Mac Assist with local approval</span><svg class="icon"><use href="#external"/></svg></a>
       <a href="https://github.com/NabuxAi/nabu-desktop-commander#desktop-downloads"><strong>Windows</strong><span data-fa="عامل دسکتاپ و پنل Pilot">Desktop agent and Pilot panel</span><svg class="icon"><use href="#external"/></svg></a>
-      <a href="https://github.com/NabuxAi/nabu-desktop-commander/tree/main/android"><strong>Android</strong><span data-fa="نسخهٔ آزمایشی برنامهٔ همراه">Companion app preview</span><svg class="icon"><use href="#external"/></svg></a>
-      <a href="https://github.com/NabuxAi/nabu-desktop-commander/tree/main/ios"><strong>iOS</strong><span data-fa="نسخهٔ آزمایشی میان‌برها">Shortcuts companion preview</span><svg class="icon"><use href="#external"/></svg></a>
-      <a href="/pilot"><strong>Pilot</strong><span data-fa="باز کردن تختهٔ طراحی در مرورگر">Open the web drawing board</span><svg class="icon arrow"><use href="#arrow"/></svg></a>
+    </div>
+    <div class="mobile-links">
+      <bdi dir="ltr">0.7.0 · Beta 5</bdi>
+      <a href="https://raw.githubusercontent.com/NabuxAi/nabu-desktop-commander/6a4a9fdd73100cf528b8b7bbcec1a4e17d502a64617253f7e2096557e833b95f/downloads/mobile-v0.7.0-beta.5/Nabu-Android-Studio-0.7.0-beta.5.zip" data-fa="پروژهٔ Android Studio">Android Studio project</a>
+      <a href="https://github.com/NabuxAi/nabu-desktop-commander/releases/tag/mobile-v0.7.0-beta.5" data-fa="راهنمای نصب و بررسی اصالت فایل‌ها">Setup and checksums</a>
     </div>
   </section>
   <section class="section" id="pricing">

@@ -21,6 +21,11 @@ class PilotActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         web = WebView(this)
+        // Early Android WebViews can lose the canvas texture while compositing the rest of the page.
+        val engine = WebView.getCurrentWebViewPackage()?.versionName?.substringBefore('.')?.toIntOrNull()
+        if (engine != null && engine < 80) {
+            web.setLayerType(android.view.View.LAYER_TYPE_SOFTWARE, null)
+        }
         setContentView(web)
         web.respectBars()
         web.settings.apply {
@@ -44,7 +49,7 @@ class PilotActivity : Activity() {
                             .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,1), 42)
                     } catch (_:Exception) { web.evaluateJavascript("dictate()",null) }
                 } else if (url=="https://link.nabuxai.com/connect" ||
-                    url=="https://github.com/NabuxAi/nabu-desktop-commander/tree/release/ink-0.7.0-beta.3") {
+                    url=="https://link.nabuxai.com/#platforms") {
                     try { startActivity(Intent(Intent.ACTION_VIEW,req.url)) }
                     catch (_:Exception) { hint("مرورگر پیدا نشد") }
                 }
