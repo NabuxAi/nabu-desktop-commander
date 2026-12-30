@@ -8,7 +8,9 @@ Use **Open device controls** separately to enroll the device and approve request
 
 ## Build and sign
 
-Open this directory in Android Studio with JDK 17 and Android SDK platform 35. The Gradle 8.9 wrapper verifies the distribution checksum. From this directory run `./gradlew :app:assembleDebug :app:lintDebug`. Use `gradlew.bat` on Windows.
+For the 0.7.0 Play build, use the [store publishing guide](../docs/MOBILE_PUBLISHING.md#google-play) in the full repository. It covers certificate verification and release submission.
+
+Open this directory in Android Studio with JDK 17 and Android SDK platform 36. The Gradle 8.11.1 wrapper verifies the distribution checksum. From this directory run `./gradlew :app:assembleDebug :app:lintDebug`. Use `gradlew.bat` on Windows.
 
 For a publisher build set these four environment variables locally in the signing environment. Keep the keystore outside the source tree and inject the passwords through your secret manager. An incomplete set stops configuration. With none configured the release build is unsigned.
 

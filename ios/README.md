@@ -14,7 +14,9 @@ Pilot works on a blank board or a selected image. Use keyboard dictation for Per
 
 ## Signing and TestFlight
 
-Use an Xcode version accepted by App Store Connect. Sign in to the publisher account in Xcode, check the registered bundle ID and ensure an app record exists before upload. The default is `com.nabuxai.commander.ios`. If the record uses a different ID, set `NABU_IOS_BUNDLE_ID` in your shell. The launcher asks for your ten-character Apple Team ID. Set `NABU_APPLE_TEAM_ID` locally to supply it without a prompt. Keep signing identities in Xcode. Never paste private keys or account passwords into the repository.
+For a new build number and App Store review, follow the [mobile publishing guide](../docs/MOBILE_PUBLISHING.md#app-store-connect) in the full repository.
+
+Use [Xcode 26+ with the iOS 26 SDK or newer](https://developer.apple.com/support/upcoming-requirements/requirement-20260428a/). Sign in to the publisher account in Xcode, check the registered bundle ID and ensure an app record exists before upload. The default is `com.nabuxai.commander.ios`. If the record uses a different ID, set `NABU_IOS_BUNDLE_ID` in your shell. The launcher asks for your ten-character Apple Team ID. Set `NABU_APPLE_TEAM_ID` locally to supply it without a prompt. Keep signing identities in Xcode. Never paste private keys or account passwords into the repository.
 
 | Command from this directory | Action |
 | --- | --- |

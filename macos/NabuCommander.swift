@@ -83,6 +83,12 @@ private struct UpdateReport: Decodable, Sendable {
     @Published var activeProfile = "default"
     @Published var newProfileName = ""
     @Published var profileBusy = false
+    enum SystemChecks: String, CaseIterable {
+        case profile = "Use saved profile"
+        case checks = "System checks only"
+        case disabled = "Disable execution"
+    }
+    @Published var systemChecks = SystemChecks.profile
     @Published var sshEnabled = false
     @Published var sshAlias = ""
     @Published var sshDeploy = false
@@ -881,6 +887,14 @@ private struct UpdateReport: Decodable, Sendable {
         var folderPipe: Pipe?
         var grants = Data()
         var notices: [String] = []
+        if systemChecks != .profile {
+            guard !legacy || resumeHere else {
+                message = "Disconnect the older agent before changing system checks."
+                return
+            }
+            args.append("--checks-stdin")
+            grants.append(Data((systemChecks == .checks ? "checks\n" : "disabled\n").utf8))
+        }
         if studioEnabled {
             guard !legacy || resumeHere else {
                 message = "Disconnect the legacy agent before starting Studio."
@@ -963,6 +977,7 @@ private struct UpdateReport: Decodable, Sendable {
         sshAlias = ""
     }
     private func endFolderSession() {
+        systemChecks = .profile
         studioActivity = nil
         studioEnabled = false
         studioBlender = false
@@ -1457,6 +1472,13 @@ struct MainView: View {
 
             VStack(alignment:.leading,spacing:8) {
                 finderSession
+                Picker("Local commands for this connection", selection: $model.systemChecks) {
+                    ForEach(SetupModel.SystemChecks.allCases, id: \.self) { choice in
+                        Text(choice.rawValue).tag(choice)
+                    }
+                }.disabled(model.deviceOnline)
+                Text("System checks share uptime, disk space and process names with your linked account. The choice resets on disconnect. SSH has separate controls.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Toggle("SSH tasks for this connection", isOn:$model.sshEnabled)
                     .onChange(of:model.sshEnabled) { enabled in if !enabled { model.sshDeploy = false } }
                 if model.sshEnabled {

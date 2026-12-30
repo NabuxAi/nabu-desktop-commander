@@ -10,10 +10,27 @@ name=NabuMobileCommander
 project="$PWD/$name.xcodeproj"
 [[ -f "$project/project.pbxproj" ]] || { echo "Extract the complete project before starting."; exit 1; }
 xcrun --find xcodebuild >/dev/null
-xcodebuild -version
+xcode_version=$(xcodebuild -version)
+echo "$xcode_version"
 args=(-project "$project" -scheme "$name")
 if [[ "$mode" == --simulator ]]; then
     exec xcodebuild "${args[@]}" -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+fi
+if [[ "$mode" == --upload ]]; then
+    sdk=$(xcrun --sdk iphoneos --show-sdk-version)
+    if ! [[ "$xcode_version" =~ ^Xcode[[:space:]]+([0-9]+) ]] || (( BASH_REMATCH[1] < 26 )); then
+        echo "App Store uploads require Xcode 26 or newer."
+        exit 1
+    fi
+    if ! [[ "$sdk" =~ ^([0-9]+) ]] || (( BASH_REMATCH[1] < 26 )); then
+        echo "App Store uploads require the iOS 26 SDK or newer."
+        exit 1
+    fi
+fi
+build="${NABU_IOS_BUILD_NUMBER:-}"
+if [[ -n "$build" ]]; then
+    [[ "$build" =~ ^[1-9][0-9]{2,3}$ ]] && (( build > 706 )) || { echo "Choose an unused build between 707 and 9999."; exit 1; }
+    args+=("CURRENT_PROJECT_VERSION=$build")
 fi
 team="${NABU_APPLE_TEAM_ID:-}"
 if [[ -z "$team" ]]; then
@@ -33,6 +50,10 @@ xcodebuild "${args[@]}" -configuration Release -destination 'generic/platform=iO
 app="$archive/Products/Applications/$name.app"
 /usr/bin/codesign --verify --deep --strict "$app"
 [[ "$(/usr/bin/plutil -extract CFBundleIdentifier raw -o - "$app/Info.plist")" == "$bundle" ]]
+if [[ -n "$build" ]]; then
+    [[ "$(/usr/bin/plutil -extract CFBundleVersion raw -o - "$app/Info.plist")" == "$build" ]] || { echo "Archive build number differs."; exit 1; }
+    [[ "$(/usr/bin/plutil -extract CFBundleShortVersionString raw -o - "$app/Info.plist")" == "0.7.0" ]] || { echo "Archive marketing version differs."; exit 1; }
+fi
 /usr/bin/codesign -dvv "$app" 2>&1 | grep -Fx "TeamIdentifier=$team" >/dev/null
 if [[ "$mode" == --archive ]]; then
     echo "Signed archive verified. Nothing was uploaded."

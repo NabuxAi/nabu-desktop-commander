@@ -86,6 +86,8 @@ def classify(exe, args, profile):
             continue
         if options == " --panel" and prefix.startswith("agent"):
             return "Pilot"
+        if options.startswith(" --checks-stdin"):
+            options = options[len(" --checks-stdin"):]
         if options.startswith(" --studio-stdin"):
             options = options[len(" --studio-stdin"):]
         if options.startswith(" --folder-stdin"):
