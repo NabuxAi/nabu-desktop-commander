@@ -117,6 +117,10 @@ type Config struct {
 	navigation *navigationSession
 	ssh sshSession
 	ExecutionPolicy string `json:"execution_policy,omitempty"`
+	AllowQuizReel bool `json:"allow_quiz_reel,omitempty"`
+	QuizReelRoot string `json:"quiz_reel_root,omitempty"`
+	NabuMotionDir string `json:"nabumotion_dir,omitempty"`
+	NabuMotionNode string `json:"nabumotion_node,omitempty"`
 	AutoUpdate *bool `json:"auto_update,omitempty"`
 	checksSince time.Time
 	panelMedia string
@@ -440,6 +444,15 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 	}
 	switch in.Operation {
 	case "exec", "list", "read", "download", "edit":
+	case quizReelOp:
+		if _, err := parseQuizReel(in.Path); err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+		if len(in.Argv) != 0 || in.Cwd != "" || in.Data != "" || in.ExpectedHash != "" {
+			fail(w, 400, "a quiz reel takes a project and a video only")
+			return
+		}
 	case checksOp, displayOffOp, brightnessOp, "open_url", "search_web", "open_folder", "open_app", "draw", "find_model", "media", "android_tasker", "android_action", "android_file":
 		if err := validateDesktopTarget(in.Operation, in.Path); err != nil {
 			fail(w, 400, err.Error())
@@ -483,6 +496,10 @@ func (g *Gateway) submit(w http.ResponseWriter, r *http.Request) {
 	}
 	if owner != "" && !isDesktopOperation(in.Operation) {
 		fail(w, 403, "this operation requires the private administrator console")
+		return
+	}
+	if in.Operation == quizReelOp && (!cloudOnline(d) || !slices.Contains(d.DesktopActions, quizReelOp)) {
+		fail(w, 409, "the selected device is offline or does not allow quiz reels")
 		return
 	}
 	if isDesktopOperation(in.Operation) {
@@ -678,7 +695,7 @@ func (g *Gateway) poll(w http.ResponseWriter, r *http.Request) {
 		for _, j := range g.state.Jobs {
 			if j.DeviceID == d.ID && j.Status == "queued" && !desktopRequestExpired(j) && time.Since(j.Created) < time.Hour &&
 				(j.Operation != "pilot" || time.Since(j.Created) < 2*time.Minute) && mobileDispatchAllowed(d,j) && desktopControlDispatchAllowed(d,j) && advancedJobDispatchAllowed(d,j) && browserDispatchAllowed(d,j) &&
-				checkDispatchAllowed(d, j) && displayOffAllowed(d, j) && brightnessDispatchAllowed(d, j) && (!isDesktopOperation(j.Operation) || (cloudOnline(d) && slices.Contains(d.DesktopActions, j.Operation))) &&
+				quizReelDispatchAllowed(d, j) && checkDispatchAllowed(d, j) && displayOffAllowed(d, j) && brightnessDispatchAllowed(d, j) && (!isDesktopOperation(j.Operation) || (cloudOnline(d) && slices.Contains(d.DesktopActions, j.Operation))) &&
 				(!isAndroidOperation(j.Operation) || (d.OS=="android" && slices.Contains(d.DesktopApps,j.Path) && time.Since(j.Created)<2*time.Minute)) &&
 				(selected == nil || j.Created.Before(selected.Created)) {
 				selected = j
@@ -921,6 +938,9 @@ func execute(ctx context.Context, j *Job, cfg Config) Result {
 	if j.Operation == studioOp || j.Studio != nil {
 		return executeStudio(ctx, j, cfg)
 	}
+	if j.Operation == quizReelOp {
+		return executeQuizReel(ctx, j, cfg)
+	}
 	if j.Operation == sshOp {
 		return sshJob(ctx, j, cfg, approveLocalMessage, runSSH)
 	}
@@ -1105,6 +1125,7 @@ func agent(args []string) error {
 		hb.DesktopActions = append(hb.DesktopActions, downloadsOp)
 	}
 	hb.DesktopActions = append(hb.DesktopActions, controlCapabilities(cfg)...)
+	hb.DesktopActions = append(hb.DesktopActions, quizReelCapabilities(cfg)...)
 	hb.CloudAdvancedOptIns = cloudAdvancedLocalOptIns(cfg)
  hb.DesktopActions = append(hb.DesktopActions, browserCapabilities(cfg)...)
 	hb.PilotInputEnabled, hb.PilotEnabled = pilotInputConfigured(cfg), cfg.AllowPilot && runtime.GOOS == "darwin"
@@ -1285,6 +1306,8 @@ func main() {
 		e = runPanelAccess()
 	case "ink-mcp":
 		e = inkStdio(context.Background(), os.Stdin, os.Stdout)
+	case "quiz-reel":
+		e = quizReelCLI(os.Args[2:])
 	case "studio":
 		e = studioServe(os.Args[2:])
 	case "studio-check":
