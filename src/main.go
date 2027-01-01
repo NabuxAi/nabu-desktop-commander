@@ -1337,7 +1337,11 @@ func main() {
 	case "gateway":
 		e = gateway(os.Args[2:])
 	case "local":
-		e = localGateway(os.Args[2:])
+		if runtime.GOOS == "windows" {
+			e = localQA(os.Args[2:])
+		} else {
+			e = localGateway(os.Args[2:])
+		}
 	case "agent":
 		e = agent(os.Args[2:])
 	case "ssh":

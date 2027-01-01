@@ -18,3 +18,5 @@ Run uses the installed Codex CLI and its policies. It sends the task and selecte
 Compact previews a Commander Result JSON object (max 2 MiB), preserving exit status and original truncation flag, prioritizing errors and deduplicating lines. The preview may itself be clipped. Keep raw logs. Binary attachments are omitted.
 
 Manual CLI archives contain a standalone executable. They do not replace a signed desktop app or OTA manifest. Check SHA256SUMS before use. Remove the standalone executable to roll back.
+
+On Windows, local starts the browser and Android QA stdio server. Preserve browser/node_modules next to the executable or pass --browser-entry. Real phones require --allow-phones. On Linux and macOS, local still starts the private gateway.
