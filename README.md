@@ -190,3 +190,7 @@ python3 tests/connected_accounts_browser.py
 ```
 
 The gateway embeds its own [Space Grotesk](src/web/Space-Grotesk-OFL.txt) and [Vazirmatn](src/web/Vazirmatn-OFL.txt) fonts under the SIL Open Font License.
+
+## Local code context
+
+See [context commands](docs/context-cli.md) for bounded project search, Go declarations, Codex routing, log previews and read-only MCP.

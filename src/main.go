@@ -26,6 +26,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 var version = "0.6.0"
@@ -926,12 +927,25 @@ type limited struct {
 
 func (l *limited) Write(p []byte) (int, error) {
 	n := len(p)
-	remain := maxOutput - l.b.Len()
-	if len(p) > remain {
-		l.truncated = true
-		p = p[:remain]
+	if l.truncated {
+		return n, nil
 	}
-	_, _ = l.b.Write(p)
+	remain := maxOutput - l.b.Len()
+	if n <= remain {
+		_, _ = l.b.Write(p)
+		return n, nil
+	}
+	l.truncated = true
+	_, _ = l.b.Write(p[:remain])
+	b := l.b.Bytes()
+	for i := len(b) - 1; i >= 0 && len(b)-i < utf8.UTFMax; i-- {
+		if utf8.RuneStart(b[i]) {
+			if !utf8.FullRune(b[i:]) {
+				l.b.Truncate(i)
+			}
+			break
+		}
+	}
 	return n, nil
 }
 func execute(ctx context.Context, j *Job, cfg Config) Result {
@@ -1314,6 +1328,8 @@ func main() {
 		e = studioCheck(os.Args[2:])
 	case "mcp-client":
 		e = studioClient(os.Args[2:])
+	case "context":
+		e = contextCLI(os.Args[2:])
 	case "mcp":
 		e = mcp(os.Args[2:])
 	case "public-web":
